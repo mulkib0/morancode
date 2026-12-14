@@ -84,7 +84,7 @@ describe('listModels', () => {
     let now = 1_000
     const changes: string[][] = []
     const adapter = new MoranAdapter({
-      moranHome: await moranHome(), dshHome: undefined, fixture: false, catalogTtlMs: 30_000, failureTtlMs: 5_000,
+      moranHome: await moranHome(), runtimeHome: undefined, fixture: false, catalogTtlMs: 30_000, failureTtlMs: 5_000,
       onModelsChanged: models => changes.push(models.map(model => model.id)), now: () => now,
     })
     await adapter.listModels('moran')
@@ -151,7 +151,7 @@ describe('listModels', () => {
     const gateway = mockGateway()
     let now = 0
     const adapter = new MoranAdapter({
-      moranHome: await moranHome(), dshHome: undefined, fixture: false, catalogTtlMs: 10, failureTtlMs: 5_000,
+      moranHome: await moranHome(), runtimeHome: undefined, fixture: false, catalogTtlMs: 10, failureTtlMs: 5_000,
       onModelsChanged: () => {}, now: () => now,
     })
     await adapter.listModels('moran')

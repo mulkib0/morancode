@@ -108,7 +108,7 @@ const homeAndGuide = pairedPages([
   {
     source: 'docs/user/index.md',
     route: 'index.md',
-    label: { root: 'DeepSeek Harness', en: 'DeepSeek Harness' },
+    label: { root: 'MoRanCode', en: 'MoRanCode' },
     sidebar: { root: null, en: null },
     section: { root: '首页', en: 'Home' },
     order: 0,
@@ -149,7 +149,7 @@ const homeAndGuide = pairedPages([
   {
     source: 'docs/user/guide/desktop-uninstall-cleanup.md',
     route: 'guide/desktop-uninstall-cleanup.md',
-    label: { root: '卸载 DSH 桌面端', en: 'Uninstall DSH Desktop' },
+    label: { root: '卸载 MoRanCode Desktop', en: 'Uninstall MoRanCode Desktop' },
     sidebar: { root: 'zh-guide', en: 'en-guide' },
     section: { root: '入门', en: 'Guide' },
     order: 5,
@@ -200,7 +200,7 @@ const develop = pairedPages([
   {
     source: 'docs/user/develop/basic/index.md',
     route: 'develop/basic/index.md',
-    label: { root: '第一个 Harness 插件', en: 'Your first Harness plugin' },
+    label: { root: '第一个 MoRanCode 插件', en: 'Your first MoRanCode plugin' },
     sidebar: { root: 'zh-develop', en: 'en-develop' },
     section: { root: '基础', en: 'Basics' },
     order: 1,
@@ -275,7 +275,7 @@ const develop = pairedPages([
   {
     source: 'docs/user/develop/practice/dynamic-cordis.md',
     route: 'develop/practice/dynamic-cordis.md',
-    label: { root: '持久化 Harness 插件', en: 'Persistent Harness plugins' },
+    label: { root: '持久化 MoRanCode 插件', en: 'Persistent MoRanCode plugins' },
     sidebar: { root: 'zh-develop', en: 'en-develop' },
     section: { root: '实战', en: 'Practice' },
     order: 3,

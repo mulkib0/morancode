@@ -179,7 +179,7 @@ async function resolutionOf(f: ReturnType<typeof fixture>): Promise<RuntimeResol
 /**
  * Ancestor node_modules layers of a profile importer, innermost first:
  * private (plugin-private), profile (profile node_modules), shared
- * (profiles/node_modules, the interception layer), home (Harness home).
+ * (profiles/node_modules, the interception layer), home (MoRanCode home).
  */
 type LookupLayer = 'private' | 'profile' | 'shared' | 'home'
 const LOOKUP_LAYERS: readonly LookupLayer[] = ['private', 'profile', 'shared', 'home']
@@ -1076,7 +1076,7 @@ describe('runtime resolution', { concurrent: false }, () => {
     expect(await importFrom('left-pad', parent)).toMatchObject({ marker: 9 })
   })
 
-  it.each(['profile', 'plugin'] as const)('uses the installation DSH package from a %s while a stale shared link remains', async (importer) => {
+  it.each(['profile', 'plugin'] as const)('uses the installation MoRanCode package from a %s while a stale shared link remains', async (importer) => {
     const name = '@deepseek-ai/dsh-core'
     const f = fixture(name)
     file(join(f.profile.dir, 'package.json'), JSON.stringify({

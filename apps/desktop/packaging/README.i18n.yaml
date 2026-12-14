@@ -21,8 +21,8 @@
   en: bdee4adb7916e6cc
   zh: 2880c3594ebab7ab
 /desktop-packaging/configuration-and-local-builds:
-  en: 5b4f0f80a117f202
-  zh: ff05be196c181087
+  en: 5c4901539d80a2c0
+  zh: 3e5de685cfc056a7
 /desktop-packaging/windows-actions-packaging:
   en: b39449c2f945cab9
   zh: a742ba9efa282be8
@@ -36,8 +36,8 @@
   en: 1146bbc11be43960
   zh: 7c13543a0513c059
 /desktop-packaging/macos-release-signing-and-diagnostics:
-  en: a0b4aa1080ecf6fb
-  zh: 37d4b8934f89bee8
+  en: be895f23273a378b
+  zh: eb53cdc2424a4fc9
 /desktop-packaging/directory-builds-and-preparation:
   en: 5860c306375ddd63
   zh: a76e3cdbbe25c79e
@@ -45,8 +45,8 @@
   en: b42f103358d0dfd7
   zh: a534164ad9eb00da
 /desktop-packaging/runtime-file-selection-and-installation-checks:
-  en: a92b8fda03ae3f19
-  zh: 5b2f0b4e1cad1745
+  en: 7d485197cb42b8ea
+  zh: 031f65fc3066d665
 /desktop-packaging/desktop-runtime-preparation:
   en: 84be38ab3136fff7
   zh: bb4ed12ee0e1dfa0

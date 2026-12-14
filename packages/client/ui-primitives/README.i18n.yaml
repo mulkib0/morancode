@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-primitives/README.md
 /:
-  en: 6da33cc935e210c4
-  zh: 752948e68a6e2c32
+  en: 4a639e9da270ddb2
+  zh: 4960facebb7fc083
 /deepseek-ai-dsh-client-ui-primitives:
   en: e39769cae26393b8
   zh: 8743c8cf561fec35
@@ -30,8 +30,8 @@
   en: 3fd7072b662eed0a
   zh: 88c6c299c0a6f8cd
 /deepseek-ai-dsh-client-ui-primitives/understand-the-implementation:
-  en: 88448dce667337fe
-  zh: 5d9b6035191a0b08
+  en: eb32a6fbc747c6c4
+  zh: 75f437c833586eb6
 /deepseek-ai-dsh-client-ui-primitives/understand-the-implementation/source-map:
   en: a39e67d79e171221
   zh: 593e260c073336f9
@@ -45,8 +45,8 @@
   en: 45f4cd1ef96bb6d2
   zh: f264d25b780ad1dc
 /deepseek-ai-dsh-client-ui-primitives/further-exploration:
-  en: 19f1407f92cb8264
-  zh: 16205d2db9c91ad1
+  en: e025e832f1c9a5dc
+  zh: 697c6f1b1a6f93f6
 /deepseek-ai-dsh-client-ui-primitives/model-experience:
   en: 3120df665299c634
   zh: 1d9f365d091d0d2a
@@ -54,8 +54,8 @@
   en: ca75c51c89c2c9b0
   zh: de54f3467ef3b9be
 /deepseek-ai-dsh-client-ui-primitives/known-limitations-and-deferred-work:
-  en: 96ab15bc5b281c46
-  zh: b1e073e60e348b0e
+  en: 262ba04c1ec5ff0c
+  zh: 72be200bf9671193
 /deepseek-ai-dsh-client-ui-primitives/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

@@ -28,7 +28,7 @@ export interface MoranAdapterOptions {
   /** MoRan 홈(`credentials.json`이 있는 곳). */
   readonly moranHome: string
   /** 이 실행의 `DSH_HOME`. 계정별 홈 꼴이면 계정 대조를 한다. */
-  readonly dshHome: string | undefined
+  readonly runtimeHome: string | undefined
   /** 서버 없이 fixture 네 개를 준다(개발 전용, {@link fixtureModeAllowed}가 정한다). */
   readonly fixture: boolean
   /** 성공한 목록을 다시 쓰는 시간(밀리초). */
@@ -174,7 +174,7 @@ export class MoranAdapter extends LlmAdapter {
    * @throws {LlmError} `ACCOUNT_SIGN_IN_REQUIRED`가 아니라 `ACCOUNT_TOKEN_INVALID`로 낸다(UI가 DeepSeek 고정 문구로 바꾸지 않는 코드).
    */
   private async credentials(): Promise<MoranCredentials> {
-    const read = await readAccountCredentials(this.options.moranHome, this.options.dshHome)
+    const read = await readAccountCredentials(this.options.moranHome, this.options.runtimeHome)
     switch (read.kind) {
       case 'ok': return read.credentials
       case 'signed-out': throw new LlmError(MESSAGES.signedOut, 'ACCOUNT_TOKEN_INVALID')

@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/boot/cmdline/README.md
 /:
-  en: 29e1bbea853a5634
-  zh: ef6bc8af7a8ae1dc
+  en: 0f08b8ade27cf95a
+  zh: e56429565306cc50
 /deepseek-ai-dsh-cmdline:
   en: ecfe026417c688da
   zh: 469e8f606208139a

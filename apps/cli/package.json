@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh",
-  "description": "dsh CLI: profile launch, plugin management, and configuration inspection",
+  "description": "MoRanCode CLI: profile launch, plugin management, and configuration inspection",
   "version": "0.2.2-rc.5",
   "publishConfig": {
     "access": "public"

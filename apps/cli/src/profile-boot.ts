@@ -76,11 +76,11 @@ export function homePatchPath(): string {
   return join(resolveDshHome(), PROFILE_PATCH_FILENAME)
 }
 
-/** Absolute path of this dsh installation's package.json (both anchors: src/ and lib/ sit one level under apps/cli). */
+/** Absolute path of this MoRanCode installation's package.json (both anchors: src/ and lib/ sit one level under apps/cli). */
 export const INSTALL_ANCHOR = fileURLToPath(new URL('../package.json', import.meta.url))
 
 /** The empty root entry list every profile tree patches over. */
-const profileRootConfig = (): string => `# ${productName('dsh')} profile root — an empty entry list. The tree is composed as patches:
+const profileRootConfig = (): string => `# ${productName()} profile root — an empty entry list. The tree is composed as patches:
 # each bundle in package.json's dsh.profile.bundles, then cordis.patch.yml, then any
 # --patch overlays. Edit cordis.patch.yml, not this file.
 []
@@ -102,7 +102,7 @@ export const PROFILE_ROOT_FILENAME = 'cordis.yml'
  * one either succeeds or reports the concurrent recreation.
  * @param name - the profile name to create or replace.
  * @param fromDefaultProfile - shipped profile template to copy.
- * @param home - Harness home containing the profile directory.
+ * @param home - MoRanCode home containing the profile directory.
  * @throws when the template is unknown, the target name is shipped, another process recreates the target
  *   between the two renames, or a file-system operation fails; a restore failure is an `AggregateError`
  *   that names the staging path holding the previous profile.
@@ -241,7 +241,7 @@ async function composeProfile(
 export interface ResolvedProfileRuntime {
   /** Profile already loaded from the application's own directory. */
   profile: Profile
-  /** Absolute package.json path of the application's dsh installation. */
+  /** Absolute package.json path of the application's MoRanCode installation. */
   installAnchor: string
 }
 
@@ -283,7 +283,7 @@ export function userAgentProfile(name: string): string {
  */
 export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Context; shutdown: ProcessShutdown }> {
   // Model providers see which profile sent a request.
-  process.env.DSH_USER_AGENT_SUFFIX = `dsh-profile/${userAgentProfile(options.profile)}`
+  process.env.DSH_USER_AGENT_SUFFIX = `morancode-profile/${userAgentProfile(options.profile)}`
   // Before the first plugin mounts and before anything can issue a request: Node's fetch ignores the
   // proxy environment on its own, so every profile would otherwise connect directly. Resolving from
   // the launcher's snapshot — not `process.env` — is what lets a proxy declared in a `.env` layer

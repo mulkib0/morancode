@@ -1,9 +1,9 @@
 /**
- * pi-ai assistant event translation into the Harness streaming protocol.
+ * pi-ai assistant event translation into the MoRanCode streaming protocol.
  *
- * pi-ai tool-call arguments are parsed objects while the Harness keeps their
+ * pi-ai tool-call arguments are parsed objects while the MoRanCode keeps their
  * raw JSON representation. pi-ai also reports failures as terminal stream
- * events, which this module maps into Harness finish chunks.
+ * events, which this module maps into MoRanCode finish chunks.
  *
  * @module dsh-llm-pi-ai/stream
  */

@@ -1,6 +1,6 @@
 /**
  * Scripted owner the assembled viewer page tests read a share from: the page renders a session
- * history without a Relay, an owner DSH, or fixture code inside the page's plugins.
+ * history without a Relay, an owner MoRanCode, or fixture code inside the page's plugins.
  *
  * A spec names the situation it needs on the served address and the owner reads those switches
  * ({@link fixtureOptionsFromLocation}), so the query stays the one place a spec states its world.
@@ -750,7 +750,7 @@ const READ_SAMPLE_TEXT = [
  * titled source without a snippet; `truncated` exercises the capped indicator.
  */
 const WEB_SEARCH_META = {
-  answer: 'DeepSeek Harness is a plugin-based agent harness on vendored Cordis where **every capability is a plugin**.',
+  answer: 'MoRanCode is a plugin-based agent harness on vendored Cordis where **every capability is a plugin**.',
   sources: [
     {
       url: 'https://github.com/deepseek-ai/deepseek-harness',
@@ -871,7 +871,7 @@ function fixtureSettledStream(
 }
 
 /** Rendered system prompt of the fx-alpha history: surface node 0. */
-const FIXTURE_SYSTEM_PROMPT = '你是 DeepSeek Harness 的 fixture 助手。用简洁的中文回答，并在需要时调用工具。'
+const FIXTURE_SYSTEM_PROMPT = '你是 MoRanCode 的 fixture 助手。用简洁的中文回答，并在需要时调用工具。'
 
 /** fx-alpha history script: 75 turns (~150+ messages -> 4 pages at PAGE_MESSAGES=50),
  *  mixing reasoning blocks / tool call+result / context. */
@@ -1153,7 +1153,7 @@ function buildAlphaLog(presented = false): SessionEvent[] {
     71,
     'web_fetch',
     '{"url":"https://www.deepseek.com/blog/harness-architecture"}',
-    '# Harness architecture\n\nEverything is a plugin.',
+    '# MoRanCode architecture\n\nEverything is a plugin.',
     WEB_FETCH_META,
   )
   if (presented) {

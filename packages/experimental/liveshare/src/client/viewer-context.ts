@@ -1,7 +1,7 @@
 /**
  * The viewer page's own read of the share it presents.
  *
- * One answer carries both halves of the page's identity: which DSH the owner runs and who shared this
+ * One answer carries both halves of the page's identity: which MoRanCode the owner runs and who shared this
  * Session, and what the owner lets this reader do beyond reading. The page owns that read rather than
  * a component, because every surface re-reads what the share says while it renders.
  *

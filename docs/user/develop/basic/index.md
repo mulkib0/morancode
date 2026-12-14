@@ -2,7 +2,7 @@
 
 English | [中文](index.zh.md)
 
-This tutorial creates a minimal Harness plugin and loads it into the Web UI. Start from a repository checkout that has completed the [run-from-source path](../../../../README.md#실행).
+This tutorial creates a minimal MoRanCode plugin and loads it into the Web UI. Start from a repository checkout that has completed the [run-from-source path](../../../../README.md#실행).
 
 ## Create a local project
 
@@ -14,7 +14,7 @@ mkdir -p scratch-plugin/src
 
 ## What is a plugin?
 
-In Harness, a plugin is a TypeScript module that exports an `apply` function. The framework calls `apply` when loading the plugin and passes a `ctx` context object through which the plugin registers capabilities:
+In MoRanCode, a plugin is a TypeScript module that exports an `apply` function. The framework calls `apply` when loading the plugin and passes a `ctx` context object through which the plugin registers capabilities:
 
 ```ts
 import type { Context } from '@deepseek-ai/cordis'

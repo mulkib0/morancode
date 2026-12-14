@@ -37,11 +37,11 @@ export function apply(ctx: Context): void {
   const moranHome = resolveMoranHome(env)
   const fixture = fixtureModeAllowed(env, fileURLToPath(import.meta.url))
   if (env.MORAN_MODELS_FIXTURE === '1' && !fixture) console.warn(LOG_TAG, 'MORAN_MODELS_FIXTURE is ignored outside a development checkout')
-  ctx.plugin(MoranAccount, { moranHome, dshHome: env.DSH_HOME })
+  ctx.plugin(MoranAccount, { moranHome, runtimeHome: env.DSH_HOME })
   let defaultChecked = false
   const adapter = new MoranAdapter({
     moranHome,
-    dshHome: env.DSH_HOME,
+    runtimeHome: env.DSH_HOME,
     fixture,
     catalogTtlMs: CATALOG_TTL_MS,
     failureTtlMs: FAILURE_TTL_MS,

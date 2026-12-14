@@ -1,4 +1,4 @@
-/** Built bridge imports and retained objects from a project outside the Harness installation. */
+/** Built bridge imports and retained objects from a project outside the MoRanCode installation. */
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { existsSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'

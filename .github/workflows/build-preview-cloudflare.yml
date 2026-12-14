@@ -86,7 +86,7 @@ jobs:
 
       - name: Build the preview page and pack the VFS image
         env:
-          DSH_CLIENT_TITLE: DSH preview pr-${{ github.event.pull_request.number }}
+          DSH_CLIENT_TITLE: MoRanCode preview pr-${{ github.event.pull_request.number }}
         run: pnpm --filter @deepseek-ai/dsh-web-frontend run build:preview
 
       # Sourcemaps carry complete sources and stay off the deployment platform.

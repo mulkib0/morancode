@@ -50,7 +50,7 @@ afterEach(async () => {
 
 /** Own one fresh temporary directory per test. */
 function fixtureRoot(): string {
-  root ??= realpathSync(mkdtempSync(join(tmpdir(), 'dsh-client-assets-')))
+  root ??= realpathSync(mkdtempSync(join(tmpdir(), 'morancode-client-assets-')))
   return root
 }
 

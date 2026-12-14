@@ -1,6 +1,6 @@
 /**
  * Out-of-process SDK subagent backend. Each child is a complete DeepSeek
- * Harness runtime in its own process — own named profile and patch composition,
+ * MoRanCode runtime in its own process — own named profile and patch composition,
  * session, model route, and tools — driven over stdio JSON-RPC through the
  * TypeScript SDK client, so it shares no Cordis context. It accepts the
  * provider/model/reasoning/maxTokens subset of `agentOptions`; other start
@@ -39,7 +39,7 @@ export interface Config {
   profile: string
   /** Ordered per-launch profile patch files, resolved and checked at plugin load. */
   patches: string[]
-  /** Absolute isolated Harness home for every nested child process. */
+  /** Absolute isolated MoRanCode home for every nested child process. */
   dshHome: string
   /** Provider route the child runtime initializes with (default `deepseek-official`). */
   provider: string
@@ -95,7 +95,7 @@ function resolveConfiguredFile(field: string, value: string): string {
   throw new TypeError(`subagent-dsh-sdk ${field} must name an existing file: ${path}`)
 }
 
-/** DSH SDK can apply Agent route options while the other start features remain child-owned. */
+/** MoRanCode SDK can apply Agent route options while the other start features remain child-owned. */
 const SDK_START_CAPABILITIES: SubagentCapabilities = Object.freeze({
   ...NO_START_CAPABILITIES,
   agentOptions: true,

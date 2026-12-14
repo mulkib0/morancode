@@ -54,7 +54,7 @@ Full access asks for confirmation before it turns on. The default for new conver
 
 ## Deeper technical facts
 
-For plugin development, configuration files, presets, or APIs, read the installed documentation. Those documents describe the runtime MoRanCode is built on: where they say DSH, DeepSeek Harness, or a `dsh` command, read MoRanCode and `morancode` (plugin management only), and call the product MoRanCode when you answer the user. Keep package names, manifest keys such as `dsh` and `engines.dsh`, and `DSH_*` variables exactly as written: they are working identifiers.
+For plugin development, configuration files, presets, or APIs, read the installed documentation. Those documents describe the runtime MoRanCode is built on. A `dsh` command in them, such as `dsh web` or `dsh plugin --profile`, is the runtime's command for a source checkout; the installed app offers only `morancode` (plugin management). Any remaining DSH or DeepSeek Harness also means MoRanCode; call the product MoRanCode when you answer the user. Version ranges such as `engines.dsh` compare against the runtime package version, not the app version. Keep package names, manifest keys such as `dsh` and `engines.dsh`, and `DSH_*` variables exactly as written: they are working identifiers.
 
 Use in this order:
 

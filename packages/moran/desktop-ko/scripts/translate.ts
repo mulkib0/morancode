@@ -71,7 +71,7 @@ const PACKAGE_CONTEXT: Record<string, string> = {
   'ui-cordis': '플러그인 개발 화면(Cordis 플러그인 구조 보기)',
   'message-quotes': '메시지 인용',
   'session-log-export': '대화 기록 내려받기',
-  'client-ui-voice-input': '음성 입력(말을 글로 받아쓰기): 입력창의 마이크 단추, 처음 준비 안내, 모델 내려받기 진행과 오류 조언, 설정 화면. 음성 인식은 이 컴퓨터에서 돈다(원문의 "machine running DSH"는 "이 컴퓨터")',
+  'client-ui-voice-input': '음성 입력(말을 글로 받아쓰기): 입력창의 마이크 단추, 처음 준비 안내, 모델 내려받기 진행과 오류 조언, 설정 화면. 음성 인식은 이 컴퓨터에서 돈다(원문의 "machine running MoRanCode"는 "이 컴퓨터")',
   'client-ui-action-cards': '맞춤 추천 카드의 틀(답 아래에 붙는 제안 카드의 공통 단추와 상태)',
   'client-ui-creation-recommendations': '맞춤 추천: 계속 쓸 개인 페이지·작은 도구를 만들자고 제안하는 카드와 만드는 과정·되돌리기',
   'client-ui-plugin-recommendations': '맞춤 추천: 부족한 기능을 채울 플러그인을 켜자고 제안하는 카드',

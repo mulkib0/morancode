@@ -1,4 +1,4 @@
-/** Check payloads and Host boot with private native-cache and Harness directories. */
+/** Check payloads and Host boot with private native-cache and MoRanCode home directories. */
 import { execFile } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

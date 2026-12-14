@@ -77,7 +77,7 @@ export function assertEvent(event: SessionFormatEvent, version: 2 | 3): void {
   if (event.type === 'session/end-seed' && data['inherited'] !== undefined && data['inherited'] !== true) {
     throw new SessionFormatError('session/end-seed inherited must be true')
   }
-  // Source classification applies only to Harness messages, not team delivery envelopes.
+  // Source classification applies only to MoRanCode messages, not team delivery envelopes.
   if (event.type === 'user/message') assertSource(data)
   if (event.type === 'assistant/message' || event.type === 'tool/result') assertSource(record(data['message'], 'message'))
   if (event.type === 'tool/result' && isSessionFormatJsonObject(data['error']) && data['error']['code'] === 'TOOL_NOT_STARTED') {

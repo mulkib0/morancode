@@ -9,8 +9,8 @@
   en: d26b77029fa722ab
   zh: 8e6bed763372b561
 /deepseek-ai-dsh-shell-env/summary:
-  en: 021be213f32988e1
-  zh: f3ce1ef82377b4f4
+  en: cf515a10050d4615
+  zh: 999db9fa5202c22f
 /deepseek-ai-dsh-shell-env/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -18,14 +18,14 @@
   en: 34d2f05183df200f
   zh: 7753b97c91743901
 /deepseek-ai-dsh-shell-env/use-this-package/what-every-shell-call-receives:
-  en: bab0b75fb967d41a
-  zh: 8f636d9965d01ad1
+  en: bc5c04b0f8d02197
+  zh: 9075076142274dc8
 /deepseek-ai-dsh-shell-env/use-this-package/adding-your-own-environment-facts:
   en: 14da34f853d089be
   zh: 5ad3942aa5321893
-/deepseek-ai-dsh-shell-env/use-this-package/choosing-the-harness-home:
-  en: 0041438f2b7f7e4f
-  zh: 93fa165b07adcdf4
+/deepseek-ai-dsh-shell-env/use-this-package/choosing-the-morancode-home:
+  en: 47322c50b97b0554
+  zh: 04cd37841156a557
 /deepseek-ai-dsh-shell-env/use-this-package/what-can-go-wrong:
   en: 737e5607cb1229cc
   zh: 835b3f225d91f6ea
@@ -33,8 +33,8 @@
   en: f782557ca8da3138
   zh: e8f0082b9692cacc
 /deepseek-ai-dsh-shell-env/understand-the-implementation/design-philosophy:
-  en: 5438a951817526d9
-  zh: 66459cdea830a8c8
+  en: 0fa0e5f11965c7c2
+  zh: 0a54937ee776123f
 /deepseek-ai-dsh-shell-env/understand-the-implementation/source-map:
   en: da18240c8c1dc687
   zh: a854ddaca8953832
@@ -42,8 +42,8 @@
   en: 0c2d7d5b2131630f
   zh: b44d4f0ddf89421b
 /deepseek-ai-dsh-shell-env/further-exploration:
-  en: 6a4175df7b7341c7
-  zh: 7885831274008502
+  en: ddacba782857acdd
+  zh: 04dae1dc6d84c655
 /deepseek-ai-dsh-shell-env/model-experience:
   en: 8acf3cd9aeef5f55
   zh: 69725e78f73c2f16

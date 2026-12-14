@@ -103,8 +103,8 @@ describe('명령 관리 문구', () => {
     expect(messages.cliCommandNewTerminal).toBe('새 터미널을 열고 morancode --version을 실행하세요.')
   })
 
-  it('다른 키와 사전 본문은 그대로다', () => {
-    expect(upstreamEn.cliCommandMenu).toBe('Manage dsh Command…')
+  it('사전 본문이 morancode를 적고, 생성기가 쓰는 치환은 cliCommand 키만 바꾼다', () => {
+    expect(upstreamEn.cliCommandMenu).toBe('Manage morancode Command…')
     const swapped = moranCommandCopy({ en: { cliCommandMenu: 'Manage dsh Command…', other: 'run dsh here', cliCommandX: 'dshx and dsh' } })
     expect(swapped).toEqual({ en: { cliCommandMenu: 'Manage morancode Command…', other: 'run dsh here', cliCommandX: 'dshx and morancode' } })
   })

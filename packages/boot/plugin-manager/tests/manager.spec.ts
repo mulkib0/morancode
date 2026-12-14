@@ -701,7 +701,7 @@ it.each(['throw', 'reject'])('delivers diagnostics to later subscribers when an 
   expect(await manager.setBundleEnabled('extra', false)).toMatchObject({ changed: true, application: 'restart-required' })
   expect(readProfileManifest('test', dir).dsh?.profile?.bundles).not.toContain('extra')
   expect(facts.map(event => event.phase)).toEqual(['started', 'settled'])
-  await vi.waitFor(() => { expect(errors).toHaveBeenCalledWith('dsh plugin-manager: operation diagnostic delivery failed') })
+  await vi.waitFor(() => { expect(errors).toHaveBeenCalledWith('morancode plugin-manager: operation diagnostic delivery failed') })
 })
 
 it('turns a plugin off and on without leaving a patch override the bundle already implies', async () => {
@@ -2041,7 +2041,7 @@ function extraRegistry(spec: string, fields: readonly string[]): object {
   return { name: 'extra', version, dsh: BUNDLE }
 }
 
-it('lists newer registry versions with tags, times, deprecation, bundle declaration, and DSH compatibility', async () => {
+it('lists newer registry versions with tags, times, deprecation, bundle declaration, and MoRanCode compatibility', async () => {
   const config = { inspectTimeoutMs: 1000, versionListLimit: 3, versionLookupConcurrency: 2 }
   const { manager, dir } = await fixture(undefined, false, undefined, config)
   const view = viewAnswers(extraRegistry)

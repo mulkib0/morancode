@@ -3,26 +3,26 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/subagent/subagent-dsh-sdk/README.md
 /:
-  en: 96519565b888c154
-  zh: 015dcb81826e5305
+  en: 6d4ffcfbd2807419
+  zh: cae078298b393442
 /deepseek-ai-dsh-subagent-dsh-sdk:
   en: 27cd27cb43ed149c
   zh: 31efe5a8ecffada3
 /deepseek-ai-dsh-subagent-dsh-sdk/summary:
-  en: 0b7768cbc0d34ed5
-  zh: 89af162c917e4ec0
+  en: e8fe28da8a580cdc
+  zh: 0f2523612741d569
 /deepseek-ai-dsh-subagent-dsh-sdk/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /deepseek-ai-dsh-subagent-dsh-sdk/use-this-package:
-  en: d6eb16d8fc690671
-  zh: 5865ee3bed0b36ca
+  en: ea97bda98338a7d9
+  zh: f692f9eba639a690
 /deepseek-ai-dsh-subagent-dsh-sdk/use-this-package/when-to-choose-it:
   en: 8e24d667f376ae01
   zh: 5b05c7dc46ebb040
 /deepseek-ai-dsh-subagent-dsh-sdk/use-this-package/configuration:
-  en: 67cf17bbc985cad7
-  zh: ea432ae524f4ade9
+  en: 2865fc867986b6a9
+  zh: 6890b56c14f032ea
 /deepseek-ai-dsh-subagent-dsh-sdk/use-this-package/what-you-get:
   en: b9ccfa85b40b07eb
   zh: 4f84e7327b4ff188
@@ -30,11 +30,11 @@
   en: 9e3838df9eba09bb
   zh: fbd00b9d72e41adc
 /deepseek-ai-dsh-subagent-dsh-sdk/understand-the-implementation:
-  en: 00d076edd7fee716
-  zh: 7aea818c13fe3cc1
+  en: 97d44e26f9c99e41
+  zh: 146ded998e12a468
 /deepseek-ai-dsh-subagent-dsh-sdk/understand-the-implementation/design-concept:
-  en: e2f233b7d6e9ada8
-  zh: 7e61dd4872b5a0aa
+  en: 3d0f75eedb6fe985
+  zh: 230fc35dbb2114dd
 /deepseek-ai-dsh-subagent-dsh-sdk/understand-the-implementation/source-map:
   en: 1bed6c1577997df6
   zh: 8c99f132377f6ca2
@@ -48,8 +48,8 @@
   en: 82aae1253bbb1b01
   zh: eda8f885542af88d
 /deepseek-ai-dsh-subagent-dsh-sdk/further-exploration:
-  en: ffa3e7e1692e0ee1
-  zh: 8800ffd71a35d8e4
+  en: 0180ea502065a9d2
+  zh: eccb55a884ff2b7f
 /deepseek-ai-dsh-subagent-dsh-sdk/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90

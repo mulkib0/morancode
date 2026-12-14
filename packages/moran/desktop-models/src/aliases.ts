@@ -1,5 +1,5 @@
 /**
- * `/api/cli/session`의 별칭을 DSH 모델 목록으로 옮기는 순수 함수들.
+ * `/api/cli/session`의 별칭을 MoRanCode 모델 목록으로 옮기는 순수 함수들.
  * 이름·순서 규칙은 MoRan CLI `model-aliases.ts`와 같고, 기본 설명은 문구 정본(`copy.md`)을 따른다.
  * @module @morancode/desktop-models/aliases
  */
@@ -159,7 +159,7 @@ export function aliasFor(aliases: readonly MoranAlias[], model: string): MoranAl
 }
 
 /**
- * DSH 입력 종류. 서버가 `image`를 주더라도 지금은 `text`만 올린다: 이미지는 런타임이 글자 자리표시로 바꾼다
+ * MoRanCode 입력 종류. 서버가 `image`를 주더라도 지금은 `text`만 올린다: 이미지는 런타임이 글자 자리표시로 바꾼다
  * (vision 다리는 아직 없다. README "Known Limitations").
  * @returns 입력 종류.
  */

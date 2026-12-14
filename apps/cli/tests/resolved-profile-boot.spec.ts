@@ -152,7 +152,7 @@ describe('runProfile with an application-owned profile', () => {
       expect(requireFromProfile('test-runtime')).toBe('installation')
       expect(requireFromProfile('test-local')).toBe('profile')
       expect(readFileSync(join(home, 'cordis.yml'), 'utf8')).not.toContain('stale')
-      expect(readFileSync(join(home, 'cordis.yml'), 'utf8')).toMatch(/^# dsh profile root — /u)
+      expect(readFileSync(join(home, 'cordis.yml'), 'utf8')).toMatch(/^# MoRanCode profile root — /u)
       expect(ctx.cmdlineArgs!.get()).toEqual(['--port', '0', '--no-open'])
       const ready = vi.fn()
       ctx.appReady!.onReady(ready)
@@ -210,6 +210,6 @@ describe('profile User-Agent suffix', () => {
       environment: createLaunchEnvironmentSnapshot([]), profile: 'my web', patchFiles: [], args: [],
       resolvedProfile: { profile, installAnchor: join(home, 'runtime/package.json') },
     })).rejects.toBe(failure)
-    expect(seen).toBe('dsh-profile/my%20web')
+    expect(seen).toBe('morancode-profile/my%20web')
   })
 })

@@ -6,7 +6,7 @@
 
 ## 什么是服务
 
-在 Harness 中，`tools`、`llm`、`agents` 都是服务。服务是挂载在 `ctx` 上的命名能力：
+在 MoRanCode 中，`tools`、`llm`、`agents` 都是服务。服务是挂载在 `ctx` 上的命名能力：
 
 ```ts ignore-check
 ctx.tools    // ToolRuntime service
@@ -140,7 +140,7 @@ export function apply(ctx: Context) {
 
 `plugin-a` 和 `plugin-b` 各自看到自己组内的 Bash 实例，互不影响。
 
-## Harness 内置服务
+## MoRanCode 内置服务
 
 服务名、公开方法和源码位置由仓库自动生成到各服务的[子系统页面](../../../subsystems/core.zh.md)。开发插件时应以这些生成区块和服务的 TypeScript 接口为准，不要维护另一份静态清单。
 

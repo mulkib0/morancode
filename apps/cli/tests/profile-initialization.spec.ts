@@ -51,7 +51,7 @@ async function waitForFile(file: string): Promise<void> {
   }
 }
 
-/** Run one assertion against a private Harness home and remove it afterwards. */
+/** Run one assertion against a private MoRanCode home and remove it afterwards. */
 function withHome(assertion: (home: string) => void): void {
   const home = mkdtempSync(join(tmpdir(), 'dsh-profile-from-default-'))
   try {
@@ -70,7 +70,7 @@ describe('initializeProfileFromDefault', () => {
         const dir = resolveProfileDir('custom', home)
         const manifest = readProfileManifest('test', dir)
         expect(manifest).toEqual({
-          name: 'dsh-profile-custom',
+          name: 'morancode-profile-custom',
           private: true,
           dependencies: {},
           dsh: { profile: { bundles: [...template.bundles] } },
@@ -115,7 +115,7 @@ describe('initializeProfileFromDefault', () => {
       initializeProfileFromDefault('rescue', 'web', home)
 
       expect(readProfileManifest('test', dir)).toEqual({
-        name: 'dsh-profile-rescue',
+        name: 'morancode-profile-rescue',
         private: true,
         dependencies: {},
         dsh: { profile: { bundles: [...PROFILE_TEMPLATES.web!.bundles] } },

@@ -89,7 +89,7 @@ final class Fixture: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         menu.addItem(editItem)
         NSApplication.shared.mainMenu = menu
         window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 420, height: 500), styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = "DSH CUA primary fixture"
+        window.title = "MoRanCode CUA primary fixture"
         window.isReleasedWhenClosed = false
         window.animationBehavior = .none
         window.acceptsMouseMovedEvents = true
@@ -133,7 +133,7 @@ final class Fixture: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         content.addSubview(scroll)
         second = NSWindow(contentRect: NSRect(x: 560, y: 100, width: 320, height: 180), styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        second.title = "DSH CUA secondary fixture"
+        second.title = "MoRanCode CUA secondary fixture"
         second.isReleasedWhenClosed = false
         second.animationBehavior = .none
         second.collectionBehavior = [.canJoinAllApplications, .stationary]

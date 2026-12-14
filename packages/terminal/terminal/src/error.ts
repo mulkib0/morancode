@@ -30,7 +30,7 @@ export type TerminalErrorCode =
   | 'STARTUP_EXITED'
   | 'STARTUP_TIMEOUT'
 
-/** Harness error carrying a stable {@link TerminalErrorCode}. */
+/** MoRanCode error carrying a stable {@link TerminalErrorCode}. */
 export class TerminalError extends HarnessError {
   override readonly code: TerminalErrorCode
 

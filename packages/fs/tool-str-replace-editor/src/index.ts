@@ -1,5 +1,5 @@
 /**
- * Model-facing `str_replace_editor` over the Harness filesystem seam.
+ * Model-facing `str_replace_editor` over the MoRanCode filesystem seam.
  * @module @deepseek-ai/dsh-tool-str-replace-editor
  */
 

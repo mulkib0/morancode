@@ -49,10 +49,10 @@ for (const [key, text] of Object.entries(en)) {
   const value = fixes[key]?.ko ?? overrides[key]?.ko ?? neon[key]
   if (value === undefined) { problems.push(`빠짐: ${key}`); continue }
   if (!sameMultiset(placeholders(text), placeholders(value))) problems.push(`자리표시자: ${key}`)
-  // 터미널 명령 문구(cliCommand*)의 `dsh`는 `locale.ts`가 보일 때 `morancode`로 바꾸므로 바뀐 문구를 본다.
+  // 터미널 명령 문구(cliCommand*)의 `dsh`는 설치되는 명령 이름 `morancode`로 바꿔 적는다.
   const shown = moranCommandCopy({ ko: { [key]: value } }).ko[key]
   if (FORBIDDEN.some(re => re.test(value)) || hasProductName('desktop-shell', key, shown)) problems.push(`제품 이름·금지어: ${key} = ${value}`)
-  ko[key] = value
+  ko[key] = shown
 }
 for (const key of Object.keys(overrides)) if (!(key in en)) problems.push(`정본 키가 영어 사전에 없다: ${key}`)
 if (problems.length > 0) {
@@ -71,25 +71,6 @@ const region = [
   'export const ko = {',
   ...Object.entries(ko).map(([k, v]) => `  ${k}: ${quote(v)},`),
   '} satisfies DesktopMessages',
-  '',
-  '/** MoRan: dictionary keys whose product name is the full "MoRanCode Desktop". */',
-  'const MORAN_FULL_NAME_KEYS: ReadonlySet<string> = new Set([\'aboutMenu\', \'aboutProduct\', \'welcomeBrand\', \'welcomeTaglineBrand\'])',
-  '',
-  '/**',
-  ' * MoRan: swap the product name in every shipped dictionary in one place, so upstream',
-  ' * dictionary bodies stay untouched. Lower-case `dsh` command names are identifiers and stay.',
-  ' * @param dicts - Shell dictionaries by locale id.',
-  ' * @returns The same dictionaries with "DeepSeek Harness" and "DSH" naming MoRanCode.',
-  ' */',
-  'function moranRebrand<T extends Record<string, DesktopMessages>>(dicts: T): T {',
-  '  const swap = (key: string, text: string): string => text',
-  '    .replaceAll(\'DeepSeek Harness\', MORAN_FULL_NAME_KEYS.has(key) ? \'MoRanCode Desktop\' : \'MoRanCode\')',
-  '    .replaceAll(/\\bDSH\\b/gu, \'MoRanCode\')',
-  '  return Object.fromEntries(Object.entries(dicts).map(([id, messages]) => [',
-  '    id,',
-  '    Object.fromEntries(Object.entries(messages).map(([key, text]) => [key, swap(key, text)])),',
-  '  ])) as T',
-  '}',
   '',
   '/**',
   ' * MoRan: MoRanCode Desktop starts in Korean whatever the operating-system languages are;',
