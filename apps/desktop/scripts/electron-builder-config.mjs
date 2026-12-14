@@ -97,13 +97,14 @@ export function createElectronBuilderConfig(
     return false
   }
   // MoRan: SSL.com eSigner 는 서명마다 요금이 붙는다. 그 방식에서는 빌더가 서명하는 파일도 서명 캐시에서 꺼내 쓴다
-  // (Electron 의 dll, elevate.exe, 7za.exe 는 판이 바뀌어도 바이트가 같다). 이 빌드가 새로 만드는 큰 산출물(앱 실행 파일,
-  // 설치 파일)은 다음 판에 맞을 일이 없고 캐시만 수백 MiB 씩 불리므로 캐시 없이 서명한다. USB 토큰은 업스트림 그대로다.
+  // (Electron 의 dll, elevate.exe, 7za.exe 는 판이 바뀌어도 바이트가 같다). 이 빌드가 새로 만드는 산출물(앱 실행 파일,
+  // 설치 파일, 제거 프로그램)은 같은 커밋을 다시 만들어도 바이트가 달라 캐시에 맞을 일이 없고(예행 49255854372) 캐시만
+  // 불리므로 캐시 없이 서명한다. USB 토큰은 업스트림 그대로다.
   const metered = packagesWindows && !unsigned && windowsSigningIsMetered(env.DSH_DESKTOP_WINDOWS_SIGNER)
   let applicationExecutable
   const sameFile = (left, right) => resolve(left).toLowerCase() === resolve(right).toLowerCase()
   const builtByThisBuild = path => (applicationExecutable !== undefined && sameFile(path, applicationExecutable))
-    || (sameFile(dirname(path), output.directory) && !/__uninstaller\.exe$/iu.test(path))
+    || sameFile(dirname(path), output.directory)
   const directWindowsSigner = packagesWindows && !unsigned
     ? createWindowsTokenSigner({ ...windowsSignerOptions(env), ...(metered ? {} : { preserveSignature }) })
     : undefined
