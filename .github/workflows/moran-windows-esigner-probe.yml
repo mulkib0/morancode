@@ -157,6 +157,13 @@ jobs:
             Write-Output "$($arguments[0]): exit $($process.ExitCode) in $([math]::Round(((Get-Date) - $started).TotalSeconds, 1)) s, dialogs accepted $accepted"
             if ($process.ExitCode -ne 0) { throw "eSignerCKATool $($arguments[0]) failed" }
           }
+          # 세 번째 실행까지: 확인 창은 문서 서명 사슬의 개발용 뿌리(605B5F32…) 때문에 떴고, "예"를 누르면 넘어갔다.
+          # 그 뿌리를 머신 저장소에 미리 넣으면(관리자라 창이 없다) CKA 가 창을 띄우지 않는지 본다. 아래 감시는 그대로 둔다.
+          $devRoot = Join-Path $env:WORK 'dev-root.cer'
+          curl.exe --fail --location --silent --show-error --retry 3 --output $devRoot http://cert-dev.ssl.com/SSLcom-RootCA-RSA-4096-R1.cer
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $devRoot).Hash -ne '5AEE614C27902BEA31F8E2A17B7FFCEC43946E239B88C4775A8CF9ADC2044BE1') { throw 'development root SHA-256 mismatch' }
+          $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
+          $store.Open('ReadWrite'); $store.Add([Security.Cryptography.X509Certificates.X509Certificate2]::new($devRoot)); $store.Close()
           Write-Output "session: $([Diagnostics.Process]::GetCurrentProcess().SessionId) interactive: $([Environment]::UserInteractive) visible windows: $([DesktopWindows]::Visible().Count)"
           $rootsBefore = @(Get-ChildItem Cert:\CurrentUser\Root).Thumbprint
           Invoke-CkaTool @('config', '-mode', 'sandbox', '-user', $env:ES_USERNAME, '-pass', $env:ES_PASSWORD, '-totp', $env:ES_TOTP_SECRET, '-key', $masterKey, '-r') 150
@@ -239,6 +246,28 @@ jobs:
           if ($exit -ne 0) { throw 'signtool sign failed on the installer' }
           # 데모 인증서는 신뢰되지 않는 뿌리라 verify 는 실패가 정상이다. 출력만 남긴다.
           & $env:SIGNTOOL verify /pa /v $env:INSTALLER | Select-Object -First 30
+          exit 0
+
+      - name: 6b. Trust the sandbox intermediate on this runner and re-check
+        # 데모 코드 서명 사슬의 뿌리(키 식별자 23D3C2B9…)는 SSL.com 이 공개한 개발용 뿌리 파일(9400…)과 키가 달라 구할 수 없다.
+        # 패키징은 서명마다 Valid 를 요구한다. 중간 인증서를 이 러너의 뿌리 저장소에 넣으면 Valid 가 되는지 본다.
+        run: |
+          $intermediate = Get-ChildItem Cert:\CurrentUser\CA | Where-Object Thumbprint -eq '7987E337EB0A8B11C647C5614C8AECE3070879B1'
+          if (-not $intermediate) { throw 'sandbox intermediate is not in the current user CA store' }
+          $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
+          $store.Open('ReadWrite'); $store.Add($intermediate); $store.Close()
+          $rows = foreach ($file in @($env:INSTALLER) + @(Get-ChildItem -LiteralPath $env:WORK -Filter 'sample.*').FullName) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $file
+            Write-Output "$(Split-Path -Leaf $file): status=$($signature.Status) message=$($signature.StatusMessage)"
+            "| $(Split-Path -Leaf $file) | $($signature.Status) |"
+          }
+          $rows
+          "| 중간 인증서를 믿은 뒤 | 상태 |`n|---|---|`n$(($rows | Where-Object { $_ -like '| *' }) -join "`n")`n" >> $env:GITHUB_STEP_SUMMARY
+          & $env:SIGNTOOL verify /pa /v $env:INSTALLER | Select-Object -First 12
+          # Windows PowerShell 5(패키징의 inspectWindowsRuntimeSignature 가 쓰는 엔진)로도 본다.
+          powershell.exe -NoProfile -NonInteractive -Command "(Get-AuthenticodeSignature -LiteralPath '$env:INSTALLER').Status"
+          $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
+          $store.Open('ReadWrite'); $store.Remove($intermediate); $store.Close()
           exit 0
 
       - name: 7. Unload certificate
