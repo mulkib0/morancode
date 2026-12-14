@@ -47,11 +47,13 @@ jobs:
       INSTALLER_SHA256: 73d870420702e0b49b96296a68dd9d771ee72782097ea737d12ca02d96f7a5da
       CKA_URL: https://github.com/SSLcom/eSignerCKA/releases/download/v1.1.2/SSL.COM-eSigner-CKA_1.1.2.zip
       CKA_SHA256: 071ca52986795e7a00dfbd87cc5818d03af74daac32dfe32afd4171b676c4d13
-      WORK: ${{ runner.temp }}\esigner-probe
-      CKA_DIR: ${{ runner.temp }}\eSignerCKA
     steps:
       - name: 1. Download released installer and check SHA-256
         run: |
+          # runner 문맥은 작업 수준 env 에서 쓸 수 없어 여기서 작업 폴더를 정한다.
+          $env:WORK = Join-Path $env:RUNNER_TEMP 'esigner-probe'
+          "WORK=$env:WORK" >> $env:GITHUB_ENV
+          "CKA_DIR=$(Join-Path $env:RUNNER_TEMP 'eSignerCKA')" >> $env:GITHUB_ENV
           New-Item -ItemType Directory -Force -Path $env:WORK | Out-Null
           $installer = Join-Path $env:WORK 'installer.exe'
           curl.exe --fail --location --silent --show-error --retry 3 --output $installer $env:INSTALLER_URL
