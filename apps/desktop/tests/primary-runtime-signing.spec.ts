@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { signWindowsPrimaryRuntime, signWindowsDesktopRuntime } from '../scripts/sign-primary-runtime.ts'
+import { authorizeNewSignatures, signWindowsPrimaryRuntime, signWindowsDesktopRuntime } from '../scripts/sign-primary-runtime.ts'
 import { inspectWindowsRuntimeSignature, preserveWindowsRuntimeSignature, windowsRuntimeCode, verifyWindowsCode, signWindowsCode } from '../scripts/windows-runtime-signature.mjs'
 import { runtimeFixture } from './runtime-fixture.ts'
 import { verifyDesktopRuntime } from '../src/runtime-tree.ts'
@@ -93,6 +93,31 @@ it('drains active cache restores after failure without dispatching more work', a
   expect(await operation).toEqual(new Error('restore failed'))
   expect(calls).toEqual(['a.exe', 'b.exe'].map(name => join(root, name)))
   expect(sign).not.toHaveBeenCalled()
+})
+
+it('reports new signatures after cache restores and signs nothing when the count is refused', async () => {
+  const root = await fixture(['a.exe', 'b.exe', 'miss-1.exe', 'miss-2.exe'])
+  const signed = new Set<string>()
+  const sign = vi.fn(async ({ path }: { path: string }) => { signed.add(path) })
+  const run = (authorize: (pending: number) => void) => signWindowsCode(root, { thumbprint, sign, record: () => {}, authorize,
+    inspect: async path => signed.has(path) ? valid : unsigned,
+    cache: { concurrency: 2, restore: async ({ path }) => {
+      if (path.includes('miss')) return false
+      signed.add(path)
+      return true
+    } },
+  })
+  const events: object[] = []
+  const refuse = (count: number): void => { authorizeNewSignatures(count, 1, (event) => { events.push(event) }) }
+  await expect(run(refuse)).rejects.toThrow(/needs 2 new signatures.*allows 1/u)
+  expect(sign).not.toHaveBeenCalled()
+  expect(events).toEqual([{ type: 'signing-limit', pending: 2, limit: 1, allowed: false }])
+  signed.clear()
+  const pending = vi.fn((count: number): void => { authorizeNewSignatures(count, 2, () => {}) })
+  await run(pending)
+  expect(pending).toHaveBeenCalledExactlyOnceWith(2)
+  expect(sign).toHaveBeenCalledTimes(2)
+  expect(() => { authorizeNewSignatures(500, undefined, () => {}) }).not.toThrow()
 })
 
 it.each(['trust', 'timestamp', 'certificate', 'audit'])('rejects restored target %s failures before hardware signing', async (failure) => {

@@ -32,6 +32,19 @@ describe('Desktop local packaging configuration', () => {
     })
   })
 
+  it('reads the MoRan per-stage limit on new signatures from the Windows settings file', async () => {
+    expect(resolveWindowsPackageSettings({}).signingLimit).toBeUndefined()
+    await withDirectory(async (directory) => {
+      await writeFile(join(directory, '.env.windows'), 'DSH_DESKTOP_WINDOWS_SIGNING_LIMIT=20\n')
+      expect(resolveWindowsPackageSettings(loadDesktopPackageEnvironment('win32', {}, directory)).signingLimit).toBe(20)
+    })
+    expect(resolveWindowsPackageSettings({ DSH_DESKTOP_WINDOWS_SIGNING_LIMIT: '0' }).signingLimit).toBe(0)
+    for (const value of ['', '-1', '1.5', 'many']) {
+      const settings = { DSH_DESKTOP_WINDOWS_SIGNING_LIMIT: value }
+      expect(() => resolveWindowsPackageSettings(settings)).toThrow(/DSH_DESKTOP_WINDOWS_SIGNING_LIMIT/u)
+    }
+  })
+
   it.each(['3', '7'])('applies an explicit Windows workflow compression override %s', async (value) => {
     await withDirectory(async (directory) => {
       await writeFile(join(directory, '.env.windows'), 'DSH_DESKTOP_WINDOWS_COMPRESSION_LEVEL=5\n')

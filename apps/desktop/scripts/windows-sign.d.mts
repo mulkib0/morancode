@@ -59,16 +59,14 @@ export function resolveWindowsSignerKind(value: string | undefined): WindowsSign
  */
 export function windowsSignerOptions(environment: NodeJS.ProcessEnv): Required<WindowsSignerOptions>
 
+export { codeSignToolArguments } from './windows-codesigntool-arguments.mjs'
+
 /**
- * MoRan: CodeSignTool 한 번의 인자. 파일을 제자리에서 서명·타임스탬프한다.
- * @param tool 검증한 CodeSignTool 설정.
- * @param path 서명할 파일.
- * @returns java 실행 인자.
+ * MoRan: 서명 캐시 신원에 인증서와 함께 넣을 파일. CodeSignTool 방식은 jar·설정 파일·인자 모듈, 그 밖은 signtool 과 서명 스크립트.
+ * @param environment `DSH_DESKTOP_WINDOWS_*` 설정이 든 환경.
+ * @returns 순서가 고정된 파일 경로.
  */
-export function codeSignToolArguments(
-  tool: { jar: string, username: string, password: string, totpSecret: string, credentialId?: string | undefined },
-  path: string,
-): string[]
+export function windowsSignaturePolicyFiles(environment: NodeJS.ProcessEnv): string[]
 
 /**
  * Serialize hardware-token signing and stop all queued tasks after the first failure.

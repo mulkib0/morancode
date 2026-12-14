@@ -3,6 +3,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import { validateDesktopPackageEnvironment } from '../scripts/desktop-package-environment.mjs'
 import { createPackagingRun } from '../scripts/packaging-run.mjs'
@@ -15,6 +16,7 @@ import {
   repairDanglingAuthenticodeDirectory,
   resolveWindowsSignerKind,
   scrubWindowsSigningEnvironment,
+  windowsSignaturePolicyFiles,
   windowsSignerOptions,
 } from '../scripts/windows-sign.mjs'
 
@@ -263,7 +265,7 @@ describe('Windows token signing', () => {
         expect(await readFile(path, 'utf8')).toBe('signed:input:timestamp')
         expect(existsSync(join(stateDirectory, 'attempt.json'))).toBe(false)
       } else {
-        const failure = await task.then(() => undefined, (error: Error) => error)
+        const failure = await task.then(() => undefined, (error: unknown) => error instanceof Error ? error : new Error(String(error)))
         // 타임스탬프가 빠진 서명은 검증에서 걸린다. 가린 진단에는 원래 오류 문구가 실리지 않는다.
         expect(failure?.message).toContain(mode === 'reported-error' ? 'The OTP is invalid for <redacted>' : 'Windows release signing failed')
         expect(failure?.message).toContain('TOTP secret')
@@ -313,6 +315,17 @@ describe('Windows token signing', () => {
       expect(windowsSignerOptions({ DSH_DESKTOP_WINDOWS_SIGNER: 'esigner-codesigntool', DSH_DESKTOP_WINDOWS_CODESIGNTOOL_JAVA: java,
         DSH_DESKTOP_WINDOWS_ESIGNER_TOTP_SECRET: 'totp-secret=' })).toMatchObject({
         signer: 'esigner-codesigntool', codeSignTool: { java, totpSecret: 'totp-secret=', username: undefined } })
+      // MoRan: 서명 캐시 신원. CodeSignTool 은 jar·설정·인자 모듈로 정하고 signtool 은 넣지 않는다(러너 이미지가 바뀌어도 캐시가 산다).
+      const scripts = fileURLToPath(new URL('../scripts/', import.meta.url))
+      const settings = { DSH_DESKTOP_WINDOWS_CODESIGNTOOL_JAVA: java, DSH_DESKTOP_WINDOWS_CODESIGNTOOL_DIR: directory,
+        DSH_DESKTOP_WINDOWS_ESIGNER_USERNAME: 'signer@example.com', DSH_DESKTOP_WINDOWS_ESIGNER_PASSWORD: 'account-secret',
+        DSH_DESKTOP_WINDOWS_ESIGNER_TOTP_SECRET: 'totp-secret=', DSH_DESKTOP_WINDOWS_SIGNTOOL: signTool }
+      const real = realpathSync(directory)
+      expect(windowsSignaturePolicyFiles({ ...settings, DSH_DESKTOP_WINDOWS_SIGNER: 'esigner-codesigntool' })).toEqual([
+        join(real, 'jar', 'code_sign_tool-1.3.2.jar'), join(real, 'conf', 'code_sign_tool.properties'),
+        join(scripts, 'windows-codesigntool-arguments.mjs')])
+      expect(windowsSignaturePolicyFiles(settings)).toEqual([realpathSync(signTool), join(scripts, 'windows-sign.cmd'),
+        join(scripts, 'windows-sign.mjs'), join(scripts, 'windows-timestamp.mjs')])
     } finally {
       await rm(root, { recursive: true })
     }

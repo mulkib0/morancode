@@ -9,6 +9,10 @@ import wineVmModule from 'app-builder-lib/out/vm/WineVm.js'
 import { beginWindowsSigningAttempt } from './windows-signing-state.mjs'
 import { completeWindowsSignature, normalizeWindowsSignature } from './windows-timestamp.mjs'
 import { failPackagingRun, recordPackagingEvent } from './packaging-run.mjs'
+import { codeSignToolArguments } from './windows-codesigntool-arguments.mjs'
+
+// MoRan: 인자 모듈은 서명 캐시 신원에 들어가는 파일이라 따로 둔다. 쓰는 쪽은 지금처럼 여기서 가져간다.
+export { codeSignToolArguments }
 
 const execFileAsync = promisify(execFile)
 const { WineVmManager } = wineVmModule
@@ -120,16 +124,21 @@ function resolveCodeSignTool(input) {
 }
 
 /**
- * MoRan: CodeSignTool 한 번의 인자. 파일을 제자리에서 서명·타임스탬프한다(`-override`).
+ * MoRan: 서명 캐시 신원에 인증서와 함께 넣을 파일. 서명 결과를 정하는 것만 고른다.
+ * - `esigner-codesigntool`: CodeSignTool jar, 그 설정 파일(끝점·TSA), 호출 인자 모듈. signtool 은 서명에 쓰이지 않아 뺀다.
+ *   호스팅 러너의 signtool 은 이미지가 바뀌면 달라지는데, 그때마다 전부 다시 서명하면 eSigner 요금이 건당 붙는다.
+ * - 그 밖: 업스트림 그대로 signtool 과 서명 스크립트.
  *
- * @param {{ jar: string, username: string, password: string, totpSecret: string, credentialId?: string }} tool 검증한 CodeSignTool 설정.
- * @param {string} path 서명할 파일.
- * @returns {string[]} java 실행 인자.
+ * @param {NodeJS.ProcessEnv} environment `DSH_DESKTOP_WINDOWS_*` 설정이 든 환경.
+ * @returns {string[]} 순서가 고정된 파일 경로.
  */
-export function codeSignToolArguments(tool, path) {
-  return ['-Xmx2048M', '-jar', tool.jar, 'sign', `-username=${tool.username}`, `-password=${tool.password}`,
-    ...(tool.credentialId === undefined ? [] : [`-credential_id=${tool.credentialId}`]),
-    `-totp_secret=${tool.totpSecret}`, `-input_file_path=${path}`, '-override=true']
+export function windowsSignaturePolicyFiles(environment) {
+  const script = name => join(WINDOWS_SIGN_SCRIPT_DIRECTORY, name)
+  if (resolveWindowsSignerKind(environment.DSH_DESKTOP_WINDOWS_SIGNER) === 'esigner-codesigntool') {
+    const tool = resolveCodeSignTool(windowsSignerOptions(environment).codeSignTool)
+    return [tool.jar, join(tool.directory, 'conf', 'code_sign_tool.properties'), script('windows-codesigntool-arguments.mjs')]
+  }
+  return [resolveSignTool(environment.DSH_DESKTOP_WINDOWS_SIGNTOOL), script(WINDOWS_SIGN_SCRIPT), script('windows-sign.mjs'), script('windows-timestamp.mjs')]
 }
 
 function resolveTokenIdentity(input) {

@@ -36,6 +36,8 @@ export interface WindowsCodeSigningOptions {
     restore: import('./windows-signature-cache.mjs').WindowsCachedSigner['restore']
     concurrency: number
   }
+  /** MoRan: 캐시 복원이 끝난 뒤, 첫 서명 전에 새로 서명할 파일 수를 받는다. 던지면 서명 없이 멈춘다. */
+  authorize?: (pending: number) => void | Promise<void>
 }
 
 /**
