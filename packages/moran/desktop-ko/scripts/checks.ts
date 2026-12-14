@@ -61,7 +61,7 @@ export function englishIsFine(en: string): boolean {
     .replace(/\{\w+\}/g, '')
     .replace(/https?:\/\/\S+/g, '')
     .replace(/`[^`]*`/g, '')
-    .replace(/\b(MoRan(Code)?|DeepSeek|Cordis|OpenAI|Anthropic|Gemini|Chat Completions|Responses|Messages|Bash|Pwsh|PowerShell|Grep|Glob|Cron|API|JSON|YAML|Markdown|PDF|HTML|CSS|MCP|PTC|SSH|URL|HTTPS?|Git|npm|Node\.js|Python|macOS|Windows|Linux|localStorage|Base URL|ID|UTF-8|CSV|XLSX?|DOCX?|PPTX?|PNG|JPE?G|SVG|GIF|WebP|OK|EXP|Enter|Shift|Ctrl|Alt|Cmd|Esc|Tab|⌘|⇧|⌥|KB|MB|GB|ms|px|dsh|\/\w+|[A-Z_]{3,}|[\w.-]+\.(json|yml|yaml|md|ts|js))\b/g, '')
+    .replace(/\b(MoRan(Code)?|DeepSeek|Cordis|OpenAI|Anthropic|Gemini|Chat Completions|Responses|Messages|Bash|Pwsh|PowerShell|Grep|Glob|Cron|API|JSON|YAML|Markdown|PDF|HTML|CSS|MCP|PTC|SSH|URL|HTTPS?|Git|npm|Node\.js|Python|macOS|Windows|Linux|localStorage|Base URL|ID|UTF-8|CSV|XLSX?|DOCX?|PPTX?|PNG|JPE?G|SVG|GIF|WebP|OK|EXP|Enter|Shift|Ctrl|Alt|Cmd|Esc|Tab|⌘|⇧|⌥|KB|MB|GB|ms|px|\/\w+|[A-Z_]{3,}|[\w.-]+\.(json|yml|yaml|md|ts|js))\b/g, '')
   return !/[a-zA-Z]{2,}/.test(stripped)
 }
 

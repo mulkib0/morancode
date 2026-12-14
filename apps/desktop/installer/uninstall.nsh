@@ -1,9 +1,9 @@
-; Electron user data and updater downloads leave with the application; the Harness home is never touched.
+; Electron user data and updater downloads leave with the application; the MoRanCode home is never touched.
 !include FileFunc.nsh
 Var UnTarget
 Var UnHome
 
-; The helper refuses unsafe roots, the installation and the Harness home, and never descends into reparse points;
+; The helper refuses unsafe roots, the installation and the MoRanCode home, and never descends into reparse points;
 ; a locked file leaves residue and never fails the uninstall. customCheckAppRunning extracts window-frame.dll first.
 Function un.RemoveData
   System::Call '$PLUGINSDIR\window-frame.dll::UninstallRemoveData(w "$UnTarget", w "$INSTDIR", w "$UnHome") ?c'

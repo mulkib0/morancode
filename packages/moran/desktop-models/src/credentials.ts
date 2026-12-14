@@ -129,13 +129,13 @@ export async function readMoranCredentials(path: string): Promise<MoranCredentia
 /**
  * 이번 실행의 계정으로 `credentials.json`을 읽는다. 파일을 매번 다시 읽고, `DSH_HOME`이 계정별 홈 꼴이면 계정 키를 대조한다.
  * @param moranHome - MoRan 홈(`credentials.json`이 있는 곳).
- * @param dshHome - 이 실행의 `DSH_HOME`. 계정별 홈 꼴이 아니면(개발용 웹 Host) 대조를 건너뛴다.
+ * @param runtimeHome - 이 실행의 `DSH_HOME`. 계정별 홈 꼴이 아니면(개발용 웹 Host) 대조를 건너뛴다.
  * @returns 읽은 자격 증명, 또는 로그인 없음·계정 바뀜.
  */
-export async function readAccountCredentials(moranHome: string, dshHome: string | undefined): Promise<MoranAccountCredentials> {
+export async function readAccountCredentials(moranHome: string, runtimeHome: string | undefined): Promise<MoranAccountCredentials> {
   const credentials = await readMoranCredentials(join(moranHome, 'credentials.json'))
   if (credentials === undefined) return { kind: 'signed-out' }
-  const homeKey = accountKeyOfDesktopHome(dshHome)
+  const homeKey = accountKeyOfDesktopHome(runtimeHome)
   if (homeKey !== undefined
     && (credentials.username === undefined || moranAccountKey(credentials.publicUrl, credentials.username) !== homeKey)) {
     return { kind: 'account-changed' }
@@ -156,12 +156,12 @@ export function moranAccountKey(publicUrl: string, username: string): string {
 /**
  * 셸이 정한 계정별 데이터 폴더(`<MORAN_HOME>/accounts/<key>/desktop`)에서 계정 키를 꺼낸다.
  * 셸이 폴더 이름을 옮기지 못한 실행에서는 옛 이름 `dsh`가 그대로 홈이다.
- * @param dshHome - 이 실행의 `DSH_HOME`.
+ * @param runtimeHome - 이 실행의 `DSH_HOME`.
  * @returns 키. 홈이 그 꼴이 아니면(개발용 웹 Host 등) `undefined`.
  */
-export function accountKeyOfDesktopHome(dshHome: string | undefined): string | undefined {
-  if (dshHome === undefined || dshHome === '') return undefined
-  const home = resolve(dshHome)
+export function accountKeyOfDesktopHome(runtimeHome: string | undefined): string | undefined {
+  if (runtimeHome === undefined || runtimeHome === '') return undefined
+  const home = resolve(runtimeHome)
   if (basename(home) !== 'desktop' && basename(home) !== 'dsh') return undefined
   const keyDir = dirname(home)
   const key = basename(keyDir)

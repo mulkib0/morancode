@@ -19,9 +19,9 @@ const STUDENT = defaultCredentials({
  * @returns 경로.
  */
 async function accountHome(home: string, username: string): Promise<string> {
-  const dshHome = join(home, 'accounts', moranAccountKey(ORIGIN, username), 'dsh')
-  await mkdir(dshHome, { recursive: true })
-  return dshHome
+  const runtimeHome = join(home, 'accounts', moranAccountKey(ORIGIN, username), 'dsh')
+  await mkdir(runtimeHome, { recursive: true })
+  return runtimeHome
 }
 
 describe('moranAccount.current', () => {
@@ -93,7 +93,7 @@ describe('moranAccount.fetch', () => {
   it('sends the User-Agent the desktop app passed, without the profile suffix', async () => {
     const gateway = mockGateway()
     const userAgent = 'MoRanCode-Desktop/1.0.61 (+https://www.moran.school)'
-    const ctx = await mount({ MORAN_HOME: await moranHome(), DSH_USER_AGENT: userAgent, DSH_USER_AGENT_SUFFIX: 'dsh-profile/desktop' })
+    const ctx = await mount({ MORAN_HOME: await moranHome(), DSH_USER_AGENT: userAgent, DSH_USER_AGENT_SUFFIX: 'morancode-profile/desktop' })
     await ctx.moranAccount.fetch('/api/cli/session')
     expect(gateway.seen[0]?.headers.get('user-agent')).toBe(userAgent)
   })

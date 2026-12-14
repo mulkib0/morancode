@@ -1,60 +1,92 @@
-# Uninstall DSH Desktop
+# Uninstall MoRanCode Desktop
 
 English | [中文](desktop-uninstall-cleanup.zh.md)
 
-Use this guide to uninstall DeepSeek Harness Desktop on macOS or Windows. Local data cleanup is optional.
+Use this guide to uninstall MoRanCode Desktop on macOS or Windows. Local data cleanup is optional.
 
 ## 1. Uninstall the app
 
-Finish any commands using Desktop's bundled CLI. If you installed the `dsh` command through Desktop, first select **Manage dsh Command… → Remove** in the application menu. This removes Desktop's command registration without uninstalling independent CLI programs.
+Finish any `morancode` commands running in a terminal. If you installed the `morancode` command through the app, first select **Manage morancode Command… → Remove** (Korean: **morancode 명령 관리… → 제거**) in the application menu. This removes the app's command registration, `/usr/local/bin/morancode` on macOS or the `PATH` entry on Windows, and leaves other command installations unchanged.
 
-Quit DeepSeek Harness, then uninstall it using your platform's procedure:
+To remove your MoRan sign-in as well, sign out under Settings → Account (설정 → 계정) before uninstalling. Signing out asks the server to end the sign-in and deletes the local sign-in file. Other MoRan tools on this computer that share that file, such as the MoRan CLI, are signed out too. Conversations are kept.
 
-- **macOS:** Delete the app from Applications in Finder.
-- **Windows:** Uninstall it through Settings → Apps → Installed apps on Windows 11, or Control Panel → Programs → Programs and Features.
+Quit MoRanCode Desktop, then uninstall it using your platform's procedure:
+
+- **macOS:** Delete `MoRanCode Desktop` from Applications in Finder.
+- **Windows:** Uninstall **MoRanCode Desktop** through Settings → Apps → Installed apps on Windows 11, or Control Panel → Programs → Programs and Features.
+
+Uninstalling the app keeps conversations, plugins, settings, the sign-in, and working folders.
 
 ## 2. Clean up local data
 
 This step is optional. If you want to clean up local data, select the script for your platform below, then paste and run it in Terminal on macOS or PowerShell on Windows.
 
-The scripts permanently delete the current user's default Harness home and the Desktop data paths listed below, including sessions, credentials, settings, plugins, caches, and shared CLI state. If you configured `DSH_HOME`, inspect that directory separately before deleting it; the scripts still delete the default `~/.dsh`. Isolated development and test data directories are outside this cleanup scope.
+The scripts permanently delete the following for every account on this computer and for use without signing in:
 
-On Windows, the uninstaller normally removes the two application-data directories listed in the script but retains the Harness home. The script also handles those directories if uninstallation left files behind or retained app data.
+- App data, including conversations, plugins, settings, and caches: `~/.moran/accounts/<key>/desktop` and `~/.moran/local/desktop`, plus the `dsh` folder or link next to each, left by older versions.
+- The marker that opens the app without signing in: `~/.moran/desktop-local-start.json`.
+- Window data and updater downloads: the `morancode-desktop` folders under `~/Library/Application Support` and `~/Library/Caches` on macOS, or under `%APPDATA%` and `%LOCALAPPDATA%` on Windows, and `%APPDATA%\MoRanCode Desktop` on Windows.
+
+Deleted conversations cannot be recovered. Before running a script, download any conversation you want to keep with **대화 기록 내려받기** (Download conversation) in the conversation header menu, and make sure no one else's account on this computer still needs its conversations. If you set `MORAN_HOME`, replace `~/.moran` in the script with that folder.
+
+The scripts keep the sign-in file `~/.moran/credentials.json`, the other files in `~/.moran` that MoRan tools share, and working folders. See the next step to remove them.
+
+On Windows, the uninstaller normally removes the `%APPDATA%` and `%LOCALAPPDATA%` folders listed in the script but never touches `~/.moran`. The script also handles those folders if uninstallation left files behind or kept app data.
 
 ::: code-group
 
 ```sh [macOS]
 sh -c '
+moran="$HOME/.moran"
+for parent in "$moran/local" "$moran"/accounts/*; do
+  rm -rf -- "$parent/dsh" "$parent/desktop"
+done
 rm -rf -- \
-  "$HOME/.dsh" \
-  "$HOME/Library/Application Support/@deepseek-ai/dsh-desktop" \
-  "$HOME/Library/Logs/DeepSeek Harness" \
-  "$HOME/Library/Preferences/com.deepseek.dsh.plist" \
-  "$HOME/Library/Preferences/ByHost"/com.deepseek.dsh.ShipIt.*.plist \
-  "$HOME/Library/Caches/com.deepseek.dsh" \
-  "$HOME/Library/Caches/com.deepseek.dsh.ShipIt" \
-  "$HOME/Library/HTTPStorages/com.deepseek.dsh" \
-  "$HOME/Library/Caches/@deepseek-aidsh-desktop-updater" \
-  "$(getconf DARWIN_USER_CACHE_DIR)/com.deepseek.dsh" \
-  "$(getconf DARWIN_USER_CACHE_DIR)/com.deepseek.dsh.helper"
+  "$moran/desktop-local-start.json" \
+  "$HOME/Library/Application Support/morancode-desktop" \
+  "$HOME/Library/Caches/morancode-desktop-updater"
 '
 ```
 
 ```powershell [Windows]
 $ErrorActionPreference = 'Stop'
-@(
-    (Join-Path $env:USERPROFILE '.dsh'),
-    (Join-Path $env:APPDATA '@deepseek-ai\dsh-desktop'),
-    (Join-Path $env:LOCALAPPDATA '@deepseek-aidsh-desktop-updater')
-) | ForEach-Object {
-    if (Test-Path -LiteralPath $_) {
-        Remove-Item -LiteralPath $_ -Recurse -Force
+$moran = Join-Path $env:USERPROFILE '.moran'
+$parents = @(Join-Path $moran 'local')
+$accounts = Join-Path $moran 'accounts'
+if (Test-Path -LiteralPath $accounts) {
+    $parents += @(Get-ChildItem -LiteralPath $accounts -Directory -Force | ForEach-Object { $_.FullName })
+}
+$targets = @()
+foreach ($parent in $parents) {
+    # The older dsh entry may be a junction to desktop; remove it first, as a link.
+    $targets += (Join-Path $parent 'dsh'), (Join-Path $parent 'desktop')
+}
+$targets += @(
+    (Join-Path $moran 'desktop-local-start.json'),
+    (Join-Path $env:APPDATA 'morancode-desktop'),
+    (Join-Path $env:APPDATA 'MoRanCode Desktop'),
+    (Join-Path $env:LOCALAPPDATA 'morancode-desktop-updater')
+)
+foreach ($path in $targets) {
+    $item = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+    if ($null -eq $item) { continue }
+    if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+        $item.Delete()
+    } else {
+        Remove-Item -LiteralPath $path -Recurse -Force
     }
 }
 ```
 
 :::
 
-## 3. Verify cleanup
+## 3. Remove the sign-in and working folders
+
+This step is optional and has no script, because these files may matter outside MoRanCode Desktop.
+
+- **Sign-in:** If you did not sign out before uninstalling, delete `~/.moran/credentials.json` (`%USERPROFILE%\.moran\credentials.json` on Windows). Other MoRan tools on this computer that use this file, such as the MoRan CLI, are signed out too. Deleting the file does not end the sign-in on the server; signing out in the app does.
+- **Working folders:** Files the agent created or edited stay where they are. A new task without a chosen folder uses `MoRanCode/default-workspace` in your Documents folder. Open it and check its contents before deleting it. Folders you chose for tasks belong to you; neither the app nor these steps delete them.
+
+## 4. Verify cleanup
 
 If you ran a cleanup script, confirm before reinstalling that the paths listed in it no longer exist. If the script reports an error, resolve it, rerun the script, and check all listed paths again. The Windows script stops at the first error, so later paths may remain.

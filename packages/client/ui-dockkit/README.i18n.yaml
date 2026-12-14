@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-dockkit/README.md
 /:
-  en: 93fc2e9e86fc50f8
-  zh: 61c7c38a66935ad6
+  en: 3802eaaebcad2191
+  zh: ce7aa3242fd3d8f1
 /deepseek-ai-dsh-client-ui-dockkit:
   en: 9d34bd85fc9e76b4
   zh: 615d1d2eab451c87
 /deepseek-ai-dsh-client-ui-dockkit/summary:
-  en: 3ee4584a73215ef4
-  zh: 051170a6d0993fa5
+  en: 5064a82f034b3c7a
+  zh: 0b5a34ab0649a151
 /deepseek-ai-dsh-client-ui-dockkit/table-of-contents:
   en: 42038fdc402b9c2a
   zh: 99890f8f908624ce
@@ -36,5 +36,5 @@
   en: 4323810ca5a87e6c
   zh: 3a24af2ea4467ab7
 /deepseek-ai-dsh-client-ui-dockkit/known-limitations-and-deferred-work/dev-note:
-  en: 45680a19e42f401a
-  zh: 5500de88331c8a59
+  en: 198fcd405a06e217
+  zh: 3a8f2503ca4a5631

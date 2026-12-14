@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/user/develop/basic/index.md
 /your-first-plugin:
-  en: 66684c875e13acbb
-  zh: 48b5444386cf714c
+  en: 56554a4d414f44f6
+  zh: af6b5a4ad20ebcd6
 /your-first-plugin/create-a-local-project:
   en: 2a9ff85da3a6ea8b
   zh: 9ac5daf1dd3e3b95
 /your-first-plugin/what-is-a-plugin:
-  en: 0bca3ea987fecb61
-  zh: b4d398b887da6648
+  en: 0a2486cae66cfd21
+  zh: 2bc24f275bf4d344
 /your-first-plugin/create-the-plugin-file:
   en: 80e4e9f139d4773e
   zh: c045d63ec04a2f3d
@@ -33,5 +33,5 @@
   en: 130f504f9ebacebd
   zh: 4e91d3fa2555390d
 /your-first-plugin/next-steps:
-  en: 9836e246d8279c8b
-  zh: 681475e2251ba006
+  en: d9f0184526020a85
+  zh: 0684c2e2655baba1

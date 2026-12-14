@@ -1,6 +1,6 @@
 /**
  * Conversion of one exported DeepSeek conversation tree into the seed log of
- * one DSH Session.
+ * one MoRanCode Session.
  *
  * The message named by `current_message_id` selects the imported branch, with
  * the greatest message id as the fallback. Each USER message opens a turn; a
@@ -130,7 +130,7 @@ export function messageTime(message: ExportMessage): number {
 }
 
 /**
- * Convert one conversation into the seed log of a DSH Session.
+ * Convert one conversation into the seed log of a MoRanCode Session.
  * @param file - one validated conversation file.
  * @param options - id source and saved images.
  * @returns the title, creation time, and seed events.

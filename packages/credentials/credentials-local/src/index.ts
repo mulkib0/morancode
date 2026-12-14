@@ -27,7 +27,7 @@
  * The document holds credentials, which is why `refs` is a strict
  * `CredentialRef`-to-string mapping rather than a dotenv file; a foreign
  * top-level key another tool wrote is kept but resolves nothing: a store the
- * Harness owns and never materializes into the environment cannot also serve
+ * MoRanCode owns and never materializes into the environment cannot also serve
  * as the user's environment layer; a store that doubled as the environment
  * layer would shadow non-secret entries behind its precedence, making them
  * silently unreachable.
@@ -63,7 +63,7 @@ export const CREDENTIALS_FILENAME = '.credentials.yaml'
 export interface Config {
   /** Credentials document path; defaults to `.credentials.yaml` under the harness home. */
   path?: string
-  /** Harness home used when `path` is omitted; defaults to `$DSH_HOME` or `~/.dsh`. */
+  /** MoRanCode home used when `path` is omitted; defaults to `$DSH_HOME` or `~/.dsh`. */
   dshHome?: string
   /** Watch the document and hot-publish external edits; defaults to true. */
   watch?: boolean

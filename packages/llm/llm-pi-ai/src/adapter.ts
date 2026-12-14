@@ -1,5 +1,5 @@
 /**
- * Generic pi-ai-backed implementation of the Harness LLM seam.
+ * Generic pi-ai-backed implementation of the MoRanCode LLM seam.
  *
  * Each resolution produces one **immutable** snapshot — the profiles plus a
  * `Models` collection holding the `Provider` each route built — and an
@@ -116,7 +116,7 @@ export interface PiAiAdapterOptions {
    * TypeError details and non-Error values are replaced with safe guidance.
    * @param request - immutable routing metadata from the prepared call.
    * @param headers - request-owned headers initialized from the profile.
-   * @returns headers to pass to pi-ai after applying Harness attribution.
+   * @returns headers to pass to pi-ai after applying MoRanCode attribution.
    */
   prepareHeaders?: (request: PiAiRequestHeaderContext, headers: Headers) => Headers
   /** Resolve the optional durable attachment service at request time. */
@@ -188,7 +188,7 @@ function describableReasoningLevel(
     : undefined
 }
 
-/** Validate an explicit Harness/profile effort without invoking pi-ai's clamp. */
+/** Validate an explicit MoRanCode/profile effort without invoking pi-ai's clamp. */
 function resolveReasoningLevel(
   model: Model<Api>,
   effort: ReasoningEffortIdType | ModelThinkingLevel | undefined,

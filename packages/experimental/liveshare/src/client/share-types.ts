@@ -20,7 +20,7 @@ export interface OutgoingShare {
   readonly link: string
   readonly createdAt: string
   /**
-   * The session permission the owner set for this share. Absent when the owner's Harness does not
+   * The session permission the owner set for this share. Absent when the owner's MoRanCode does not
    * report a mode at all, which is stated as unsupported rather than as the narrowest one.
    */
   readonly sessionMode?: ViewerSessionMode
@@ -31,7 +31,7 @@ export interface OutgoingShare {
    */
   readonly allowsFork?: boolean
   /**
-   * Per-plugin endpoint policies this share carries, as the owner's Harness reports them.
+   * Per-plugin endpoint policies this share carries, as the owner's MoRanCode reports them.
    *
    * Absent means no plugin endpoint reaches this share's viewers.
    */

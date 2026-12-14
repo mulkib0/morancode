@@ -61,7 +61,7 @@ export async function nativeExecutablePath(directory: string, variant: 'release'
 /**
  * Recognize the repository-owned package location before allowing local compilation.
  * @param packageRoot - Real directory containing the CUA package manifest.
- * @returns True only for a CUA package in a DSH source checkout.
+ * @returns True only for a CUA package in a MoRanCode source checkout.
  */
 export async function isSourcePackage(packageRoot: string): Promise<boolean> {
   return sourceNativePackage(packageRoot, 'packages/experimental/cua-macos')

@@ -1059,7 +1059,7 @@ export function installRuntimeInterception(
 }
 
 /**
- * Publish one runtime resolution for Harness-owned Workers.
+ * Publish one runtime resolution for MoRanCode-owned Workers.
  * @param resolution - complete package table and profile scope.
  * @returns a disposer restoring the previous thread environment data.
  */

@@ -6,7 +6,7 @@ A service is a capability one plugin exposes to other plugins. `inject` declares
 
 ## What is a service?
 
-In Harness, `tools`, `llm`, and `agents` are services. Each is a named capability mounted on `ctx`:
+In MoRanCode, `tools`, `llm`, and `agents` are services. Each is a named capability mounted on `ctx`:
 
 ```ts ignore-check
 ctx.tools    // ToolRuntime service
@@ -138,7 +138,7 @@ This prevents a plugin from calling a service that no longer exists.
 
 `plugin-a` and `plugin-b` each see the Bash instance in their own group, with no cross-group effect.
 
-## Built-in Harness services
+## Built-in MoRanCode services
 
 The repository generates the service names, public methods, and source locations into each service's [subsystem page](../../../subsystems/core.md). Use those generated regions and the service's TypeScript interface while developing a plugin; do not maintain a second static list.
 

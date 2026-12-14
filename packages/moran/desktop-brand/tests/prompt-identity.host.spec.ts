@@ -1,6 +1,6 @@
 /**
  * 모델 요청의 제품 이름 치환: 실제 AgentLoop·SandboxPolicy·프리셋 persona로 나간 요청과 세션 기록을 본다.
- * upstream 원문을 그대로 쓰므로 upstream 문구가 바뀌면 여기서 깨진다.
+ * 기본 원문을 그대로 쓰므로 기본 문구가 바뀌면 여기서 깨진다. 옛 기본 문구(DeepSeek Harness·DSH)도 같은 결과가 나와야 한다.
  */
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -15,7 +15,9 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import * as HostPlugin from '../src/index.ts'
 
-const UPSTREAM_PERSONA = 'You help the user customize DeepSeek Harness itself.'
+const UPSTREAM_PERSONA = 'You help the user customize MoRanCode itself.'
+/** 옛 기본 persona. 이 문장이 와도 결과는 같다. */
+const LEGACY_PERSONA = 'You help the user customize DeepSeek Harness itself.'
 
 class RecordingAdapter extends LlmAdapter {
   readonly requests: GenerateOptions[] = []
@@ -71,14 +73,24 @@ describe('모델 요청의 제품 이름', () => {
     expect(text).not.toMatch(/DeepSeek Harness|DSH/)
   })
 
-  it('upstream 기본 구성은 그대로다', async () => {
+  it('기본 구성도 MoRanCode 이름을 쓰고, 정책 글에만 이름이 남는다', async () => {
     const { adapter, create } = await harness({ brand: false })
     const { agent } = await create('upstream')
     await send(agent)
     const text = lastRequestText(adapter)
-    expect(text).toContain('You are an AI agent powered by DeepSeek Harness.')
+    expect(text).toContain('You are an AI agent powered by MoRanCode.')
     expect(text).toContain(UPSTREAM_PERSONA)
-    expect(text).toContain('Current DSH file policy')
+    expect(text).toContain('Current MoRanCode file policy')
+    expect(text).not.toMatch(/DeepSeek Harness|DSH/)
+  })
+
+  it('옛 기본 persona 문장도 같은 글로 바꾼다', async () => {
+    const { adapter, create } = await harness()
+    const { agent } = await create('legacy', { prefix: LEGACY_PERSONA })
+    await send(agent)
+    const text = lastRequestText(adapter)
+    expect(text).toContain(UPSTREAM_PERSONA)
+    expect(text).not.toMatch(/DeepSeek Harness|DSH/)
   })
 
   it('권한 모드가 바뀌면 바뀐 정책도 치환된 글로 나가고, 세션 기록과 같다', async () => {
@@ -187,12 +199,12 @@ describe('모델 요청의 제품 이름', () => {
     expect(await policy()).toContain('Current file policy')
     await gone.dispose()
     await fiber.dispose()
-    expect(await policy()).toContain('Current DSH file policy')
-    expect(renderPrompt(await ctx.systemPrompt.assemble({ agent, scope: agent }))).toContain('DeepSeek Harness')
+    expect(await policy()).toContain('Current MoRanCode file policy')
+    expect(renderPrompt(await ctx.systemPrompt.assemble({ agent, scope: agent }))).toContain('You are an AI agent powered by MoRanCode.')
   })
 
-  it('제작 모드 persona의 upstream 원문을 그대로 맞춘다', () => {
-    const preset = readFileSync(new URL('../../../bundle/web-app/presets/cordis.patch.yml', import.meta.url), 'utf8')
-    expect(preset.replace(/\s+/g, ' ')).toContain(UPSTREAM_PERSONA)
+  it('제작 모드 persona의 기본 원문을 새 문장이나 옛 문장으로 맞춘다', () => {
+    const preset = readFileSync(new URL('../../../bundle/web-app/presets/cordis.patch.yml', import.meta.url), 'utf8').replace(/\s+/g, ' ')
+    expect([UPSTREAM_PERSONA, LEGACY_PERSONA].some(persona => preset.includes(persona))).toBe(true)
   })
 })

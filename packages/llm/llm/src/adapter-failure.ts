@@ -102,7 +102,7 @@ function errorMessage(error: Error): string {
   return 'LLM adapter failed'
 }
 
-/** Trust only Harness-owned codes; third-party SDK codes are not our taxonomy. */
+/** Trust only MoRanCode-owned codes; third-party SDK codes are not our taxonomy. */
 function harnessErrorCode(error: Error): string {
   return error instanceof HarnessError ? error.code : 'UNKNOWN' satisfies BuiltinLlmFailureCode
 }

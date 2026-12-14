@@ -140,7 +140,7 @@ try {
     Dismiss $process $copy.INSTALLER_CHOOSE_PATH
     [void][InstallerCapture]::SendMessage($window, 0x28, $edit, [IntPtr]1)
     $driveRoot = [IO.Path]::GetPathRoot($installPath)
-    foreach ($invalidPath in @('C:\Windows\Harness Installer Test', $driveRoot, ($driveRoot + '\'), ($driveRoot + '\\'))) {
+    foreach ($invalidPath in @('C:\Windows\MoRanCode Installer Test', $driveRoot, ($driveRoot + '\'), ($driveRoot + '\\'))) {
         [void][InstallerCapture]::SendMessage($edit, 0xC, [IntPtr]::Zero, $invalidPath)
         [void][InstallerCapture]::PostMessage($edit, 0x100, [IntPtr]13, [IntPtr]::Zero)
         Dismiss $process $copy.INSTALLER_PATH_INVALID

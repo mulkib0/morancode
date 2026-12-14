@@ -1,6 +1,6 @@
 /**
  * Host plugin importing a DeepSeek chat export (chat.deepseek.com
- * `deepseek_data-*.zip`) uploaded by the browser as stored DSH Sessions in a
+ * `deepseek_data-*.zip`) uploaded by the browser as stored MoRanCode Sessions in a
  * chosen Workspace. The upload is processed in memory and never written to disk.
  * @module @deepseek-ai/dsh-deepseek-chat-import
  */

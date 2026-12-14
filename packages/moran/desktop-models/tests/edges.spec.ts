@@ -95,7 +95,8 @@ describe('rare gateway responses', () => {
   it('streams through the adapter directly', async () => {
     mockGateway()
     const adapter = new MoranAdapter({
-      moranHome: await moranHome(), dshHome: undefined, fixture: false, catalogTtlMs: 1_000, failureTtlMs: 1_000, onModelsChanged: () => {},
+      moranHome: await moranHome(), runtimeHome: undefined, fixture: false,
+      catalogTtlMs: 1_000, failureTtlMs: 1_000, onModelsChanged: () => {},
     })
     const assembler = new BlockAssembler()
     for await (const chunk of adapter.stream({ provider: 'moran', model: 'basic', messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }] })) {
@@ -107,7 +108,7 @@ describe('rare gateway responses', () => {
   it('reports a failure outside the gateway as an unknown list failure', async () => {
     mockGateway()
     const adapter = new MoranAdapter({
-      moranHome: await moranHome(), dshHome: undefined, fixture: false, catalogTtlMs: 1_000, failureTtlMs: 1_000,
+      moranHome: await moranHome(), runtimeHome: undefined, fixture: false, catalogTtlMs: 1_000, failureTtlMs: 1_000,
       onModelsChanged: (models) => { if (models.length > 0) throw new TypeError('listener failed') },
     })
     await expect(adapter.listModels('moran')).rejects.toMatchObject({ code: 'UNKNOWN', message: 'MoRan 모델 목록을 받지 못했어요(0).' })

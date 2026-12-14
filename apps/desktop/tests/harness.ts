@@ -21,7 +21,7 @@ function version(path: string): string {
 /**
  * Stub a credential-free Desktop launch environment and apply a synthetic release under `root`.
  * @param root - Scratch directory owned by the caller.
- * @returns Harness home, synthetic project directory, and Desktop paths under that home.
+ * @returns MoRanCode home, synthetic project directory, and Desktop paths under that home.
  */
 export async function prepareDesktopHome(root: string): Promise<{ home: string; project: string; paths: DesktopPaths }> {
   for (const name of Object.keys(process.env)) {

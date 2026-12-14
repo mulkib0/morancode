@@ -1,5 +1,5 @@
 /**
- * OpenAI 호환 chat completions SSE → DSH `StreamChunk`.
+ * OpenAI 호환 chat completions SSE → MoRanCode `StreamChunk`.
  * 글·추론(`reasoning_content` 또는 `reasoning`)·도구 호출 조각·사용량·끝난 까닭을 옮긴다.
  * @module @morancode/desktop-models/stream
  */
@@ -67,9 +67,9 @@ function count(value: unknown): number | undefined {
 }
 
 /**
- * OpenAI 사용량 → DSH 사용량. 캐시 읽기는 `prompt_tokens`에서 빼 따로 센다(서로 겹치지 않게).
+ * OpenAI 사용량 → MoRanCode 사용량. 캐시 읽기는 `prompt_tokens`에서 빼 따로 센다(서로 겹치지 않게).
  * @param usage - 응답 `usage`.
- * @returns DSH 사용량.
+ * @returns MoRanCode 사용량.
  */
 export function mapUsage(usage: WireUsage): TokenUsage {
   const prompt = count(usage.prompt_tokens) ?? 0
@@ -92,7 +92,7 @@ type OpenBlock =
   | { index: number; kind: 'tool-call'; id: string; name: string; arguments: string }
 
 /**
- * 게이트웨이 SSE를 DSH 청크로 바꾼다. 글과 추론은 종류가 바뀔 때 블록을 닫고, 도구 호출은 `tool_calls[].index`마다
+ * 게이트웨이 SSE를 MoRanCode 청크로 바꾼다. 글과 추론은 종류가 바뀔 때 블록을 닫고, 도구 호출은 `tool_calls[].index`마다
  * 블록 하나를 연다. 끝에는 `usage`(받았으면) 다음 `finish`를 낸다.
  * @param data - {@link sseData}의 `data` 글.
  * @param token - 이번 요청의 토큰(스트림 안 오류 글에서 지운다).

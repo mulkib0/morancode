@@ -39,13 +39,13 @@ def main():
         launcher = binaries / "launcher"
         subprocess.run(["xcrun", "swiftc", "-parse-as-library", str(ROOT / "tests/LauncherFixture.swift"), "-o", str(launcher)],
                        check=True, timeout=60)
-        nested = root / "Harness Dev.app"
+        nested = root / "MoRanCode Dev.app"
         nested_launcher = nested / "Contents" / "MacOS" / "launcher"
         nested_launcher.parent.mkdir(parents=True)
         shutil.copy2(launcher, nested_launcher)
         identity = uuid.uuid4().hex
         register = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
-        for role, application, name in [("owner", bundle, "Code"), ("nested", nested, "Harness Dev")]:
+        for role, application, name in [("owner", bundle, "Code"), ("nested", nested, "MoRanCode Dev")]:
             with (application / "Contents" / "Info.plist").open("wb") as output:
                 plistlib.dump({"CFBundleExecutable": "launcher",
                               "CFBundleIdentifier": f"dev.dsh.cua.launcher-fixture.{role}-{identity}",

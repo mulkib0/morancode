@@ -6,14 +6,14 @@ This opt-in overlay adds a signed GitHub endpoint to `dsh web`. When a pull requ
 
 ## Prerequisites
 
-- A local checkout that DSH may register as a Web Workspace.
+- A local checkout that MoRanCode may register as a Web Workspace.
 - A high-entropy GitHub webhook secret available through the `DSH_GITHUB_WEBHOOK_SECRET` credential reference.
 - A TLS reverse proxy or tunnel that can forward one public URL to the loopback listener.
 - GitHub webhook subscription to the Pull requests event with content type `application/json`.
 
 The overlay defaults the Workspace to the launch directory and the listener to `127.0.0.1:3081`. Override them with `DSH_GITHUB_REVIEW_WORKSPACE` and `DSH_GITHUB_WEBHOOK_PORT`.
 
-## Start DSH
+## Start MoRanCode
 
 Generate a secret and retain the same value across restarts:
 

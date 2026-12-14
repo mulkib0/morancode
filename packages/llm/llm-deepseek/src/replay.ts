@@ -1,9 +1,9 @@
-/** Minimal native thinking metadata; durable Harness blocks own all response text. */
+/** Minimal native thinking metadata; durable MoRanCode blocks own all response text. */
 
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import type { BuiltinLlmFailureCode, Message, ReplayEnvelope } from '@deepseek-ai/dsh-llm'
 
-/** Index-aligned metadata retained alongside each emitted Harness block. */
+/** Index-aligned metadata retained alongside each emitted MoRanCode block. */
 export interface ReplayBlock {
   type: 'text' | 'reasoning' | 'tool-call'
   signature?: string

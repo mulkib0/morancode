@@ -1,5 +1,5 @@
 /**
- * 데스크톱 전용 Harness 홈(`DSH_HOME`)의 자리와, 옛 이름(`dsh`)에서 새 이름(`desktop`)으로 한 번 옮기기.
+ * 데스크톱 전용 MoRanCode 홈(`DSH_HOME`)의 자리와, 옛 이름(`dsh`)에서 새 이름(`desktop`)으로 한 번 옮기기.
  * 계정 모드는 `<MORAN_HOME>/accounts/<key>/desktop`, 로컬 모드는 `<MORAN_HOME>/local/desktop`이다.
  *
  * 옛 대화 기록에는 내장 Python 같은 홈 안 절대 경로가 적혀 있어, 옮긴 뒤 옛 이름을 새 폴더를 가리키는 바로가기로 남긴다.

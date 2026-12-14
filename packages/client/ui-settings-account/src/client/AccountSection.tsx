@@ -124,7 +124,7 @@ export function AccountSection({ t, useAccount, useTheme, start, cancel, openPla
   /**
    * The Platform entry the balance rows share with the Usage action: an embedded page on
    * Desktop, a new tab elsewhere. A wallet read that failed still reaches the same
-   * destination, so the user can inspect the balance the Harness could not load; the
+   * destination, so the user can inspect the balance MoRanCode could not load; the
    * destination comes from the account links, not from the wallet response.
    * @param label - localized link copy.
    * @param className - link treatment for the row that renders it, absent when the sheet has no such rule.

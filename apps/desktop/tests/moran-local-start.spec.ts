@@ -1,4 +1,4 @@
-/** 로그인 없이 시작하기: 표시 파일, 시작 판정 세 갈래, 로컬 Harness 홈, Host 환경. 파일은 임시 폴더에만 쓴다. */
+/** 로그인 없이 시작하기: 표시 파일, 시작 판정 세 갈래, 로컬 MoRanCode 홈, Host 환경. 파일은 임시 폴더에만 쓴다. */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

@@ -1,4 +1,4 @@
-/** Display names of a packaged application replace the dsh wording in diagnostics; the default keeps it. */
+/** Configured display names replace the MoRanCode wording in diagnostics; the default names MoRanCode. */
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -24,22 +24,25 @@ const issue = { name: 'plugin', version: '1.0.0', runtimeVersion: '0.2.2', requi
 const renamed = { DSH_COMMAND_NAME: 'renamed', DSH_PRODUCT_NAME: 'Renamed App' }
 
 describe('product names', () => {
-  it('keeps the dsh wording without configured names', () => {
+  it('names MoRanCode without configured names', () => {
     for (const env of [{}, { DSH_COMMAND_NAME: '', DSH_PRODUCT_NAME: '' }]) {
-      expect(commandName(env)).toBe('dsh')
-      expect(pluginCommand('tui', env)).toBe('dsh plugin --profile tui')
-      expect(productName('DSH', env)).toBe('DSH')
-      expect(runtimeName('dsh', env)).toBe('dsh')
-      expect(runtimeVersionOption(env)).toBe('--dsh-version')
+      expect(commandName(env)).toBe('morancode')
+      expect(pluginCommand('tui', env)).toBe('morancode plugin')
+      expect(productName(env)).toBe('MoRanCode')
+      expect(runtimeName(env)).toBe('MoRanCode runtime')
+      expect(runtimeVersionOption()).toBe('--runtime-version')
     }
+  })
+
+  it('suggests a profile option only for the development launcher', () => {
+    expect(pluginCommand('tui', { DSH_COMMAND_NAME: 'dsh' })).toBe('dsh plugin --profile tui')
   })
 
   it('reads the configured names', () => {
     expect(commandName(renamed)).toBe('renamed')
     expect(pluginCommand('desktop', renamed)).toBe('renamed plugin')
-    expect(productName('DeepSeek Harness Desktop', renamed)).toBe('Renamed App')
-    expect(runtimeName('DSH', renamed)).toBe('Renamed App runtime')
-    expect(runtimeVersionOption(renamed)).toBe('--runtime-version')
+    expect(productName(renamed)).toBe('Renamed App')
+    expect(runtimeName(renamed)).toBe('Renamed App runtime')
   })
 
   it('uses them in diagnostics and in a new profile', () => {

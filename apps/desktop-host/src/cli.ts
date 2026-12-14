@@ -1,4 +1,4 @@
-/** Public dsh commands using the immutable runtime carried by the Desktop installation. */
+/** Public MoRanCode commands using the immutable runtime carried by the Desktop installation. */
 
 import { basename, delimiter, dirname, join, resolve } from 'node:path'
 import { runCli } from '@deepseek-ai/dsh/lib/bin.js'

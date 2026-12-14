@@ -1,4 +1,4 @@
-/** 호출: 요청 꼴, SSE → DSH 청크(글, 추론, 도구 호출 조각, 사용량, 끝난 까닭), 취소. */
+/** 호출: 요청 꼴, SSE → MoRanCode 청크(글, 추론, 도구 호출 조각, 사용량, 끝난 까닭), 취소. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { cleanup, mockGateway, moranHome, mount, run, sse, TOKEN } from './support.ts'
