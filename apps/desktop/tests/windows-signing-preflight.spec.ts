@@ -73,8 +73,8 @@ async function fixture() {
   return { root, compiler, sequence, runDirectory: run.directory, environment, stateDirectory: join(root, 'state'), compile, sign, inspect, inspectIdentity }
 }
 
-// MoRan: eSigner 에는 견줄 토큰 컨테이너가 없다. 탐침 서명과 그 검증이 인증서를 확인한다.
-it.each(['esigner-cka', 'esigner-codesigntool'])('skips the token public-key comparison for %s and still signs and verifies one probe', async (kind) => {
+// MoRan: eSigner 에는 견줄 토큰 컨테이너가 없고 서명마다 요금이 붙는다. 탐침을 만들지도 서명하지도 않는다.
+it.each(['esigner-cka', 'esigner-codesigntool'])('skips the token public-key comparison and the paid probe signature for %s', async (kind) => {
   const options = await fixture()
   const { DSH_DESKTOP_WINDOWS_KEY_CONTAINER: _container, DSH_DESKTOP_WINDOWS_TOKEN_PIN: _pin, ...signing } = options.environment
   const tool = join(options.root, 'CodeSignTool')
@@ -90,9 +90,11 @@ it.each(['esigner-cka', 'esigner-codesigntool'])('skips the token public-key com
     : {}
   await preflightWindowsSigning({ ...options, environment: { ...signing, ...account, DSH_DESKTOP_WINDOWS_SIGNER: kind } })
   expect(options.inspectIdentity).not.toHaveBeenCalled()
-  expect(options.sequence).toEqual(['compile', 'inspect', 'sign', 'inspect'])
+  expect(options.sequence).toEqual([])
   const events = await readFile(join(options.runDirectory, 'events.jsonl'), 'utf8')
   expect(events).toContain(`"result":"not-applicable","signer":"${kind}"`)
+  expect(events).toContain(`"type":"signing-preflight-skipped","signer":"${kind}"`)
+  expect(events).not.toContain('signing-preflight-success')
 })
 
 it.each(['provider-unavailable', 'container-unavailable', 'certificate-mismatch', 'unknown'] as const)

@@ -71,8 +71,13 @@ export async function preflightWindowsSigning(options: SigningPreflightOptions):
     compilerSha256: createHash('sha256').update(await readFile(compiler)).digest('hex'),
     signToolSha256: createHash('sha256').update(await readFile(environment.DSH_DESKTOP_WINDOWS_SIGNTOOL!)).digest('hex'),
     certificateSha256: createHash('sha256').update(certificate).digest('hex') })
-  // MoRan: eSigner 키는 SSL.com 에 있어 견줄 토큰 컨테이너가 없다. 아래 탐침 서명이 인증서와 키가 맞는지 확인한다.
-  if (kind !== 'token') record({ type: 'signing-preflight-public-identity', result: 'not-applicable', signer: kind, pinSupplied: false })
+  // MoRan: eSigner 키는 SSL.com 에 있어 견줄 토큰 컨테이너가 없고, 서명마다 요금이 붙는다. 탐침은 실행마다 새로 컴파일돼
+  // 캐시에 맞을 수 없으므로 서명하지 않는다. 계정 값이 틀리면 첫 실제 서명에서 멈추고, 거절된 서명에는 요금이 없다.
+  if (kind !== 'token') {
+    record({ type: 'signing-preflight-public-identity', result: 'not-applicable', signer: kind, pinSupplied: false })
+    record({ type: 'signing-preflight-skipped', signer: kind, reason: 'metered-signing' })
+    return
+  }
   else {
     const identity = await (options.inspectIdentity ?? inspectWindowsTokenIdentity)({
       certificate, container: environment.DSH_DESKTOP_WINDOWS_KEY_CONTAINER!.trim(),

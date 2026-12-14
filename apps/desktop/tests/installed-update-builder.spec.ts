@@ -15,6 +15,9 @@ vi.mock('../scripts/windows-sign.mjs', () => ({
   installWindowsNsisBootstrapSigner: () => undefined,
   resolveWindowsUpdatePublisher: () => 'CN=Fixture,O=Fixture,C=CN',
   scrubWindowsSigningEnvironment: (environment: NodeJS.ProcessEnv) => environment,
+  // MoRan: 빌더 설정이 서명 방식을 묻는다(요금이 붙는 방식이면 서명 캐시를 쓴다). 이 시험은 USB 토큰 경로다.
+  resolveWindowsSignerKind: () => 'token',
+  windowsSignerOptions: () => ({}),
 }))
 
 const versions = ['0.1.6-nightly.20260914.1', '0.1.6-nightly.20260914.2'] as const

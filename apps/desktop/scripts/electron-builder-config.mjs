@@ -3,7 +3,7 @@ import { officePackageDirectories } from '../../../scripts/libreoffice-packages.
 import { X509Certificate } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
-import { join, relative, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -25,6 +25,8 @@ import { resolveDesktopBuildCommit } from './desktop-build-commit.mjs'
 import { desktopArtifactOutput, desktopTargetBuildPaths, resolveDesktopBuildTarget } from './desktop-build-paths.mjs'
 import { installWindowsDirectoryInstaller } from './windows-directory-installer.mjs'
 import { preserveWindowsRuntimeSignature, signWindowsCode } from './windows-runtime-signature.mjs'
+// MoRan: 요금이 붙는 서명 방식에서는 빌더 서명 앞에 서명 캐시를 둔다.
+import { createWindowsBuildSigner, openWindowsSignatureCache, windowsSigningIsMetered } from './windows-build-signer.mjs'
 import { prepareWindowsAsarUnpack, verifyWindowsAsarUnpack } from './windows-asar-unpack.mjs'
 import { recordPackagingEvent } from './packaging-run.mjs'
 import {
@@ -86,20 +88,35 @@ export function createElectronBuilderConfig(
     // LaunchServices opens the Computer Use helper as an application, so every file of its bundles stays on disk.
     // Both architectures ship: they form one notarized payload whose manifest staging verifies as a whole.
     '**/node_modules/@deepseek-ai/dsh-experimental-cua-macos/native/bin/**/*']
-  const windowsSigner = packagesWindows && !unsigned
-    ? createWindowsTokenSigner({
-        ...windowsSignerOptions(env),
-        preserveSignature: async path => {
-          for (const [sourceRoot, destinationRoot] of [[join(buildPaths.runtime, 'primary-runtime'), primaryRuntimeDestination], [buildPaths.dsh, dshDestination]]) {
-            if (destinationRoot !== undefined && await preserveWindowsRuntimeSignature(path, {
-              sourceRoot, destinationRoot, runDirectory: env.DSH_DESKTOP_PACKAGING_RUN_DIR,
-            })) return true
-          }
-          return false
-        },
-      })
+  const preserveSignature = async path => {
+    for (const [sourceRoot, destinationRoot] of [[join(buildPaths.runtime, 'primary-runtime'), primaryRuntimeDestination], [buildPaths.dsh, dshDestination]]) {
+      if (destinationRoot !== undefined && await preserveWindowsRuntimeSignature(path, {
+        sourceRoot, destinationRoot, runDirectory: env.DSH_DESKTOP_PACKAGING_RUN_DIR,
+      })) return true
+    }
+    return false
+  }
+  // MoRan: SSL.com eSigner 는 서명마다 요금이 붙는다. 그 방식에서는 빌더가 서명하는 파일도 서명 캐시에서 꺼내 쓴다
+  // (Electron 의 dll, elevate.exe, 7za.exe 는 판이 바뀌어도 바이트가 같다). 이 빌드가 새로 만드는 큰 산출물(앱 실행 파일,
+  // 설치 파일)은 다음 판에 맞을 일이 없고 캐시만 수백 MiB 씩 불리므로 캐시 없이 서명한다. USB 토큰은 업스트림 그대로다.
+  const metered = packagesWindows && !unsigned && windowsSigningIsMetered(env.DSH_DESKTOP_WINDOWS_SIGNER)
+  let applicationExecutable
+  const sameFile = (left, right) => resolve(left).toLowerCase() === resolve(right).toLowerCase()
+  const builtByThisBuild = path => (applicationExecutable !== undefined && sameFile(path, applicationExecutable))
+    || (sameFile(dirname(path), output.directory) && !/__uninstaller\.exe$/iu.test(path))
+  const directWindowsSigner = packagesWindows && !unsigned
+    ? createWindowsTokenSigner({ ...windowsSignerOptions(env), ...(metered ? {} : { preserveSignature }) })
     : undefined
-  if (windowsSigner !== undefined) {
+  const windowsSigner = directWindowsSigner !== undefined && metered
+    ? createWindowsBuildSigner({
+        sign: directWindowsSigner, preserve: preserveSignature, uncached: builtByThisBuild,
+        open: () => openWindowsSignatureCache({ environment: env, sign: directWindowsSigner,
+          record: event => recordPackagingEvent(env.DSH_DESKTOP_PACKAGING_RUN_DIR, event) }),
+      })
+    : directWindowsSigner
+  // MoRan: 부트스트랩 서명은 빌드 기계의 코드 무결성 정책 때문에 하는 것이고 임시 파일에만 붙는다. 호스팅 러너에는 그런 정책이
+  // 없으므로(unsigned 빌드가 같은 임시 파일을 서명 없이 돌린다) 요금이 붙는 방식에서는 하지 않는다.
+  if (windowsSigner !== undefined && !metered) {
     installWindowsNsisBootstrapSigner({ sign: windowsSigner })
   }
   // MoRan: download.deepseek.com 피드는 싣지 않는다. 서명된 빌드에 MORAN_DESKTOP_UPDATE_FEED_URL을 주면 dl.moran.school 피드를 싣고,
@@ -208,6 +225,7 @@ export function createElectronBuilderConfig(
       context.packager.config.asarUnpack = [...(typeof existing === 'string' ? [existing] : existing), ...patterns]
       if (packagesWindows) windowsCode = await prepareWindowsAsarUnpack(context, buildPaths.dsh)
       if (windowsSigner !== undefined) {
+        applicationExecutable = join(context.appOutDir, `${context.packager.appInfo.productFilename}.exe`)
         primaryRuntimeDestination = join(context.appOutDir, 'resources', 'runtime', 'primary-runtime')
         dshDestination = join(context.appOutDir, 'resources', 'app.asar.unpacked', 'dsh')
       }

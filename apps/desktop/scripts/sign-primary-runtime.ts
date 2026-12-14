@@ -1,12 +1,11 @@
 /** Sign Windows runtime code before executing it, retaining vendor signatures and fail-stop hardware protection. */
 import { X509Certificate } from 'node:crypto'
-import { readFile, realpath } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { createWindowsTokenSigner, windowsSignaturePolicyFiles, windowsSignerOptions } from './windows-sign.mjs'
-import { inspectWindowsRuntimeSignature, signWindowsCode, type WindowsCodeSigningOptions } from './windows-runtime-signature.mjs'
-import { createCachedSigner, signatureCacheIdentity } from './windows-signature-cache.mjs'
+import { createWindowsTokenSigner, windowsSignerOptions } from './windows-sign.mjs'
+import { signWindowsCode, type WindowsCodeSigningOptions } from './windows-runtime-signature.mjs'
+import { openWindowsSignatureCache } from './windows-build-signer.mjs'
 import { resolveWindowsPackageSettings } from './windows-package-settings.mjs'
-import { prepareWindowsSignatureCacheDirectory, resolveWindowsSignatureCacheDirectory } from './windows-signature-cache-directory.mjs'
 import { withWindowsSigningStage } from './windows-signing-stage.mjs'
 import { failPackagingRun, recordPackagingEvent } from './packaging-run.mjs'
 import { resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
@@ -73,17 +72,12 @@ async function main(): Promise<void> {
   try {
     await withWindowsSigningStage({ stage: process.argv.includes('--dsh') ? 'dsh-runtime' : 'primary-runtime', record }, async () => {
       const paths = resolveDesktopTargetBuildPaths()
-      const sign = createWindowsTokenSigner(windowsSignerOptions(process.env))
-      // MoRan: 신원에 넣을 파일은 서명 방식에 따라 다르다(CodeSignTool 은 signtool 대신 jar·설정·인자 모듈).
-      const identity = await signatureCacheIdentity([await realpath(certificateFile), ...windowsSignaturePolicyFiles(process.env)])
-      const cacheRoot = resolveWindowsSignatureCacheDirectory(process.env)
-      await prepareWindowsSignatureCacheDirectory(cacheRoot)
-      const cachedSign = createCachedSigner({ root: cacheRoot, identity, thumbprint,
-        sign, inspect: inspectWindowsRuntimeSignature, record })
+      // MoRan: 캐시 신원과 폴더는 빌더와 같은 함수로 연다(scripts/windows-build-signer.mjs). 둘이 같은 캐시를 쓴다.
+      const cachedSign = await openWindowsSignatureCache({ environment: process.env,
+        sign: createWindowsTokenSigner(windowsSignerOptions(process.env)), record })
       const options = { thumbprint, sign: cachedSign, record,
         cache: { restore: cachedSign.restore, concurrency: signatureCacheConcurrency },
         authorize: (pending: number): void => authorizeNewSignatures(pending, signingLimit, record) }
-      record({ type: 'signature-cache-open', root: cachedSign.summary().root, identity })
       try {
         if (process.argv.includes('--dsh')) {
           const version = JSON.parse(await readFile(join(paths.dsh, 'package.json'), 'utf8')).version as string
