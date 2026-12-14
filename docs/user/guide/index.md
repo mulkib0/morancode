@@ -25,7 +25,7 @@ The agent can read and edit workspace files, run commands, delegate work, and ma
 ## Continue
 
 - [Configure models](./providers.md)
-- [Use the Python SDK](./python-sdk.md)
+- [Use the Python SDK](./python-sdk.md) (upstream DeepSeek Harness SDK; not part of MoRanCode Desktop)
 - [Publish the Web UI behind a reverse proxy](./public-deployments.md)
 - [Uninstall MoRanCode Desktop](./desktop-uninstall-cleanup.md)
 - [Use other CLI modes](../../../apps/cli/README.md)

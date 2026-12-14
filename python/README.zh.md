@@ -2,6 +2,8 @@
 
 [English](README.md) | 中文
 
+> **说明：** 这是上游 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 Python SDK，随分叉保留在此。MoRanCode Desktop 不随附也不使用它。文中的包名（`deepseek-harness-sdk`）、`dsh` 命令和 DeepSeek 端点都属于上游。
+
 用于以子进程方式驱动 DeepSeek Harness 的 Python 包。客户端 SDK 通过 stdio 使用按行分隔的 JSON-RPC 与内置运行时通信。
 
 ## 包

@@ -107,7 +107,7 @@ function scene(options: WhaleArtwork = WHALE_ARTWORK, missingContext = -1) {
   }
 }
 
-describe('official home pixel whale', () => {
+describe('official home pixel mark', () => {
   it('alternates dots and code on completed clicks, without interrupting or automatically repeating', () => {
     const s = scene()
     const output = s.contexts[0]!
@@ -142,7 +142,7 @@ describe('official home pixel whale', () => {
     for (const canvas of s.canvases.slice(2)) expect(canvas.width).toBe(0)
   })
 
-  it('fills the code whale only with authored snippets', () => {
+  it('fills the code mark only with authored snippets', () => {
     const options = { ...WHALE_ARTWORK, phrases: ['ctx.effect(() => dispose)', 'await agent.run()'] }
     const s = scene(options)
     for (let y = 15; y < 80; y++) {
@@ -169,7 +169,7 @@ describe('official home pixel whale', () => {
     expect(s.image.hasAttribute('src')).toBe(true)
   })
 
-  it('keeps a large breach in narrow homes and clips both fills within the canvas', () => {
+  it('keeps a large drawing in narrow homes and clips both fills within the canvas', () => {
     const s = scene()
     s.width(390)
     s.step(16)

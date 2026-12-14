@@ -31,7 +31,7 @@ function isBlankClick(event: MouseEvent<HTMLDivElement>): boolean {
 }
 
 /**
- * Wrap the Conversation scroll body; while the home is shown, paint the whale canvas below the Conversation content.
+ * Wrap the Conversation scroll body; while the home is shown, paint the mark canvas below the Conversation content.
  * @param props - the home state and the wrapped scroll body.
  * @returns a layout-neutral frame around the children.
  */

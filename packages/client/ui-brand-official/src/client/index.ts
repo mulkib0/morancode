@@ -1,4 +1,4 @@
-/** Official MoRanCode occupants: the profile-gated sidebar brand slots and the home whale frame layer. */
+/** Official MoRanCode occupants: the profile-gated sidebar brand slots and the home mark-animation frame layer. */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
@@ -10,7 +10,7 @@ import { OfficialBrandMark, OfficialBrandName } from './Brand.tsx'
 export const inject = ['slots']
 
 /**
- * Fill official sidebar artwork and frame the blank home with the whale decoration.
+ * Fill official sidebar artwork and frame the blank home with the MoRan mark decoration.
  * @param ctx - Client root context.
  */
 export function apply(ctx: ClientContext): void {
