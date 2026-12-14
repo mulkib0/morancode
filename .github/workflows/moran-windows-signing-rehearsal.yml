@@ -1,0 +1,374 @@
+# MoRanCode Desktop Windows x64 서명 빌드 예행(2026-12-14). 실제 인증서를 사기 전에 서명 경로 전체가 도는지 본다.
+#
+# moran-windows-package.yml(unsigned)과 같은 빌드를 서명 경로(package:desktop:win:x64, --unsigned 없음)로 만든다.
+# 서명은 이 러너에서 방금 만든 자체 서명 인증서로 한다. 만든 설치 파일은 아무도 믿지 않는 인증서로 서명돼 있어 배포하지 않는다.
+#
+# 왜 SSL.com 샌드박스 인증서가 아닌가: 패키징은 서명마다 Windows 검증 결과 Valid 를 요구하는데, SSL.com 데모 인증서의
+# 뿌리는 공개돼 있지 않아 Valid 가 되지 않는다(탐침 49230319097). eSigner 고유 부분(CKA 설치, 인증서 올리기, x86 signtool
+# 서명, 285 MiB 설치 파일, 서명 뒤 타임스탬프)은 moran-windows-esigner-probe.yml 이 샌드박스로 확인했다.
+# 이 워크플로는 나머지인 패키징 통합을 본다: DSH_DESKTOP_WINDOWS_SIGNER=esigner 는 "현재 사용자 인증서 저장소의 인증서를
+# 지문으로 골라 signtool 로 서명"이고, 자체 서명 인증서도 같은 경로를 탄다(키 공급자만 다르다).
+#
+# 도는 때:
+# - push: 브랜치 ci/moran-windows-esigner 에 이 파일이 바뀐 커밋이 오면. 같은 커밋을 다시 돌릴 때는 gh run rerun.
+# - workflow_dispatch: 이 파일이 기본 브랜치(main)에 들어간 뒤에만 쓸 수 있다.
+#
+# unsigned 워크플로와 다른 점:
+# - 자체 서명 코드 서명 인증서를 만들어 이 러너의 뿌리 저장소에 넣는다(그래야 검증이 Valid 다). 러너는 작업이 끝나면 사라진다.
+# - .env.windows 에 DSH_DESKTOP_WINDOWS_SIGNER=esigner 와 공개 인증서 파일·signtool 경로를 쓴다. 앱 안의 서명 안 된 PE 를 전부 서명한다.
+# - 서명 경로의 설정 검사가 DeepSeek 배포용 값(DSH_DESKTOP_AUTO_UPDATE_ENV·DOWNLOAD_TEST_*)을 요구한다. 로컬 기록
+#   (win-x64-release.json)에만 쓰이고 앱에 실리지 않으므로 자리 값만 준다. 앱의 업데이트 피드는 MORAN_DESKTOP_UPDATE_FEED_URL
+#   이 있을 때만 실리고, 이 워크플로는 주지 않는다.
+#
+# 비밀값을 하나도 읽지 않는다.
+
+name: MoRan Desktop · Windows x64 · signing rehearsal
+
+on:
+  push:
+    branches: [ci/moran-windows-esigner]
+    paths: [.github/workflows/moran-windows-signing-rehearsal.yml]
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: '빌드할 브랜치·태그·커밋(기본 main)'
+        type: string
+        default: main
+        required: true
+      runner:
+        description: '호스팅 러너. windows-2025 는 VS 2026, windows-2022 는 VS 2022(설치기 도우미 cl /WX 가 새 경고로 깨지면 이쪽)'
+        type: choice
+        options: [windows-2025, windows-2022]
+        default: windows-2025
+        required: true
+      compression_level:
+        description: '설치기 압축 등급. 시험이라 빠른 3 이 기본'
+        type: choice
+        options: ['3', '7']
+        default: '3'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: moran-windows-signing-rehearsal
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Package Windows x64 installer signed with a throwaway certificate
+    # push 에는 inputs 가 없어 빈 문자열이 된다. 그때 기본값으로 푼다.
+    runs-on: ${{ inputs.runner || 'windows-2025' }}
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      DSH_TELEMETRY_DISABLED: '1'
+      # 2 vCPU·8 GB 러너에서 tsc·tsdown 이 힙 부족으로 죽지 않게 한다.
+      NODE_OPTIONS: --max-old-space-size=6144
+      # 대상 산출물 폴더(package-target.ts 의 서명 출력).
+      ARTIFACT_DIR: apps/desktop/.desktop-build/targets/win-x64/artifacts
+      # 패키징 실행 기록(단계별 events.jsonl·stdout.log·stderr.log. 비밀값은 패키징 스크립트가 가리고, 이 작업에는 비밀값이 없다).
+      PACKAGING_RUNS_DIR: apps/desktop/.desktop-build/packaging-runs
+      SOURCE_REF: ${{ inputs.source_ref || github.sha }}
+      RUNNER_LABEL: ${{ inputs.runner || 'windows-2025' }}
+      PACKAGE_COMPRESSION: ${{ inputs.compression_level || '3' }}
+    steps:
+      - name: 1. Record trigger, source and settings
+        run: |
+          "### MoRan Desktop Windows x64 · 서명 예행(자체 서명 인증서)`n`n| | |`n|---|---|`n| 트리거 | $env:GITHUB_EVENT_NAME ($env:GITHUB_REF_NAME) |`n| 소스 | ``$env:SOURCE_REF`` |`n| 러너 | $env:RUNNER_LABEL ($env:ImageOS $env:ImageVersion) |`n| 압축 | $env:PACKAGE_COMPRESSION |`n" >> $env:GITHUB_STEP_SUMMARY
+          Write-Output "event=$env:GITHUB_EVENT_NAME ref=$env:GITHUB_REF_NAME source=$env:SOURCE_REF runner=$env:RUNNER_LABEL image=$env:ImageOS/$env:ImageVersion compression=$env:PACKAGE_COMPRESSION"
+
+      - name: 2. Enable long paths and Developer Mode (symlinks)
+        run: |
+          git config --system core.longpaths true
+          reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" /t REG_DWORD /f /v "AllowDevelopmentWithoutDevLicense" /d "1"
+          reg add "HKLM\SYSTEM\CurrentControlSet\Control\FileSystem" /t REG_DWORD /f /v "LongPathsEnabled" /d "1"
+
+      - name: 3. Check out source
+        uses: actions/checkout@v7.0.1
+        id: checkout
+        with:
+          persist-credentials: false
+          ref: ${{ env.SOURCE_REF }}
+
+      - name: 4. Report disk, memory and toolchain before build
+        run: |
+          Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}, @{n='UsedGB';e={[math]::Round($_.Used/1GB,1)}}
+          $drive = (Split-Path -Qualifier $env:GITHUB_WORKSPACE).TrimEnd(':')
+          $free = (Get-PSDrive $drive).Free / 1GB
+          if ($free -lt 20) { Write-Output "::warning::Workspace drive ${drive}: has only $([math]::Round($free,1)) GB free; the build needs roughly 10-15 GB" }
+          "Workspace drive ${drive}: free $([math]::Round($free,1)) GB before build" >> $env:GITHUB_STEP_SUMMARY
+          (Get-Volume -DriveLetter $drive).FileSystem
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          & $vswhere -latest -products '*' -property catalog_productDisplayVersion
+          python --version
+          git --version
+          tar --version
+          $PSVersionTable.PSVersion.ToString()
+
+      - name: 5. Set up pnpm (packageManager)
+        uses: pnpm/action-setup@v5.0.0
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: 6. Set up Node 24
+        uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '24'
+
+      - name: 7. Install locked dependencies
+        # pnpm 저장소를 작업 폴더와 같은 드라이브에 둬서 하드링크로 깔리게 한다(다른 드라이브면 복사돼 디스크를 두 배로 쓴다).
+        run: |
+          $storeRoot = Join-Path ([IO.Path]::GetPathRoot($env:GITHUB_WORKSPACE)) '.pnpm-store'
+          "PNPM_CONFIG_STORE_DIR=$storeRoot" >> $env:GITHUB_ENV
+          $env:PNPM_CONFIG_STORE_DIR = $storeRoot
+          node -e "const os=require('node:os'); console.log(JSON.stringify({node:process.version,cpus:os.availableParallelism(),totalMemoryBytes:os.totalmem(),freeMemoryBytes:os.freemem()}))"
+          pnpm --version
+          $drive = (Split-Path -Qualifier $env:GITHUB_WORKSPACE).TrimEnd(':')
+          if ((Get-Volume -DriveLetter $drive).FileSystem -eq 'ReFS') {
+            pnpm install --frozen-lockfile --package-import-method=clone
+          } else {
+            pnpm install --frozen-lockfile
+          }
+          exit $LASTEXITCODE
+
+      - name: 7a. Create a throwaway code signing certificate and trust it on this runner
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP 'signing-rehearsal'
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+          # 게시자 고정(resolveWindowsUpdatePublisher)이 CN·O·C 를 읽으므로 셋을 다 넣는다. 키는 내보낼 수 없고 이틀 뒤 만료된다.
+          $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=MoRan Signing Rehearsal, O=MoRan Signing Rehearsal, C=KR' `
+            -CertStoreLocation Cert:\CurrentUser\My -KeyAlgorithm RSA -KeyLength 3072 -HashAlgorithm SHA256 -KeyExportPolicy NonExportable -NotAfter (Get-Date).AddDays(2)
+          $certificate | Format-List Subject, Thumbprint, NotAfter, HasPrivateKey
+          # 패키징은 공개 인증서 파일에서 지문과 게시자를 읽는다.
+          $cer = Join-Path $work 'signing.cer'
+          [IO.File]::WriteAllBytes($cer, $certificate.Export([Security.Cryptography.X509Certificates.X509ContentType]::Cert))
+          # 자체 서명이라 이 러너의 뿌리 저장소에 넣어야 서명 검증이 Valid 다(공개 인증서만 넣는다).
+          $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
+          $store.Open('ReadWrite'); $store.Add([Security.Cryptography.X509Certificates.X509Certificate2]::new($cer)); $store.Close()
+          # eSigner CKA 의 키 공급자는 x86 signtool 에서만 잡힌다(탐침 49229955282). 운영과 같은 signtool 로 예행한다.
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x86\signtool.exe" | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
+          if (-not $signtool) { throw 'signtool.exe was not found in the Windows SDK' }
+          # 25분짜리 빌드에 들어가기 전에, 이 인증서로 서명한 파일이 Valid 로 읽히는지 먼저 본다.
+          $source = Join-Path $work 'probe.cs'
+          'internal static class SigningProbe { private static int Main() { return 0; } }' | Set-Content -LiteralPath $source
+          $probe = Join-Path $work 'probe.exe'
+          & "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /platform:x64 "/out:$probe" $source
+          & $signtool.FullName sign /v /fd sha256 /sha1 $certificate.Thumbprint $probe
+          if ($LASTEXITCODE -ne 0) { throw 'signtool could not sign with the throwaway certificate' }
+          & $signtool.FullName timestamp /v /tr http://timestamp.digicert.com /td sha256 $probe
+          if ($LASTEXITCODE -ne 0) { throw 'signtool could not timestamp the probe' }
+          $status = powershell.exe -NoProfile -NonInteractive -Command "(Get-AuthenticodeSignature -LiteralPath '$probe').Status"
+          Write-Output "probe signature status: $status"
+          if ($status -ne 'Valid') { throw "Probe signature is $status, not Valid; packaging would stop at its first signature" }
+          "SIGNING_CER=$cer" >> $env:GITHUB_ENV
+          "SIGNING_THUMBPRINT=$($certificate.Thumbprint)" >> $env:GITHUB_ENV
+          "SIGNTOOL=$($signtool.FullName)" >> $env:GITHUB_ENV
+          "| 서명 | |`n|---|---|`n| 인증서 | $($certificate.Subject) (자체 서명, 예행용) |`n| 지문 | ``$($certificate.Thumbprint)`` |`n| signtool | ``$($signtool.FullName)`` |`n" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: 8. Write MoRan packaging settings (.env.windows, no secrets)
+        # package-target.ts 의 Windows 경로는 apps/desktop/.env.windows 를 읽는다(desktop-package-environment.mjs).
+        # 이 파일에는 공개 인증서 파일·signtool 경로만 쓴다. 서명 키는 인증서 저장소에 있다(운영에서는 SSL.com 에 있다).
+        run: |
+          $lines = @(
+            'DSH_DESKTOP_APP_ID=school.moran.morancode',
+            "DSH_DESKTOP_WINDOWS_COMPRESSION_LEVEL=$env:PACKAGE_COMPRESSION",
+            'DSH_DESKTOP_WINDOWS_PACK_CONCURRENCY=2',
+            'DSH_DESKTOP_WINDOWS_SIGNER=esigner',
+            # 경로에 빈칸·괄호가 있어 작은따옴표로 싼다(dotenv 에서 작은따옴표 안은 글자 그대로다).
+            "DSH_DESKTOP_WINDOWS_CER_FILE='$env:SIGNING_CER'",
+            "DSH_DESKTOP_WINDOWS_SIGNTOOL='$env:SIGNTOOL'",
+            # 서명 경로의 설정 검사가 요구하는 자리 값. 로컬 기록에만 쓰이고 앱에 실리지 않는다.
+            'DSH_DESKTOP_AUTO_UPDATE_ENV=test',
+            'DOWNLOAD_TEST_ORIGIN=https://dl.moran.school',
+            'DOWNLOAD_TEST_RELEASE_ID=00000000000000000000000000000000'
+          )
+          [IO.File]::WriteAllLines((Join-Path $env:GITHUB_WORKSPACE 'apps/desktop/.env.windows'), $lines, [Text.UTF8Encoding]::new($false))
+          Get-Content (Join-Path $env:GITHUB_WORKSPACE 'apps/desktop/.env.windows')
+
+      - name: 9. Resolve MoRan app version and installer names
+        id: moran
+        run: |
+          # 서명 빌드의 이름은 꼬리표가 없다(morancode-desktop-<앱 버전>-win-x64.exe).
+          node --input-type=module -e "const m = await import('./apps/desktop/scripts/moran-app.mjs'); const fs = await import('node:fs'); const v = m.MORAN_APP_VERSION; const file = m.moranArtifactName(v, 'win-x64', '', 'exe'); const pub = m.moranArtifactName(v, 'win-x64', '', 'exe'); fs.appendFileSync(process.env.GITHUB_OUTPUT, 'version=' + v + '\nfile=' + file + '\npublic=' + pub + '\n'); console.log(v, file, pub)"
+          exit $LASTEXITCODE
+
+      - name: 10. Check packaging configuration and toolchain (--check)
+        run: |
+          pnpm run package:desktop:win:x64 --check
+          exit $LASTEXITCODE
+
+      - name: 11. Build, sign and verify installer
+        id: package
+        run: |
+          pnpm run package:desktop:win:x64
+          exit $LASTEXITCODE
+
+      - name: 12. Report disk after packaging
+        if: always() && steps.checkout.outcome == 'success'
+        run: |
+          Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}, @{n='UsedGB';e={[math]::Round($_.Used/1GB,1)}}
+          $drive = (Split-Path -Qualifier $env:GITHUB_WORKSPACE).TrimEnd(':')
+          "Workspace drive ${drive}: free $([math]::Round((Get-PSDrive $drive).Free/1GB,1)) GB after packaging" >> $env:GITHUB_STEP_SUMMARY
+          # node_modules 는 파일이 많아 재지 않는다(드라이브 여유로 본다). 빌드 폴더는 대상별로 잰다.
+          $build = 'apps/desktop/.desktop-build'
+          if (Test-Path -LiteralPath $build) {
+            foreach ($dir in Get-ChildItem -LiteralPath $build -Directory) {
+              $bytes = (Get-ChildItem -LiteralPath $dir.FullName -Recurse -Force -File -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
+              Write-Output ("{0}: {1:N2} GB" -f $dir.Name, ($bytes / 1GB))
+            }
+          }
+
+      - name: 13. Show packaging failure record
+        # 실패 원인을 로그만으로 좁힌다: 가장 최근 패키징 실행의 실패한 단계와 stderr 끝부분.
+        if: failure() && steps.checkout.outcome == 'success'
+        run: |
+          if (-not (Test-Path -LiteralPath $env:PACKAGING_RUNS_DIR)) { Write-Output "No packaging run record (failed before package-target.ts started)"; exit 0 }
+          $latest = Get-ChildItem -LiteralPath $env:PACKAGING_RUNS_DIR -Directory | Sort-Object LastWriteTime | Select-Object -Last 1
+          Write-Output "Latest packaging run: $($latest.FullName)"
+          Get-ChildItem -LiteralPath $latest.FullName | Format-Table Name, Length
+          $events = Join-Path $latest.FullName 'events.jsonl'
+          if (Test-Path -LiteralPath $events) {
+            Write-Output '--- failed or unfinished stages (events.jsonl) ---'
+            Get-Content -LiteralPath $events | Where-Object { $_ -match '"success":false|"code":[1-9]|"timedOut":true|"fatalObserved":true|"launchError":true' } | Select-Object -Last 20
+            Write-Output '--- last 15 events ---'
+            Get-Content -LiteralPath $events -Tail 15
+          }
+          foreach ($name in @('result.json', 'stderr.log', 'stdout.log')) {
+            $file = Join-Path $latest.FullName $name
+            if (Test-Path -LiteralPath $file) { Write-Output "--- $name (tail) ---"; Get-Content -LiteralPath $file -Tail 80 }
+          }
+          "**패키징 실패.** 실행 기록: ``$($latest.Name)`` (artifact moran-windows-signing-rehearsal-failure-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT)" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: 14. Upload packaging run records on failure
+        if: failure() && steps.checkout.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: moran-windows-signing-rehearsal-failure-${{ github.run_id }}-${{ github.run_attempt }}
+          include-hidden-files: true
+          path: |
+            ${{ github.workspace }}/apps/desktop/.desktop-build/packaging-runs/
+            ${{ github.workspace }}/apps/desktop/.desktop-build/targets/win-x64/artifacts/builder-debug.yml
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: 14a. Report signing counts and signatures
+        # 한 판에 서명이 몇 번 들었는지(eSigner 요금 단위)와, 설치 파일·앱 안 PE 의 서명 상태를 남긴다.
+        if: always() && steps.checkout.outcome == 'success'
+        continue-on-error: true
+        env:
+          INSTALLER: ${{ steps.moran.outputs.file }}
+        run: |
+          $rows = @()
+          if (Test-Path -LiteralPath $env:PACKAGING_RUNS_DIR) {
+            foreach ($run in Get-ChildItem -LiteralPath $env:PACKAGING_RUNS_DIR -Directory | Sort-Object LastWriteTime) {
+              $events = Join-Path $run.FullName 'events.jsonl'
+              if (-not (Test-Path -LiteralPath $events)) { continue }
+              $lines = Get-Content -LiteralPath $events
+              $count = { param($type) @($lines | Where-Object { $_ -match ('"type":"' + $type + '"') }).Count }
+              $rows += [pscustomobject]@{ Run = $run.Name; SignStart = (& $count 'sign-start'); SignSuccess = (& $count 'sign-success'); SignFailure = (& $count 'sign-failure')
+                TimestampSuccess = (& $count 'timestamp-success'); TimestampFailure = (& $count 'timestamp-failure') }
+              $lines | Where-Object { $_ -match '"type":"signature-cache-summary"' } | ForEach-Object { Write-Output "cache summary: $_" }
+            }
+          }
+          $rows | Format-Table -AutoSize | Out-String -Width 240
+          $signings = ($rows | Measure-Object SignSuccess -Sum).Sum
+          $summary = @('', '### 서명 횟수', '', '| | |', '|---|---|', "| 서명 성공(eSigner 요금 단위) | $signings |",
+            "| 서명 실패 | $(($rows | Measure-Object SignFailure -Sum).Sum) |", "| 타임스탬프 재시도 | $(($rows | Measure-Object TimestampFailure -Sum).Sum) |", '')
+          $installer = Join-Path $env:ARTIFACT_DIR $env:INSTALLER
+          if (Test-Path -LiteralPath $installer) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $installer
+            Write-Output "installer: status=$($signature.Status) signer=$($signature.SignerCertificate.Subject) timestamper=$($signature.TimeStamperCertificate.Subject)"
+            $summary += @('### 설치 파일 서명', '', '| | |', '|---|---|', "| 상태 | $($signature.Status) |", "| 서명자 | $($signature.SignerCertificate.Subject) |",
+              "| 지문 일치 | $($signature.SignerCertificate.Thumbprint -eq $env:SIGNING_THUMBPRINT) |", "| 타임스탬프 | $($signature.TimeStamperCertificate.Subject) |", '')
+          }
+          $unpacked = Join-Path $env:ARTIFACT_DIR 'win-unpacked'
+          if (Test-Path -LiteralPath $unpacked) {
+            $pe = Get-ChildItem -LiteralPath $unpacked -Recurse -File -Force | Where-Object { $_.Extension -in '.exe', '.dll', '.node', '.pyd' }
+            $states = foreach ($file in $pe) {
+              $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName
+              [pscustomobject]@{ Status = [string]$signature.Status; Ours = ($signature.SignerCertificate.Thumbprint -eq $env:SIGNING_THUMBPRINT); Path = $file.FullName.Substring($unpacked.Length + 1) }
+            }
+            $states | Group-Object Status, Ours | Sort-Object Name | Format-Table Count, Name -AutoSize
+            $states | Where-Object Status -ne 'Valid' | Format-Table Status, Path -AutoSize | Out-String -Width 240
+            $ours = @($states | Where-Object Ours).Count
+            $summary += @('### 앱 안 PE(.exe·.dll·.node·.pyd)', '', '| | |', '|---|---|', "| 전체 | $(@($states).Count) |", "| 이 인증서로 서명 | $ours |",
+              "| 원래 서명돼 있던 것 | $(@($states | Where-Object { $_.Status -eq 'Valid' -and -not $_.Ours }).Count) |", "| Valid 아님 | $(@($states | Where-Object Status -ne 'Valid').Count) |", '')
+          }
+          $summary -join "`n" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: 15. Hash installer and write step summary
+        id: hash
+        env:
+          INSTALLER: ${{ steps.moran.outputs.file }}
+          PUBLIC_NAME: ${{ steps.moran.outputs.public }}
+          APP_VERSION: ${{ steps.moran.outputs.version }}
+          SOURCE_COMMIT: ${{ steps.checkout.outputs.commit }}
+        run: |
+          $path = Join-Path $env:ARTIFACT_DIR $env:INSTALLER
+          if (-not (Test-Path -LiteralPath $path)) {
+            Get-ChildItem -LiteralPath $env:ARTIFACT_DIR | Format-Table Name, Length
+            throw "Expected installer $env:INSTALLER was not produced"
+          }
+          $item = Get-Item -LiteralPath $path
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
+          $utf8 = [Text.UTF8Encoding]::new($false)
+          # sha256sum 꼴(해시, 빈칸 둘, 파일 이름, LF). 빌드 이름 한 줄과, 올릴 때 쓰는 공개 이름 SHA256SUMS.
+          [IO.File]::WriteAllText((Join-Path $env:ARTIFACT_DIR "$env:INSTALLER.sha256"), "$hash  $env:INSTALLER`n", $utf8)
+          [IO.File]::WriteAllText((Join-Path $env:ARTIFACT_DIR 'SHA256SUMS'), "$hash  $env:PUBLIC_NAME`n", $utf8)
+          $mib = [math]::Round($item.Length / 1MB, 1)
+          "sha256=$hash" >> $env:GITHUB_OUTPUT
+          "size=$($item.Length)" >> $env:GITHUB_OUTPUT
+          "mib=$mib" >> $env:GITHUB_OUTPUT
+          $summary = @(
+            '',
+            '### 설치 파일',
+            '',
+            '> 예행용 자체 서명 인증서로 서명한 시험 파일이다. 배포하지 않는다.',
+            '',
+            '| | |',
+            '|---|---|',
+            "| 버전 | $env:APP_VERSION |",
+            "| 빌드 파일 이름 | ``$env:INSTALLER`` |",
+            "| 공개 파일 이름 | ``$env:PUBLIC_NAME`` |",
+            "| 크기 | $mib MiB ($($item.Length) bytes) |",
+            "| SHA-256 | ``$hash`` |",
+            "| 커밋 | ``$env:SOURCE_COMMIT`` |",
+            ''
+          )
+          if ($item.Length -gt 300MB) {
+            $summary += "> [!WARNING]`n> 설치 파일이 $mib MiB 로 300 MiB 를 넘는다. ``wrangler r2 object put``·``cf r2 objects put`` 로는 못 올린다. S3 API(``aws s3 cp``, 멀티파트)로 올린다(올리기-절차.md 5절)."
+            Write-Output "::warning::Installer is $mib MiB, over the 300 MiB single-request upload limit"
+          }
+          $summary -join "`n" >> $env:GITHUB_STEP_SUMMARY
+          Write-Output "$env:INSTALLER $mib MiB sha256=$hash"
+
+      - name: 16. Upload installer artifact (exe, .sha256, SHA256SUMS, blockmap)
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          # 이미 압축된 설치기라 다시 압축하지 않는다. 한 artifact 에 설치 파일과 해시 파일을 같이 둬 gh run download -n 한 번으로 받는다.
+          name: moran-windows-x64-signing-rehearsal-do-not-distribute-${{ steps.moran.outputs.version }}-${{ github.run_id }}
+          compression-level: 0
+          path: |
+            ${{ env.ARTIFACT_DIR }}/${{ steps.moran.outputs.file }}
+            ${{ env.ARTIFACT_DIR }}/${{ steps.moran.outputs.file }}.sha256
+            ${{ env.ARTIFACT_DIR }}/SHA256SUMS
+            ${{ env.ARTIFACT_DIR }}/*.blockmap
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: 17. Upload packaging run records
+        if: success()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: moran-windows-signing-rehearsal-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          include-hidden-files: true
+          path: ${{ github.workspace }}/apps/desktop/.desktop-build/packaging-runs/
+          if-no-files-found: warn
+          retention-days: 14
