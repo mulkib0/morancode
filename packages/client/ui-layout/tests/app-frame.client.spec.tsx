@@ -36,6 +36,7 @@ let animationFrames: Map<number, FrameRequestCallback>
 let nextFrame: number
 let originalTitle: string
 let foldedLandscape: SnapshotStore<boolean>
+let mainAbove: SnapshotStore<boolean>
 const restoreProperties: (() => void)[] = []
 
 function replaceProperty<T extends object, K extends keyof T>(target: T, key: K, value: T[K]): void {
@@ -99,6 +100,7 @@ function mountFrame(windowWidth = frameWidth, content?: AppFrameProps['renderSlo
       useSessions={useSessions}
       usePanelInfo={usePanelInfo}
       useFoldedLandscape={bindSnapshotSelector(foldedLandscape)}
+      useMainAbove={bindSnapshotSelector(mainAbove)}
       useSessionStatus={useSessionStatus}
       useSessionRetainInfo={() => undefined}
       useContextMenu={contextMenuHook()} useResource={useResource}
@@ -157,6 +159,7 @@ beforeEach(() => {
   vi.stubEnv('DSH_CLIENT_TITLE', undefined)
   vi.stubGlobal('ResizeObserver', ResizeObserverStub)
   foldedLandscape = createSnapshotStore(false)
+  mainAbove = createSnapshotStore(false)
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
     const id = nextFrame++
@@ -295,6 +298,18 @@ describe('AppFrame', () => {
       expect(selectedSession).toBe(sessionId)
       expect(document.title).toBe(panelId === null ? 'Session title — MoRanCode Local Build' : 'MoRanCode Local Build')
     }
+  })
+
+  it('renders the main.above seat before the main panel only while an entry is registered', () => {
+    const { slotCalls, getByTestId, queryByTestId } = mountFrame()
+    expect(slotCalls.some(c => c.key === 'main.above')).toBe(false)
+    expect(queryByTestId('main.above-content')).toBeNull()
+    act(() => { mainAbove.set(true) })
+    const above = getByTestId('main.above-content')
+    expect(slotCalls.findLast(c => c.key === 'main.above')).toEqual({ key: 'main.above', props: {}, options: undefined })
+    expect(above.nextElementSibling).toBe(getByTestId('main-content').parentElement)
+    act(() => { mainAbove.set(false) })
+    expect(queryByTestId('main.above-content')).toBeNull()
   })
 })
 

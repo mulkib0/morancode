@@ -109,10 +109,11 @@ async function bench() {
 }
 
 describe('desktop-shell slot contract', () => {
-  it('declares every child seat ui-sidebar declares, with the same kinds', () => {
+  it('declares every child seat ui-sidebar declares, with the same kinds, plus the one seat MoRan adds', () => {
     const upstream = upstreamSidebarChildren()
     expect(Object.keys(upstream).length).toBeGreaterThan(0)
-    expect(Object.fromEntries(Object.entries(SIDEBAR_CHILDREN).map(([name, spec]) => [name, spec.kind]))).toEqual(upstream)
+    expect(Object.fromEntries(Object.entries(SIDEBAR_CHILDREN).map(([name, spec]) => [name, spec.kind])))
+      .toEqual({ ...upstream, 'sidebar.extra': 'list' })
   })
 
   it('declares the services it uses', () => {

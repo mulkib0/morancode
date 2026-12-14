@@ -427,6 +427,7 @@
       "@morancode/literacy/types": ["./packages/moran/literacy/src/types.ts"],
       "@morancode/literacy-local": ["./packages/moran/literacy-local/src"],
       "@morancode/literacy-local/src/*": ["./packages/moran/literacy-local/src/*"],
+      "@morancode/world-greenhouse": ["./packages/moran/world-greenhouse/src"],
       // BEGIN generated package aliases — pnpm run gen-tsconfig-paths
       "@deepseek-ai/dsh-acp": ["./packages/acp/acp/src"],
       "@deepseek-ai/dsh-acp-app": ["./packages/bundle/acp-app/src"],

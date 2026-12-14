@@ -1,0 +1,165 @@
+/* 사이드바 ‘마을 첫걸음’과 ‘빠른 이동’(프리뷰 #guide). 작업 폴더 트리 아래 남은 높이를 쓰고 혼자 스크롤한다. */
+.guide {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 18px 1px 0;
+  padding: 16px 0 4px;
+  overflow: auto;
+  border-top: 1px solid #e1e3e7;
+  scrollbar-width: thin;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 0 9px;
+  color: #6e747c;
+  font-size: 13px;
+  font-weight: inherit;
+}
+
+.count {
+  color: #8a8c96;
+  font-size: 12px;
+}
+
+/* 네 단계를 다 끝낸 뒤의 제목 줄: 눌러서 목록을 접고 편다. */
+.titleButton {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -4px -6px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .titleButton:hover {
+    background: #ebeef2;
+  }
+}
+
+.titleButton:focus-visible {
+  outline: 2px solid #c0445e;
+  outline-offset: 2px;
+}
+
+.titleEnd {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #8a8c96;
+}
+
+.guide[data-folded] .meter {
+  margin-bottom: 4px;
+}
+
+.meter {
+  flex: none;
+  height: 4px;
+  margin: 10px 10px 12px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #dfe1e6;
+}
+
+.meter i {
+  display: block;
+  height: 100%;
+  background: #bf566e;
+  transition: width 0.4s;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  height: 36px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s;
+}
+
+.step svg {
+  flex: none;
+}
+
+.step > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (hover: hover) {
+  .step:hover {
+    background: #ebeef2;
+  }
+}
+
+.step:focus-visible {
+  outline: 2px solid #c0445e;
+  outline-offset: 2px;
+}
+
+.trail {
+  display: inline-flex;
+  margin-left: auto;
+  color: #8a9098;
+}
+
+.step[data-done] .trail {
+  color: #228660;
+}
+
+.step[data-doing] {
+  background: #b9495e0b;
+  color: #982e46;
+}
+
+.stat {
+  margin-left: auto;
+  color: #70767c;
+  font-size: 12px;
+}
+
+.quickTitle {
+  margin: 28px 0 7px;
+}
+
+@media (max-width: 1170px) {
+  .step {
+    gap: 7px;
+    font-size: 12px;
+  }
+}

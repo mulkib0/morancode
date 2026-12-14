@@ -88,6 +88,7 @@ describe('ui-layout client apply', () => {
     expect(slots.entries('root')).toHaveLength(1)
     expect(slots.spec('sidebar')).toEqual({ kind: 'single', scope: 'root' })
     expect(slots.spec('main')).toEqual({ kind: 'keyed', scope: 'root' })
+    expect(slots.spec('main.above')).toEqual({ kind: 'list', scope: 'root' })
     expect(slots.spec('rightbar')).toEqual({ kind: 'single', scope: 'root' })
     expect(slots.spec('shell.bottom')).toEqual({ kind: 'single', scope: 'root' })
     expect(slots.spec('shell.overlay')).toEqual({ kind: 'list', scope: 'root' })
@@ -128,8 +129,17 @@ describe('ui-layout client apply', () => {
     expect(handle.create()).toBe(instance)
     const layout = ctx.get('layout') as LayoutController
     expect(() => { layout.selectPanel('missing' as MainPanelId) }).toThrow('main panel "missing" is not registered')
+    instance.actions.setViewportWidth(1440)
+    const collapsed = layout.sidebarCollapsed!
+    const seen = vi.fn()
+    const off = collapsed.subscribe(seen)
+    expect(collapsed.getSnapshot()).toBe(false)
     layout.toggleSidebar()
     expect(instance.getSnapshot().layoutInfo.sidebar).toBe(0)
+    // MoRan: the read-only folded value follows the same store the frame renders.
+    expect(collapsed.getSnapshot()).toBe(true)
+    expect(seen).toHaveBeenCalled()
+    off()
     const host = rendererHost()
     expect(host.storeOf(entry, undefined)).toBe(instance)
     const panelInfo = host.root.getSnapshot().hooks.panelInfo!

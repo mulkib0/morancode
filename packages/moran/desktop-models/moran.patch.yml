@@ -121,3 +121,6 @@
     # 반 서비스 제공자(literacyClassroom). 서버 없이 한 컴퓨터에서 돌려 볼 때는 @morancode/literacy-local의 dev.patch.yml을 덧댄다.
     - id: moran-literacy-classroom
       name: '@morancode/literacy-moran-school'
+    # 모란 마을: 가운데 위 전환 줄·분수 광장, 사이드바 첫걸음, 레일 마을 칸. 이 행을 빼면 앱은 마을 없이 그대로 돈다.
+    - id: moran-world
+      name: '@morancode/world'

@@ -384,6 +384,8 @@ export function MoranSidebar(props: MoranSidebarProps) {
             wide: true,
             expandSidebar: () => { if (collapsed) toggleSidebar() },
           }, { hookContext: SECTION_HOOK_CONTEXT })}
+          {/* MoRan seat: sections under the tree share this size container, so the tree keeps its cqh cap (CSS). */}
+          {renderSlot('sidebar.extra', {})}
         </div>
         <StatusRow
           useConnectionState={useConnectionState} useAppVersion={useAppVersion} reconnect={reconnect} renderSlot={renderSlot} t={t}

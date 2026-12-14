@@ -1,0 +1,648 @@
+/* 분수 광장(프리뷰 demo.css의 #field 부분). 지도 판 안의 좌표는 지도 px이고, 판이 통째로 옮겨지고 늘어난다. */
+.field {
+  position: relative;
+  flex: none;
+  min-height: 0;
+  overflow: hidden;
+  outline: none;
+  background: #486f42;
+  isolation: isolate;
+  user-select: none;
+  touch-action: none;
+  cursor: crosshair;
+  container-type: size;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #17191e;
+}
+
+.field::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 40px #24192126;
+}
+
+.field:focus-visible::after {
+  box-shadow: inset 0 0 40px #24192126, inset 0 0 0 2px #c0445e;
+}
+
+.field [hidden] {
+  display: none !important;
+}
+
+.field button,
+.moves,
+.prompt,
+.balloon,
+.float,
+.name,
+.guestName {
+  font-family: var(--moran-world-font);
+}
+
+.field button {
+  cursor: pointer;
+}
+
+.surface {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1672px;
+  height: 941px;
+  transform-origin: top left;
+  background-size: 100% 100%;
+  will-change: transform;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.layer button {
+  pointer-events: auto;
+}
+
+.estate {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  filter: drop-shadow(4px 6px 1px #462b263d);
+  animation: arrive 0.35s steps(5);
+}
+
+.interact {
+  position: absolute;
+  z-index: 2;
+  padding: 0;
+  border: none;
+  background: none;
+  transform: translate(-50%, -50%);
+}
+
+.badge {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  box-sizing: border-box;
+  max-width: calc(208px / var(--fix));
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 2px solid #f1c97a;
+  border-radius: 5px;
+  outline: 2px solid #331828;
+  background: #44241ef5;
+  box-shadow: inset 0 0 0 2px #80462c, 0 4px 0 1px #301925aa;
+  color: #fff6d6;
+  font-size: 14px;
+  line-height: 20px;
+  text-shadow: 0 2px #21122e;
+  white-space: nowrap;
+  transform: translate(-50%, -50%) scale(var(--fix));
+}
+
+.badge span {
+  max-width: 152px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (hover: hover) {
+  .badge:hover,
+  .interact:hover + .badge {
+    background: #803b24;
+    color: white;
+    filter: brightness(1.1);
+  }
+}
+
+.badge svg {
+  flex: none;
+  vertical-align: middle;
+}
+
+.person {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 76px;
+  height: 95px;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
+  transform: translate(-50%, -100%) scale(var(--unit));
+  transform-origin: 50% 100%;
+}
+
+.person::before {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  z-index: -1;
+  display: block;
+  width: 49px;
+  height: 14px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: #2e1b2778;
+}
+
+.face {
+  display: inline-block;
+  flex: none;
+  background-size: 300% 200%;
+  background-repeat: no-repeat;
+  filter: drop-shadow(1px 1px 0 #341b27a8);
+}
+
+.person .face {
+  margin-bottom: -4px;
+  animation: breath 2.2s steps(2) infinite;
+}
+
+@media (hover: hover) {
+  .person:hover .face {
+    filter: drop-shadow(0 0 3px #fffc98) brightness(1.08);
+  }
+}
+
+.face:is([data-resident="cat"], [data-resident="bard"]) {
+  background-size: 300% 100%;
+  margin-bottom: -2px;
+  animation: none;
+}
+
+.person:focus-visible [data-resident="cat"],
+.face[data-resident="cat"][data-speaking] {
+  animation: wave 1.25s steps(1);
+}
+
+@media (hover: hover) {
+  .person:hover [data-resident="cat"] {
+    animation: wave 1.25s steps(1);
+  }
+}
+
+.portrait [data-resident="cat"] {
+  background-position-x: 100%;
+}
+
+.person [data-resident="bard"],
+.portrait [data-resident="bard"] {
+  animation: strum 2.4s steps(1) infinite;
+}
+
+@keyframes strum {
+  0%, 32%, 64% { background-position-x: 0; }
+  8%, 24%, 40%, 56% { background-position-x: 50%; }
+  16%, 48% { background-position-x: 100%; }
+}
+
+@keyframes wave {
+  0%, 100% { background-position-x: 0; }
+  10%, 43%, 84% { background-position-x: 50%; }
+  21%, 55% { background-position-x: 100%; }
+}
+
+.name[data-at-door] {
+  display: none;
+}
+
+.walker {
+  z-index: 6;
+  pointer-events: none;
+}
+
+.sprite {
+  flex: none;
+  width: 89px;
+  height: 89px;
+  margin-bottom: -5px;
+  background-size: 300% 400%;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 2px 1px #37132980);
+}
+
+.name,
+.guestName {
+  position: absolute;
+  bottom: 92px;
+  left: 50%;
+  padding: 3px 9px 4px;
+  border: 1px solid #fffadbaa;
+  border-radius: 4px;
+  background: #192340ed;
+  box-shadow: 0 2px 0 #221e35b0;
+  color: white;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.name::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 6px);
+  border: 6px solid transparent;
+  border-top-color: #192340;
+}
+
+.guestName {
+  bottom: 82px;
+  background: #2d2339d4;
+  color: #fff;
+  font-size: 12px;
+}
+
+.talkMark {
+  position: absolute;
+  bottom: 68px;
+  padding: 0 8px 2px;
+  border: 3px solid #422431;
+  border-radius: 7px;
+  background: #fff8e0;
+  box-shadow: 0 2px #431b27;
+  color: #bb3c33;
+  font-size: 22px;
+  font-weight: bold;
+  line-height: 26px;
+  animation: bob 1.3s steps(4) infinite;
+}
+
+.talkMark::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 5px);
+  border: 6px solid transparent;
+  border-top-color: #fff8e0;
+}
+
+.destination {
+  position: absolute;
+  display: none;
+  width: 35px;
+  height: 16px;
+  border: 3px solid #ffffa2;
+  border-radius: 50%;
+  corner-shape: round;
+  box-shadow: 0 0 0 2px #612c22;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.shimmer {
+  position: absolute;
+  color: white;
+  pointer-events: none;
+  animation: water 3.1s steps(6) infinite;
+  filter: drop-shadow(0 0 3px #9efaff);
+}
+
+.tools,
+.moves {
+  position: absolute;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #fff4;
+  border-radius: 7px;
+  background: #161828ce;
+  box-shadow: 0 2px 5px #160f2138;
+  color: white;
+  cursor: default;
+}
+
+.tools {
+  top: 16px;
+  right: 16px;
+  gap: 0;
+  padding: 2px;
+}
+
+.tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 33px;
+  height: 31px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: white;
+}
+
+@media (hover: hover) {
+  .tool:hover {
+    background: #fff3;
+  }
+}
+
+.tool:focus-visible,
+.use:focus-visible,
+.badge:focus-visible,
+.person:focus-visible {
+  outline: 2px solid #c0445e;
+  outline-offset: 2px;
+}
+
+.moves {
+  bottom: 15px;
+  left: 15px;
+  pointer-events: none;
+  padding: 7px 11px;
+  color: #f9f3e3;
+  font-size: 12px;
+}
+
+.moves b,
+.use kbd {
+  color: #ffde95;
+  font: inherit;
+}
+
+.moves i {
+  width: 1px;
+  height: 12px;
+  margin: 0 3px;
+  background: #ffffff70;
+}
+
+.prompt {
+  position: absolute;
+  right: 15px;
+  bottom: 15px;
+  z-index: 9;
+}
+
+.use {
+  display: inline-flex;
+  box-sizing: border-box;
+  max-width: calc(100cqw - 32px);
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  border: 2px solid #ffe498;
+  border-radius: 4px;
+  background: #192545f5;
+  box-shadow: 0 0 0 2px #261526, inset 0 0 0 2px #92502c, 0 4px 0 2px #2615269e;
+  color: #fff6dd;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.use span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (hover: hover) {
+  .use:hover {
+    filter: brightness(1.17);
+  }
+}
+
+/* 제작 중인 공방 간판(프리뷰 .working). */
+.badge[data-working] {
+  animation: glow 1s steps(4) infinite;
+}
+
+/* 반짝임 한 개(프리뷰 .burst). 엔진이 지도 판에 붙였다가 2.1초 뒤에 뗀다. */
+.burst {
+  position: absolute;
+  z-index: 10;
+  color: #fff4a1;
+  pointer-events: none;
+  filter: drop-shadow(1px 1px 3px #b85303);
+  animation: pop 1.3s steps(10) both;
+}
+
+/* 말풍선(프리뷰 #balloon). 열려 있는 동안 조작 안내를 숨긴다. */
+.balloon {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  box-sizing: border-box;
+  width: min(93%, 840px);
+  padding: 15px 36px 15px 13px;
+  border: 3px solid #ffdf97;
+  border-radius: 6px;
+  background: linear-gradient(#253d69fa, #142140fa);
+  box-shadow: 0 0 0 3px #341d29, inset 0 0 0 2px #874621, inset 0 0 0 4px #c28243, 0 6px 0 3px #19133359;
+  color: #fff7e5;
+  cursor: default;
+  transform: translateX(-50%);
+}
+
+.field:has(.balloon) .moves {
+  display: none;
+}
+
+.portrait {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+}
+
+.portrait img {
+  width: 190px;
+  height: 84px;
+  border: 2px solid #ffdf97;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.portrait img + span {
+  position: absolute;
+  left: -6px;
+}
+
+.speechBody {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  text-shadow: 0 2px #181334;
+  word-break: keep-all;
+}
+
+.speechBody strong {
+  color: #ffdc84;
+  font-size: 17px;
+}
+
+.speechBody p {
+  margin: 5px 0 0;
+  line-height: 1.65;
+}
+
+.pixelButton {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 13px;
+  border: 2px solid #502321;
+  border-radius: 4px;
+  background: linear-gradient(#ffe99f, #ffc564);
+  box-shadow: inset 0 -3px #d77c33, 0 2px #371825;
+  color: #42232c;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .pixelButton:hover {
+    filter: brightness(1.17);
+  }
+}
+
+.speechClose {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #fff7e5;
+}
+
+.pixelButton:focus-visible,
+.speechClose:focus-visible {
+  outline: 2px solid #ffdf97;
+  outline-offset: 2px;
+}
+
+/* 광장 위쪽 가운데 알림(프리뷰 #float). */
+.float {
+  position: absolute;
+  top: 15px;
+  left: 50%;
+  z-index: 11;
+  max-width: calc(100% - 180px);
+  padding: 9px 19px;
+  border: 2px solid #ffecb4;
+  border-radius: 4px;
+  background: #1b2348f5;
+  box-shadow: 0 0 0 2px #301b26;
+  color: #fff8de;
+  font-size: 14px;
+  pointer-events: none;
+  translate: -50% 0;
+}
+
+/* 작은 광장에서는 왼쪽 잔디밭의 음유시인과 공방을 가리지 않는다. */
+@container (max-width: 850px) or (max-height: 340px) {
+  .moves {
+    display: none;
+  }
+}
+
+@container (max-width: 640px) {
+  .balloon {
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 95%;
+    padding: 16px 26px 16px 15px;
+  }
+
+  .balloon .portrait {
+    display: none;
+  }
+
+  .speechBody {
+    min-width: 170px;
+    font-size: 13px;
+  }
+
+  .float {
+    left: 10px;
+    max-width: 62%;
+    padding: 7px;
+    font-size: 12px;
+    translate: 0;
+  }
+}
+
+/* 첫 전시부터 전시관 앞에 이젤을 세운다. */
+.poster {
+  position: absolute;
+  top: 140px;
+  left: 255px;
+  width: 58px;
+  padding: 0;
+  border: 0;
+  background: none;
+  filter: drop-shadow(3px 4px 1px #462b2659);
+}
+
+.poster img {
+  display: block;
+  width: 100%;
+}
+
+@media (hover: hover) {
+  .poster:hover img {
+    filter: brightness(1.12);
+  }
+}
+
+@keyframes breath {
+  50% { translate: 0 -2px; }
+}
+
+@keyframes bob {
+  50% { translate: 0 -5px; }
+}
+
+@keyframes arrive {
+  0% { opacity: 0.2; translate: 0 -22px; }
+  90% { translate: 0 3px; }
+}
+
+@keyframes glow {
+  50% { filter: drop-shadow(0 0 10px gold) brightness(1.4); }
+}
+
+@keyframes pop {
+  0% { opacity: 0; translate: 0 25px; }
+  30% { opacity: 1; }
+  100% { opacity: 0; translate: 0 -80px; }
+}
+
+@keyframes water {
+  0%, 100%, 68% { opacity: 0; scale: 0.3; }
+  80% { opacity: 1; scale: 1.1; }
+  92% { opacity: 0.4; scale: 0.65; }
+}
+
+/* 움직임 줄이기: 장식(숨쉬기·반짝임·느낌표·등장)만 끄고 걷기는 그대로 둔다. */
+@media (prefers-reduced-motion: reduce) {
+  .field * {
+    animation: none !important;
+  }
+
+  .shimmer {
+    display: none;
+  }
+}

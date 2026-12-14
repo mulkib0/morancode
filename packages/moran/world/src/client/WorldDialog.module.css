@@ -1,0 +1,244 @@
+/* 마을 대화상자(프리뷰 #popup): 흰 바탕, 둥근 모서리 20px, 제목 20px, 줄마다 픽셀 아이콘 + 굵은 이름 + 작은 설명 + `>`.
+   앱 Modal의 카드 위에 덮으므로 선택자를 두 번 써서 이긴다. */
+.popup.popup {
+  gap: 0;
+  width: min(474px, 93vw);
+  max-height: 90vh;
+  padding: 24px 25px;
+  overflow: auto;
+  border-radius: 20px;
+  background: var(--dsw-alias-bg-base);
+  box-shadow: 0 20px 70px #19182136;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 1.5;
+  animation: rising 0.16s ease-out;
+}
+
+.heading {
+  margin: 0 0 14px;
+  padding-right: 40px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 34px;
+}
+
+.room {
+  flex: none;
+  width: 100%;
+  aspect-ratio: 4;
+  margin-bottom: 12px;
+  border-radius: 9px;
+  object-fit: cover;
+}
+
+@media (max-height: 620px) {
+  .room {
+    display: none;
+  }
+}
+
+.close {
+  position: absolute;
+  top: 24px;
+  right: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 34px;
+  padding: 5px;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  color: #545963;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .close:hover,
+  .action:hover {
+    background: #ebeef2;
+  }
+}
+
+.close:focus-visible,
+.action:focus-visible,
+.solid:focus-visible,
+.outline:focus-visible {
+  outline: 2px solid #c0445e;
+  outline-offset: 2px;
+}
+
+.middle {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.text {
+  margin: 8px 0 14px;
+  line-height: 1.65;
+  word-break: keep-all;
+}
+
+.note {
+  display: block;
+  margin: 9px 0;
+  color: #747981;
+  font-size: 13px;
+  line-height: 1.65;
+  word-break: keep-all;
+}
+
+.action {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 13px;
+  width: 100%;
+  padding: 12px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+  transition: background-color 0.12s;
+}
+
+.seedling {
+  width: 24px;
+  height: 30px;
+  object-fit: contain;
+}
+
+.action svg,
+.seedling {
+  flex: none;
+}
+
+.actionText {
+  flex: 1;
+  min-width: 0;
+}
+
+.actionText strong {
+  display: block;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actionText small {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  color: #717682;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 대화 서재·전시관 목록이 길면 이 안에서만 스크롤한다. */
+.scroll {
+  display: flex;
+  flex-direction: column;
+  max-height: min(52vh, 430px);
+  margin: 0 -4px;
+  padding: 0 4px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+/* 전시 작품 액자(프리뷰 .print-frame). */
+.frame {
+  display: grid;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 26px 20px;
+  border: 1px solid #f1d7ae;
+  border-radius: 14px;
+  background: #fff8e8;
+  color: #233c2e;
+  font: inherit;
+  text-align: center;
+}
+
+.frame strong {
+  font-size: 18px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.frame small {
+  color: #717682;
+  font-size: 13px;
+}
+
+/* 액자 아래 두 단추(프리뷰 .solid, .outline). */
+.frameActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.solid,
+.outline {
+  min-height: 34px;
+  padding: 6px 14px;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.solid {
+  border: none;
+  background: #101217;
+  color: white;
+}
+
+@media (hover: hover) {
+  .solid:hover {
+    background: #363942;
+  }
+}
+
+.outline {
+  border: 1px solid #dfe0e3;
+  background: white;
+  color: #17191e;
+}
+
+@media (hover: hover) {
+  .outline:hover {
+    background: #ebeef2;
+  }
+}
+
+.subheading {
+  margin: 14px 0 4px;
+  color: #747981;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+@keyframes rising {
+  from { opacity: 0.6; transform: translateY(5px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .popup.popup {
+    animation: none;
+  }
+}
