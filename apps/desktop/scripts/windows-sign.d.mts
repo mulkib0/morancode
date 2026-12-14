@@ -21,12 +21,54 @@ export function buildWindowsSigningEnvironment(environment: NodeJS.ProcessEnv, i
  */
 export function resolveWindowsUpdatePublisher(certificateFile: string | undefined): string
 
+/** MoRan: 서명 키가 있는 곳. SafeNet USB 토큰, SSL.com eSigner CKA, SSL.com CodeSignTool. */
+export type WindowsSignerKind = 'token' | 'esigner-cka' | 'esigner-codesigntool'
+
+/** MoRan: CodeSignTool(Java) 위치와 SSL.com 계정 값. */
+export interface WindowsCodeSignToolOptions {
+  java?: string | undefined
+  directory?: string | undefined
+  username?: string | undefined
+  password?: string | undefined
+  totpSecret?: string | undefined
+  credentialId?: string | undefined
+}
+
+/** MoRan: 서명기를 만드는 선택지. */
+export interface WindowsSignerOptions {
+  /** `token`(기본), `esigner-cka`, `esigner-codesigntool`. */
+  signer?: string | undefined
+  certificateFile?: string | undefined
+  signTool?: string | undefined
+  tokenPin?: string | undefined
+  keyContainer?: string | undefined
+  codeSignTool?: WindowsCodeSignToolOptions | undefined
+}
+
 /**
  * MoRan: 서명 키가 있는 곳을 고른다. 비면 업스트림의 SafeNet USB 토큰이다.
  * @param value `DSH_DESKTOP_WINDOWS_SIGNER` 값.
  * @returns 검증한 서명 방식.
  */
-export function resolveWindowsSignerKind(value: string | undefined): 'token' | 'esigner'
+export function resolveWindowsSignerKind(value: string | undefined): WindowsSignerKind
+
+/**
+ * MoRan: 파일에서 읽은 설정을 서명기 선택지로 옮긴다.
+ * @param environment `DSH_DESKTOP_WINDOWS_*` 설정이 든 환경.
+ * @returns 서명기 선택지.
+ */
+export function windowsSignerOptions(environment: NodeJS.ProcessEnv): Required<WindowsSignerOptions>
+
+/**
+ * MoRan: CodeSignTool 한 번의 인자. 파일을 제자리에서 서명·타임스탬프한다.
+ * @param tool 검증한 CodeSignTool 설정.
+ * @param path 서명할 파일.
+ * @returns java 실행 인자.
+ */
+export function codeSignToolArguments(
+  tool: { jar: string, username: string, password: string, totpSecret: string, credentialId?: string | undefined },
+  path: string,
+): string[]
 
 /**
  * Serialize hardware-token signing and stop all queued tasks after the first failure.
@@ -34,13 +76,7 @@ export function resolveWindowsSignerKind(value: string | undefined): 'token' | '
  * @param options Release signing configuration.
  * @returns The signing hook.
  */
-export function createWindowsTokenSigner(options: {
-  /** MoRan: `token`(SafeNet USB 토큰, 기본) 또는 `esigner`(SSL.com eSigner CKA). */
-  signer?: string | undefined
-  certificateFile?: string | undefined
-  signTool?: string | undefined
-  tokenPin?: string | undefined
-  keyContainer?: string | undefined
+export function createWindowsTokenSigner(options: WindowsSignerOptions & {
   commandInterpreter?: string | undefined
   runDirectory?: string | undefined
   stateDirectory?: string | undefined
@@ -74,7 +110,7 @@ export function createRedactedWindowsSigningError(
   error: unknown,
   path: string,
   secrets: readonly string[],
-  kind?: 'token' | 'esigner',
+  kind?: WindowsSignerKind,
 ): Error
 
 /**

@@ -74,14 +74,25 @@ async function fixture() {
 }
 
 // MoRan: eSigner 에는 견줄 토큰 컨테이너가 없다. 탐침 서명과 그 검증이 인증서를 확인한다.
-it('skips the token public-key comparison for eSigner and still signs and verifies one probe', async () => {
+it.each(['esigner-cka', 'esigner-codesigntool'])('skips the token public-key comparison for %s and still signs and verifies one probe', async (kind) => {
   const options = await fixture()
   const { DSH_DESKTOP_WINDOWS_KEY_CONTAINER: _container, DSH_DESKTOP_WINDOWS_TOKEN_PIN: _pin, ...signing } = options.environment
-  await preflightWindowsSigning({ ...options, environment: { ...signing, DSH_DESKTOP_WINDOWS_SIGNER: 'esigner' } })
+  const tool = join(options.root, 'CodeSignTool')
+  await mkdir(join(tool, 'jar'), { recursive: true })
+  await mkdir(join(tool, 'conf'), { recursive: true })
+  await writeFile(join(tool, 'jar', 'code_sign_tool-1.3.2.jar'), 'inert jar')
+  await writeFile(join(tool, 'conf', 'code_sign_tool.properties'), 'inert settings')
+  await writeFile(join(options.root, 'java.exe'), 'inert java')
+  const account = kind === 'esigner-codesigntool'
+    ? { DSH_DESKTOP_WINDOWS_CODESIGNTOOL_JAVA: join(options.root, 'java.exe'), DSH_DESKTOP_WINDOWS_CODESIGNTOOL_DIR: tool,
+      DSH_DESKTOP_WINDOWS_ESIGNER_USERNAME: 'signer@example.com', DSH_DESKTOP_WINDOWS_ESIGNER_PASSWORD: 'fixture-password',
+      DSH_DESKTOP_WINDOWS_ESIGNER_TOTP_SECRET: 'fixture-totp' }
+    : {}
+  await preflightWindowsSigning({ ...options, environment: { ...signing, ...account, DSH_DESKTOP_WINDOWS_SIGNER: kind } })
   expect(options.inspectIdentity).not.toHaveBeenCalled()
   expect(options.sequence).toEqual(['compile', 'inspect', 'sign', 'inspect'])
   const events = await readFile(join(options.runDirectory, 'events.jsonl'), 'utf8')
-  expect(events).toContain('"result":"not-applicable","signer":"esigner"')
+  expect(events).toContain(`"result":"not-applicable","signer":"${kind}"`)
 })
 
 it.each(['provider-unavailable', 'container-unavailable', 'certificate-mismatch', 'unknown'] as const)

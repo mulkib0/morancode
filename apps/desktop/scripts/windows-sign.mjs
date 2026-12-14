@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { X509Certificate } from 'node:crypto'
-import { readFileSync, realpathSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -38,18 +38,98 @@ export function scrubWindowsSigningEnvironment(environment) {
 }
 
 /**
- * MoRan: 서명 키가 있는 곳. `token`은 업스트림의 SafeNet USB 토큰, `esigner`는 SSL.com eSigner CKA가
- * Windows 인증서 저장소에 올린 클라우드 키다(호스팅 러너에는 USB 토큰을 꽂을 수 없다).
+ * MoRan: 서명 키가 있는 곳(호스팅 러너에는 USB 토큰을 꽂을 수 없다).
+ * - `token`: 업스트림의 SafeNet USB 토큰.
+ * - `esigner-cka`: SSL.com eSigner CKA가 Windows 인증서 저장소에 올린 클라우드 키를 signtool이 지문으로 고른다.
+ *   자동 모드는 OV·EV 인증서만 된다(SSL.com 답변, 2026-12-14).
+ * - `esigner-codesigntool`: SSL.com CodeSignTool(Java)이 서명과 타임스탬프를 한 번에 붙인다. IV 인증서의 무인 서명은 이 길뿐이다.
  *
  * @param {string | undefined} value `DSH_DESKTOP_WINDOWS_SIGNER` 값. 비면 `token`.
- * @returns {'token' | 'esigner'} 검증한 서명 방식.
+ * @returns {'token' | 'esigner-cka' | 'esigner-codesigntool'} 검증한 서명 방식.
  */
 export function resolveWindowsSignerKind(value) {
   const kind = value?.trim() || 'token'
-  if (kind !== 'token' && kind !== 'esigner') {
-    throw new Error('DSH_DESKTOP_WINDOWS_SIGNER must be "token" (SafeNet USB token) or "esigner" (SSL.com eSigner CKA)')
+  if (kind !== 'token' && kind !== 'esigner-cka' && kind !== 'esigner-codesigntool') {
+    throw new Error('DSH_DESKTOP_WINDOWS_SIGNER must be "token" (SafeNet USB token), "esigner-cka" (SSL.com eSigner CKA) or "esigner-codesigntool" (SSL.com CodeSignTool)')
   }
   return kind
+}
+
+/**
+ * MoRan: 파일에서 읽은 설정을 서명기 선택지로 옮긴다. 서명기를 만드는 네 곳(설정 검사, 사전 점검, 런타임 서명, 빌더)이 같은 값을 쓴다.
+ *
+ * @param {NodeJS.ProcessEnv} environment `DSH_DESKTOP_WINDOWS_*` 설정이 든 환경.
+ * @returns {{ signer: string | undefined, certificateFile: string | undefined, signTool: string | undefined, tokenPin: string | undefined, keyContainer: string | undefined, codeSignTool: { java: string | undefined, directory: string | undefined, username: string | undefined, password: string | undefined, totpSecret: string | undefined, credentialId: string | undefined } }} 서명기 선택지.
+ */
+export function windowsSignerOptions(environment) {
+  return {
+    signer: environment.DSH_DESKTOP_WINDOWS_SIGNER,
+    certificateFile: environment.DSH_DESKTOP_WINDOWS_CER_FILE,
+    signTool: environment.DSH_DESKTOP_WINDOWS_SIGNTOOL,
+    tokenPin: environment.DSH_DESKTOP_WINDOWS_TOKEN_PIN,
+    keyContainer: environment.DSH_DESKTOP_WINDOWS_KEY_CONTAINER,
+    codeSignTool: {
+      java: environment.DSH_DESKTOP_WINDOWS_CODESIGNTOOL_JAVA,
+      directory: environment.DSH_DESKTOP_WINDOWS_CODESIGNTOOL_DIR,
+      username: environment.DSH_DESKTOP_WINDOWS_ESIGNER_USERNAME,
+      password: environment.DSH_DESKTOP_WINDOWS_ESIGNER_PASSWORD,
+      totpSecret: environment.DSH_DESKTOP_WINDOWS_ESIGNER_TOTP_SECRET,
+      credentialId: environment.DSH_DESKTOP_WINDOWS_ESIGNER_CREDENTIAL_ID,
+    },
+  }
+}
+
+// MoRan: CodeSignTool 은 실패해도 종료 코드 0 으로 끝나고 표준 출력에 "Error: …" 를 쓴다. 성공은 이 문구로만 안다.
+const CODESIGNTOOL_SUCCESS = 'Code signed successfully'
+
+function resolveCodeSignTool(input) {
+  const requireText = (value, name) => {
+    if (value === undefined || value.trim() === '') throw new Error(`${name} must be set for the esigner-codesigntool signer`)
+    if (/[\0\r\n]/u.test(value)) throw new Error(`${name} cannot contain line breaks`)
+    return value
+  }
+  const javaCandidate = requireText(input?.java, 'DSH_DESKTOP_WINDOWS_CODESIGNTOOL_JAVA').trim()
+  const directoryCandidate = requireText(input?.directory, 'DSH_DESKTOP_WINDOWS_CODESIGNTOOL_DIR').trim()
+  let java
+  let directory
+  let jar
+  try {
+    java = realpathSync(javaCandidate)
+    if (!statSync(java).isFile()) throw new Error('not a file')
+  }
+  catch {
+    throw new Error(`DSH_DESKTOP_WINDOWS_CODESIGNTOOL_JAVA is missing or is not a file: ${javaCandidate}`)
+  }
+  try {
+    directory = realpathSync(directoryCandidate)
+    const jars = readdirSync(join(directory, 'jar')).filter(name => /^code_sign_tool-[\w.-]+\.jar$/u.test(name))
+    if (jars.length !== 1 || !statSync(join(directory, 'conf', 'code_sign_tool.properties')).isFile()) throw new Error('incomplete')
+    jar = join(directory, 'jar', jars[0])
+  }
+  catch {
+    throw new Error(`DSH_DESKTOP_WINDOWS_CODESIGNTOOL_DIR must contain exactly one jar/code_sign_tool-*.jar and conf/code_sign_tool.properties: ${directoryCandidate}`)
+  }
+  const credentialId = input.credentialId?.trim() || undefined
+  if (credentialId !== undefined && !/^[\w-]+$/u.test(credentialId)) throw new Error('DSH_DESKTOP_WINDOWS_ESIGNER_CREDENTIAL_ID is not a credential identifier')
+  return {
+    java, directory, jar, credentialId,
+    username: requireText(input.username, 'DSH_DESKTOP_WINDOWS_ESIGNER_USERNAME'),
+    password: requireText(input.password, 'DSH_DESKTOP_WINDOWS_ESIGNER_PASSWORD'),
+    totpSecret: requireText(input.totpSecret, 'DSH_DESKTOP_WINDOWS_ESIGNER_TOTP_SECRET'),
+  }
+}
+
+/**
+ * MoRan: CodeSignTool 한 번의 인자. 파일을 제자리에서 서명·타임스탬프한다(`-override`).
+ *
+ * @param {{ jar: string, username: string, password: string, totpSecret: string, credentialId?: string }} tool 검증한 CodeSignTool 설정.
+ * @param {string} path 서명할 파일.
+ * @returns {string[]} java 실행 인자.
+ */
+export function codeSignToolArguments(tool, path) {
+  return ['-Xmx2048M', '-jar', tool.jar, 'sign', `-username=${tool.username}`, `-password=${tool.password}`,
+    ...(tool.credentialId === undefined ? [] : [`-credential_id=${tool.credentialId}`]),
+    `-totp_secret=${tool.totpSecret}`, `-input_file_path=${path}`, '-override=true']
 }
 
 function resolveTokenIdentity(input) {
@@ -141,7 +221,7 @@ function redactedSigningOutput(value, secrets) {
  * @param {unknown} error SignTool process failure.
  * @param {string} path Artifact that failed signing.
  * @param {readonly string[]} secrets Values that must not appear in the diagnostic.
- * @param {'token' | 'esigner'} [kind] Signer whose recovery steps the diagnostic names.
+ * @param {'token' | 'esigner-cka' | 'esigner-codesigntool'} [kind] Signer whose recovery steps the diagnostic names.
  * @returns {Error} Sanitized signing failure without the original error as its cause.
  */
 export function createRedactedWindowsSigningError(error, path, secrets, kind = 'token') {
@@ -153,8 +233,13 @@ export function createRedactedWindowsSigningError(error, path, secrets, kind = '
   const stderr = record !== undefined && 'stderr' in record
     ? redactedSigningOutput(record.stderr, secrets).trim()
     : ''
-  // MoRan: eSigner에는 잠기는 기기가 없다. 볼 곳은 CKA가 저장소에 올린 인증서와 SSL.com 계정이다.
-  if (kind === 'esigner') {
+  // MoRan: eSigner에는 잠기는 기기가 없다. 볼 곳은 SSL.com 계정과, CKA라면 저장소에 올라온 인증서다.
+  if (kind === 'esigner-codesigntool') {
+    return new Error(`Windows release signing failed for ${path}${code}${stderr === '' ? '' : `: ${stderr}`}. `
+      + 'Signing stopped. Check the SSL.com account, TOTP secret, credential ID, remaining eSigner signings, and that the '
+      + 'configured certificate file is the certificate CodeSignTool signs with.')
+  }
+  if (kind === 'esigner-cka') {
     return new Error(`Windows release signing failed for ${path}${code}${stderr === '' ? '' : `: ${stderr}`}. `
       + 'Signing stopped. Check that eSigner CKA loaded the certificate into the current user store, that the configured '
       + 'certificate file matches it, and the SSL.com account, TOTP secret and remaining eSigner signings.')
@@ -186,15 +271,18 @@ export function buildWindowsSigningEnvironment(environment, input) {
 /**
  * Serialize SafeNet signing and stop all queued tasks after the first failure.
  *
- * @param {{ signer?: string, certificateFile?: string, signTool?: string, tokenPin?: string, keyContainer?: string, commandInterpreter?: string, runDirectory?: string, stateDirectory?: string, preserveSignature?: (path: string) => Promise<boolean> }} options Release identity, supervised run, verified-copy preservation, and test-only isolated interlock directory.
+ * @param {{ signer?: string, certificateFile?: string, signTool?: string, tokenPin?: string, keyContainer?: string, codeSignTool?: { java?: string, directory?: string, username?: string, password?: string, totpSecret?: string, credentialId?: string }, commandInterpreter?: string, runDirectory?: string, stateDirectory?: string, preserveSignature?: (path: string) => Promise<boolean> }} options Release identity, supervised run, verified-copy preservation, and test-only isolated interlock directory.
  * @returns {(configuration: { path: string, hash: string, isNest: boolean }) => Promise<void>} The signing hook.
  */
 export function createWindowsTokenSigner(options) {
   const { path: certificateFile, certificate } = resolveCertificateFile(options.certificateFile)
   const signTool = resolveSignTool(options.signTool)
   const kind = resolveWindowsSignerKind(options.signer)
-  // MoRan: eSigner 키는 컨테이너 이름·PIN 없이 인증서 지문으로 고른다.
-  const { keyContainer, tokenPin } = kind === 'esigner' ? { keyContainer: '', tokenPin: '' } : resolveTokenIdentity(options)
+  // MoRan: eSigner 키는 SSL.com 에 있어 컨테이너 이름·PIN 이 없다.
+  const { keyContainer, tokenPin } = kind === 'token' ? resolveTokenIdentity(options) : { keyContainer: '', tokenPin: '' }
+  const codeSignTool = kind === 'esigner-codesigntool' ? resolveCodeSignTool(options.codeSignTool) : undefined
+  // MoRan: CodeSignTool 은 서명과 타임스탬프를 한 번에 붙인다. 따로 타임스탬프하지 않고 완성된 서명을 확인한다.
+  const complete = codeSignTool !== undefined
   const commandInterpreter = options.commandInterpreter
     ?? process.env.ComSpec
     ?? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe')
@@ -206,14 +294,14 @@ export function createWindowsTokenSigner(options) {
       }
       if (configuration.isNest) throw new Error('Windows release signing does not support appended signatures')
       if (await options.preserveSignature?.(configuration.path)) return
-      const secrets = [tokenPin]
+      const secrets = [tokenPin, codeSignTool?.password ?? '', codeSignTool?.totpSecret ?? '']
       const runDirectory = options.runDirectory ?? process.env.DSH_DESKTOP_PACKAGING_RUN_DIR
       if (!runDirectory) throw new Error('Windows hardware signing requires a supervised packaging run')
       const { inspectWindowsRuntimeSignature: inspect } = await import('./windows-runtime-signature.mjs')
       const thumbprint = certificate.fingerprint.replaceAll(':', '')
       try {
         await completeWindowsSignature(configuration.path, {
-          thumbprint, inspect, evidenceDirectory: runDirectory,
+          thumbprint, inspect, evidenceDirectory: runDirectory, complete,
           record: event => recordPackagingEvent(runDirectory, event),
           normalize: path => normalizeWindowsSignature(path, signTool, scrubWindowsSigningEnvironment(process.env)),
           timestamp: async path => { await execFileAsync(signTool, ['timestamp', '/v', '/tr', 'http://timestamp.digicert.com', '/td', 'sha256', path], {
@@ -226,7 +314,14 @@ export function createWindowsTokenSigner(options) {
             let result
             try {
               // MoRan: eSigner CKA는 인증서를 현재 사용자 저장소에 올린다. 명령줄에 비밀값이 없어 CMD를 거치지 않는다.
-              const operation = kind === 'esigner'
+              // CodeSignTool 은 계정 값을 인자로만 받는다. 설정 파일(conf)을 찾도록 도구 폴더에서 띄운다.
+              const operation = codeSignTool !== undefined
+                ? execFileAsync(codeSignTool.java, codeSignToolArguments(codeSignTool, path), {
+                    cwd: codeSignTool.directory,
+                    env: { ...scrubWindowsSigningEnvironment(process.env), CODE_SIGN_TOOL_PATH: codeSignTool.directory },
+                    windowsHide: true, timeout: ESIGNER_SIGN_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024,
+                  })
+                : kind === 'esigner-cka'
                 ? execFileAsync(signTool, ['sign', '/v', '/fd', 'sha256', '/sha1', thumbprint, path], {
                     env: scrubWindowsSigningEnvironment(process.env), windowsHide: true, timeout: ESIGNER_SIGN_TIMEOUT_MS,
                   })
@@ -249,8 +344,11 @@ export function createWindowsTokenSigner(options) {
                   })
               attempt.started(operation.child?.pid ?? null)
               result = await operation
+              if (codeSignTool !== undefined && !String(result.stdout).includes(CODESIGNTOOL_SUCCESS)) {
+                throw Object.assign(new Error('CodeSignTool did not report success'), { code: 'codesigntool', stderr: `${String(result.stdout)}\n${String(result.stderr)}` })
+              }
               const signature = await inspect(path)
-              if (signature.status !== 'Valid' || signature.timestamped || signature.thumbprint?.toUpperCase() !== thumbprint.toUpperCase()) {
+              if (signature.status !== 'Valid' || signature.timestamped !== complete || signature.thumbprint?.toUpperCase() !== thumbprint.toUpperCase()) {
                 throw new Error('Windows hardware signing: primary signature verification failed')
               }
             }

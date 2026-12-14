@@ -19,6 +19,7 @@ import {
   installWindowsNsisBootstrapSigner,
   resolveWindowsUpdatePublisher,
   scrubWindowsSigningEnvironment,
+  windowsSignerOptions,
 } from './windows-sign.mjs'
 import { resolveDesktopBuildCommit } from './desktop-build-commit.mjs'
 import { desktopArtifactOutput, desktopTargetBuildPaths, resolveDesktopBuildTarget } from './desktop-build-paths.mjs'
@@ -87,11 +88,7 @@ export function createElectronBuilderConfig(
     '**/node_modules/@deepseek-ai/dsh-experimental-cua-macos/native/bin/**/*']
   const windowsSigner = packagesWindows && !unsigned
     ? createWindowsTokenSigner({
-        signer: env.DSH_DESKTOP_WINDOWS_SIGNER,
-        certificateFile: env.DSH_DESKTOP_WINDOWS_CER_FILE,
-        signTool: env.DSH_DESKTOP_WINDOWS_SIGNTOOL,
-        tokenPin: env.DSH_DESKTOP_WINDOWS_TOKEN_PIN,
-        keyContainer: env.DSH_DESKTOP_WINDOWS_KEY_CONTAINER,
+        ...windowsSignerOptions(env),
         preserveSignature: async path => {
           for (const [sourceRoot, destinationRoot] of [[join(buildPaths.runtime, 'primary-runtime'), primaryRuntimeDestination], [buildPaths.dsh, dshDestination]]) {
             if (destinationRoot !== undefined && await preserveWindowsRuntimeSignature(path, {

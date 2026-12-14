@@ -18,6 +18,8 @@ export interface WindowsTimestampOptions {
   thumbprint: string
   evidenceDirectory: string
   record: (event: object) => void
+  /** MoRan: the signer already timestamped its signature; verify and publish it without a separate timestamp. */
+  complete?: boolean
   wait?: (milliseconds: number) => Promise<unknown>
 }
 

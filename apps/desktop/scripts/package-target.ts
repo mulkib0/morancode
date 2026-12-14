@@ -34,8 +34,14 @@ const APP_ROOT = resolve(import.meta.dirname, '..')
 const REPOSITORY_ROOT = resolve(APP_ROOT, '..', '..')
 const WINDOWS_SIGNING_ENV_PREFIX = 'DSH_DESKTOP_WINDOWS_'
 const WINDOWS_SIGNING_ENV_NAMES = [
-  // MoRan: 서명 키가 있는 곳(token·esigner).
+  // MoRan: 서명 키가 있는 곳(token·esigner-cka·esigner-codesigntool)과 SSL.com CodeSignTool 설정.
   'DSH_DESKTOP_WINDOWS_SIGNER',
+  'DSH_DESKTOP_WINDOWS_CODESIGNTOOL_JAVA',
+  'DSH_DESKTOP_WINDOWS_CODESIGNTOOL_DIR',
+  'DSH_DESKTOP_WINDOWS_ESIGNER_USERNAME',
+  'DSH_DESKTOP_WINDOWS_ESIGNER_PASSWORD',
+  'DSH_DESKTOP_WINDOWS_ESIGNER_TOTP_SECRET',
+  'DSH_DESKTOP_WINDOWS_ESIGNER_CREDENTIAL_ID',
   'DSH_DESKTOP_WINDOWS_CER_FILE',
   'DSH_DESKTOP_WINDOWS_KEY_CONTAINER',
   'DSH_DESKTOP_WINDOWS_SIGNTOOL',
@@ -483,7 +489,7 @@ export async function packageTarget(
       await run.run('preflight:windows-signing', process.execPath,
         ['--import', 'tsx/esm', join(APP_ROOT, 'scripts/windows-signing-preflight.ts')],
         // MoRan: eSigner 탐침 서명은 SSL.com 을 다녀오므로 토큰보다 오래 기다린다.
-        { cwd: APP_ROOT, env: electronBuilderEnv, timeoutMs: resolveWindowsSignerKind(environment.DSH_DESKTOP_WINDOWS_SIGNER) === 'esigner' ? 300_000 : 60_000 })
+        { cwd: APP_ROOT, env: electronBuilderEnv, timeoutMs: resolveWindowsSignerKind(environment.DSH_DESKTOP_WINDOWS_SIGNER) === 'token' ? 60_000 : 300_000 })
     })
   }
   // MoRan: 서명 빌드도 local 프로필로 빌드한다. official 프로필은 사이드바에 DeepSeek 표식(ui-brand-official)을 싣고,
