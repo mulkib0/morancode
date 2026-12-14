@@ -22,6 +22,8 @@ const PE32_MAGIC = 0x10B
 const PE32_PLUS_MAGIC = 0x20B
 const SENSITIVE_ENVIRONMENT_NAME = /(?:KEY|SECRET|TOKEN|PASSWORD)/iu
 const WINDOWS_SIGNING_ENVIRONMENT_PREFIX = 'DSH_DESKTOP_WINDOWS_'
+// MoRan: eSigner 서명 한 번은 SSL.com 을 다녀온다. 응답이 없을 때 패키징이 끝없이 서지 않게 한다.
+const ESIGNER_SIGN_TIMEOUT_MS = 300_000
 
 /**
  * Remove inherited credentials before starting a signing-related subprocess.
@@ -33,6 +35,21 @@ export function scrubWindowsSigningEnvironment(environment) {
   return Object.fromEntries(Object.entries(environment)
     .filter(([name]) => !SENSITIVE_ENVIRONMENT_NAME.test(name)
       && !name.startsWith(WINDOWS_SIGNING_ENVIRONMENT_PREFIX)))
+}
+
+/**
+ * MoRan: 서명 키가 있는 곳. `token`은 업스트림의 SafeNet USB 토큰, `esigner`는 SSL.com eSigner CKA가
+ * Windows 인증서 저장소에 올린 클라우드 키다(호스팅 러너에는 USB 토큰을 꽂을 수 없다).
+ *
+ * @param {string | undefined} value `DSH_DESKTOP_WINDOWS_SIGNER` 값. 비면 `token`.
+ * @returns {'token' | 'esigner'} 검증한 서명 방식.
+ */
+export function resolveWindowsSignerKind(value) {
+  const kind = value?.trim() || 'token'
+  if (kind !== 'token' && kind !== 'esigner') {
+    throw new Error('DSH_DESKTOP_WINDOWS_SIGNER must be "token" (SafeNet USB token) or "esigner" (SSL.com eSigner CKA)')
+  }
+  return kind
 }
 
 function resolveTokenIdentity(input) {
@@ -124,9 +141,10 @@ function redactedSigningOutput(value, secrets) {
  * @param {unknown} error SignTool process failure.
  * @param {string} path Artifact that failed signing.
  * @param {readonly string[]} secrets Values that must not appear in the diagnostic.
+ * @param {'token' | 'esigner'} [kind] Signer whose recovery steps the diagnostic names.
  * @returns {Error} Sanitized signing failure without the original error as its cause.
  */
-export function createRedactedWindowsSigningError(error, path, secrets) {
+export function createRedactedWindowsSigningError(error, path, secrets, kind = 'token') {
   const record = error !== null && typeof error === 'object' ? error : undefined
   const code = record !== undefined && 'code' in record
     && (typeof record.code === 'number' || typeof record.code === 'string')
@@ -135,6 +153,12 @@ export function createRedactedWindowsSigningError(error, path, secrets) {
   const stderr = record !== undefined && 'stderr' in record
     ? redactedSigningOutput(record.stderr, secrets).trim()
     : ''
+  // MoRan: eSigner에는 잠기는 기기가 없다. 볼 곳은 CKA가 저장소에 올린 인증서와 SSL.com 계정이다.
+  if (kind === 'esigner') {
+    return new Error(`Windows release signing failed for ${path}${code}${stderr === '' ? '' : `: ${stderr}`}. `
+      + 'Signing stopped. Check that eSigner CKA loaded the certificate into the current user store, that the configured '
+      + 'certificate file matches it, and the SSL.com account, TOTP secret and remaining eSigner signings.')
+  }
   return new Error(`Windows release signing failed for ${path}${code}${stderr === '' ? '' : `: ${stderr}`}. `
     + 'Signing stopped. After replacing the UKey, check the certificate, container, SafeNet provider and user PIN. '
     + 'This error does not establish device lock status or whether PIN retries were consumed; inspect the retained interlock before operator recovery.')
@@ -162,13 +186,15 @@ export function buildWindowsSigningEnvironment(environment, input) {
 /**
  * Serialize SafeNet signing and stop all queued tasks after the first failure.
  *
- * @param {{ certificateFile?: string, signTool?: string, tokenPin?: string, keyContainer?: string, commandInterpreter?: string, runDirectory?: string, stateDirectory?: string, preserveSignature?: (path: string) => Promise<boolean> }} options Release identity, supervised run, verified-copy preservation, and test-only isolated interlock directory.
+ * @param {{ signer?: string, certificateFile?: string, signTool?: string, tokenPin?: string, keyContainer?: string, commandInterpreter?: string, runDirectory?: string, stateDirectory?: string, preserveSignature?: (path: string) => Promise<boolean> }} options Release identity, supervised run, verified-copy preservation, and test-only isolated interlock directory.
  * @returns {(configuration: { path: string, hash: string, isNest: boolean }) => Promise<void>} The signing hook.
  */
 export function createWindowsTokenSigner(options) {
   const { path: certificateFile, certificate } = resolveCertificateFile(options.certificateFile)
   const signTool = resolveSignTool(options.signTool)
-  const { keyContainer, tokenPin } = resolveTokenIdentity(options)
+  const kind = resolveWindowsSignerKind(options.signer)
+  // MoRan: eSigner 키는 컨테이너 이름·PIN 없이 인증서 지문으로 고른다.
+  const { keyContainer, tokenPin } = kind === 'esigner' ? { keyContainer: '', tokenPin: '' } : resolveTokenIdentity(options)
   const commandInterpreter = options.commandInterpreter
     ?? process.env.ComSpec
     ?? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe')
@@ -199,23 +225,28 @@ export function createWindowsTokenSigner(options) {
               stateDirectory: options.stateDirectory, target: path })
             let result
             try {
-              const operation = execFileAsync(commandInterpreter, [
-                '/d',
-                '/v:off',
-                '/c',
-                WINDOWS_SIGN_SCRIPT,
-              ], {
-                cwd: WINDOWS_SIGN_SCRIPT_DIRECTORY,
-                env: buildWindowsSigningEnvironment(process.env, {
-                  certificateFile,
-                  signTool,
-                  path,
-                  isNest: false,
-                  tokenPin,
-                  keyContainer,
-                }),
-                windowsHide: true,
-              })
+              // MoRan: eSigner CKA는 인증서를 현재 사용자 저장소에 올린다. 명령줄에 비밀값이 없어 CMD를 거치지 않는다.
+              const operation = kind === 'esigner'
+                ? execFileAsync(signTool, ['sign', '/v', '/fd', 'sha256', '/sha1', thumbprint, path], {
+                    env: scrubWindowsSigningEnvironment(process.env), windowsHide: true, timeout: ESIGNER_SIGN_TIMEOUT_MS,
+                  })
+                : execFileAsync(commandInterpreter, [
+                    '/d',
+                    '/v:off',
+                    '/c',
+                    WINDOWS_SIGN_SCRIPT,
+                  ], {
+                    cwd: WINDOWS_SIGN_SCRIPT_DIRECTORY,
+                    env: buildWindowsSigningEnvironment(process.env, {
+                      certificateFile,
+                      signTool,
+                      path,
+                      isNest: false,
+                      tokenPin,
+                      keyContainer,
+                    }),
+                    windowsHide: true,
+                  })
               attempt.started(operation.child?.pid ?? null)
               result = await operation
               const signature = await inspect(path)
@@ -224,7 +255,7 @@ export function createWindowsTokenSigner(options) {
               }
             }
             catch (error) {
-              const failure = createRedactedWindowsSigningError(error, path, secrets)
+              const failure = createRedactedWindowsSigningError(error, path, secrets, kind)
               attempt.failure(typeof error.code === 'number' || typeof error.code === 'string' ? error.code : null, failure.message)
               throw failure
             }

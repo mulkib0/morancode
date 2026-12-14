@@ -13,6 +13,7 @@ import { packageMacOSArtifacts, type DesktopPrepackagedArtifact } from './packag
 import { loadDesktopPackageEnvironment, localMacOSPackageEnvironment, validateDesktopPackageEnvironment } from './desktop-package-environment.mjs'
 import { createPackagingRun, recordPackagingEvent } from './packaging-run.mjs'
 import { withWindowsSigningStage } from './windows-signing-stage.mjs'
+import { resolveWindowsSignerKind } from './windows-sign.mjs'
 import { prepareWindowsSignatureCacheDirectory, resolveWindowsSignatureCacheDirectory } from './windows-signature-cache-directory.mjs'
 import { withMacOSSigningKeychain } from './macos-signing-keychain.mjs'
 import { macOSDownloadEnvironment, resolveMacOSPackageSettings } from './macos-package-settings.mjs'
@@ -33,6 +34,8 @@ const APP_ROOT = resolve(import.meta.dirname, '..')
 const REPOSITORY_ROOT = resolve(APP_ROOT, '..', '..')
 const WINDOWS_SIGNING_ENV_PREFIX = 'DSH_DESKTOP_WINDOWS_'
 const WINDOWS_SIGNING_ENV_NAMES = [
+  // MoRan: 서명 키가 있는 곳(token·esigner).
+  'DSH_DESKTOP_WINDOWS_SIGNER',
   'DSH_DESKTOP_WINDOWS_CER_FILE',
   'DSH_DESKTOP_WINDOWS_KEY_CONTAINER',
   'DSH_DESKTOP_WINDOWS_SIGNTOOL',
@@ -479,10 +482,13 @@ export async function packageTarget(
       await prepareWindowsSignatureCacheDirectory(resolveWindowsSignatureCacheDirectory(environment))
       await run.run('preflight:windows-signing', process.execPath,
         ['--import', 'tsx/esm', join(APP_ROOT, 'scripts/windows-signing-preflight.ts')],
-        { cwd: APP_ROOT, env: electronBuilderEnv, timeoutMs: 60_000 })
+        // MoRan: eSigner 탐침 서명은 SSL.com 을 다녀오므로 토큰보다 오래 기다린다.
+        { cwd: APP_ROOT, env: electronBuilderEnv, timeoutMs: resolveWindowsSignerKind(environment.DSH_DESKTOP_WINDOWS_SIGNER) === 'esigner' ? 300_000 : 60_000 })
     })
   }
-  await execute(invocation.unsigned ? ['run', 'build', '--profile', 'local'] : ['run', 'build:official'], buildEnv, REPOSITORY_ROOT)
+  // MoRan: 서명 빌드도 local 프로필로 빌드한다. official 프로필은 사이드바에 DeepSeek 표식(ui-brand-official)을 싣고,
+  // 지금까지 낸 MoRanCode Desktop 은 모두 local 프로필이다. 서명 여부로 앱 내용이 달라지지 않게 한다.
+  await execute(['run', 'build', '--profile', 'local'], buildEnv, REPOSITORY_ROOT)
   let preparationFailure: { error: unknown } | undefined
   const executePreparation = async (args: readonly string[], env: NodeJS.ProcessEnv, cwd?: string): Promise<void> => {
     if (preparationFailure !== undefined) throw preparationFailure.error
@@ -491,9 +497,8 @@ export async function packageTarget(
   }
   const pack = async (): Promise<void> => {
     await executePreparation([
-      ...(invocation.unsigned
-        ? ['exec', 'tsx', 'apps/desktop/scripts/pack-local-packages.ts']
-        : ['run', 'release:pack', '--family', 'dsh']),
+      // MoRan: local 프로필 빌드 기록을 확인하는 묶기. release:pack --family dsh 는 official 빌드 기록을 요구한다.
+      'exec', 'tsx', 'apps/desktop/scripts/pack-local-packages.ts',
       '--out', buildPaths.packedDsh, ...packArguments,
     ], buildEnv, REPOSITORY_ROOT)
     await executePreparation([

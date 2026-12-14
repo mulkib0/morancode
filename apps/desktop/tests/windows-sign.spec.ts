@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -12,6 +12,7 @@ import {
   createWindowsTokenSigner,
   installWindowsNsisBootstrapSigner,
   repairDanglingAuthenticodeDirectory,
+  resolveWindowsSignerKind,
   scrubWindowsSigningEnvironment,
 } from '../scripts/windows-sign.mjs'
 
@@ -126,6 +127,89 @@ describe('Windows token signing', () => {
       }
     }, 15_000,
   )
+  // MoRan: SSL.com eSigner CKA. 키가 Windows 인증서 저장소에 있어 컨테이너·PIN·CMD 없이 지문으로 서명한다.
+  it('signs through eSigner by certificate thumbprint without a container, PIN or command interpreter', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-sign-esigner-'))
+    const certificateFile = join(root, 'server.cer')
+    const signTool = join(root, 'signtool.exe')
+    const path = join(root, 'application.exe')
+    const stateDirectory = join(root, 'state')
+    await writeFile(certificateFile, 'code-signing-certificate-fixture')
+    await writeFile(signTool, 'fixture')
+    await writeFile(path, 'input')
+    const run = createPackagingRun(join(root, 'records'), {})
+    const signCalls: string[][] = []
+    vi.mocked(execFile).mockImplementation((...args: unknown[]) => {
+      const command = args[0] as string
+      const argv = args[1] as string[]
+      const options = args[2] as { env: NodeJS.ProcessEnv }
+      const callback = args.at(-1) as (error: Error | null, stdout?: string, stderr?: string) => void
+      expect(argv[0]).not.toBe('/d')
+      expect(options.env.DSH_DESKTOP_WINDOWS_SIGNER).toBeUndefined()
+      expect(options.env.ESIGNER_PASSWORD).toBeUndefined()
+      if (command === 'powershell.exe') {
+        const timestamped = readFileSync(options.env.DSH_RUNTIME_VERIFY_FILE!, 'utf8').endsWith(':timestamp')
+        callback(null, JSON.stringify({ status: 'Valid', timestamped, thumbprint: 'A'.repeat(40) }), '')
+      } else if (argv[0] === 'sign') {
+        expect(realpathSync(command)).toBe(realpathSync(signTool))
+        expect(existsSync(join(stateDirectory, 'attempt.json'))).toBe(true)
+        signCalls.push(argv)
+        writeFileSync(argv.at(-1)!, 'signed:input')
+        callback(null, '', '')
+      } else if (argv[0] === 'remove') {
+        const target = argv.at(-1)!
+        const content = readFileSync(target, 'utf8')
+        writeFileSync(target, content.replace(':timestamp', ''))
+        if (content.endsWith(':timestamp')) callback(null, '', '')
+        else callback(Object.assign(new Error('normalization warning'), { code: 2 }))
+      } else {
+        expect(argv[0]).toBe('timestamp')
+        writeFileSync(argv.at(-1)!, 'signed:input:timestamp')
+        callback(null, '', '')
+      }
+      return {} as ReturnType<typeof execFile>
+    })
+    const inherited = process.env.ESIGNER_PASSWORD
+    process.env.ESIGNER_PASSWORD = 'account-secret'
+    try {
+      const sign = createWindowsTokenSigner({ signer: 'esigner', certificateFile, signTool, runDirectory: run.directory, stateDirectory })
+      await sign({ path, hash: 'sha256', isNest: false })
+      expect(await readFile(path, 'utf8')).toBe('signed:input:timestamp')
+      expect(signCalls).toHaveLength(1)
+      expect(signCalls[0]!.slice(0, 6)).toEqual(['sign', '/v', '/fd', 'sha256', '/sha1', 'A'.repeat(40)])
+      expect(signCalls[0]).toHaveLength(7)
+      expect(existsSync(join(stateDirectory, 'attempt.json'))).toBe(false)
+    } finally {
+      if (inherited === undefined) delete process.env.ESIGNER_PASSWORD
+      else process.env.ESIGNER_PASSWORD = inherited
+      vi.mocked(execFile).mockReset()
+      await rm(root, { recursive: true, force: true })
+    }
+  }, 15_000)
+
+  it('rejects an unknown signer and names eSigner recovery steps for an eSigner failure', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'dsh-windows-sign-kind-'))
+    const certificateFile = join(directory, 'server.cer')
+    const signTool = join(directory, 'signtool.exe')
+    await writeFile(certificateFile, 'code-signing-certificate-fixture')
+    await writeFile(signTool, 'fixture')
+    try {
+      expect(resolveWindowsSignerKind(undefined)).toBe('token')
+      expect(resolveWindowsSignerKind(' esigner ')).toBe('esigner')
+      expect(() => createWindowsTokenSigner({ signer: 'usb', certificateFile, signTool })).toThrow(/DSH_DESKTOP_WINDOWS_SIGNER/u)
+      expect(() => createWindowsTokenSigner({ signer: 'token', certificateFile, signTool })).toThrow(/DSH_DESKTOP_WINDOWS_KEY_CONTAINER/u)
+      expect(() => createWindowsTokenSigner({ signer: 'esigner', certificateFile, signTool: undefined })).toThrow(/DSH_DESKTOP_WINDOWS_SIGNTOOL/u)
+      const failure = createRedactedWindowsSigningError(
+        Object.assign(new Error('failed'), { code: 1, stderr: 'No certificates were found that met all the given criteria.' }),
+        'C:\\release\\setup.exe', [''], 'esigner')
+      expect(failure.message).toContain('(exit 1): No certificates were found')
+      expect(failure.message).toContain('eSigner CKA')
+      expect(failure.message).not.toContain('UKey')
+    } finally {
+      await rm(directory, { recursive: true })
+    }
+  })
+
   it('preserves verified copies without hardware and rejects the entire queue after preservation failure', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'dsh-windows-copy-signature-'))
     try {

@@ -22,12 +22,21 @@ export function buildWindowsSigningEnvironment(environment: NodeJS.ProcessEnv, i
 export function resolveWindowsUpdatePublisher(certificateFile: string | undefined): string
 
 /**
+ * MoRan: 서명 키가 있는 곳을 고른다. 비면 업스트림의 SafeNet USB 토큰이다.
+ * @param value `DSH_DESKTOP_WINDOWS_SIGNER` 값.
+ * @returns 검증한 서명 방식.
+ */
+export function resolveWindowsSignerKind(value: string | undefined): 'token' | 'esigner'
+
+/**
  * Serialize hardware-token signing and stop all queued tasks after the first failure.
  *
  * @param options Release signing configuration.
  * @returns The signing hook.
  */
 export function createWindowsTokenSigner(options: {
+  /** MoRan: `token`(SafeNet USB 토큰, 기본) 또는 `esigner`(SSL.com eSigner CKA). */
+  signer?: string | undefined
   certificateFile?: string | undefined
   signTool?: string | undefined
   tokenPin?: string | undefined
@@ -58,12 +67,14 @@ export function scrubWindowsSigningEnvironment(environment: NodeJS.ProcessEnv): 
  * @param error SignTool process failure.
  * @param path Artifact that failed signing.
  * @param secrets Values that must not appear in the diagnostic.
+ * @param kind Signer whose recovery steps the diagnostic names.
  * @returns Sanitized signing failure without the original error as its cause.
  */
 export function createRedactedWindowsSigningError(
   error: unknown,
   path: string,
   secrets: readonly string[],
+  kind?: 'token' | 'esigner',
 ): Error
 
 /**
