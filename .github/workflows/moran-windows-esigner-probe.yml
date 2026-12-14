@@ -196,12 +196,23 @@ jobs:
             & "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /platform:x64 "/out:$(Join-Path $env:WORK 'sample.exe')" $source
             $sample = Get-Item -LiteralPath (Join-Path $env:WORK 'sample.exe')
           }
-          $started = Get-Date
-          & $env:SIGNTOOL sign /v /fd sha256 /sha1 $env:THUMBPRINT $sample.FullName
-          $signExit = $LASTEXITCODE
-          $signSeconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
-          Write-Output "sign exit $signExit in $signSeconds s"
-          if ($signExit -ne 0) { throw 'signtool sign failed on the small file' }
+          # 두 번째 실행에서 x64 signtool 은 "No certificates were found that met all the given criteria" 로 실패했다.
+          # SSL.com 예시는 x86 signtool 을 쓴다. 둘을 /debug 로 차례로 해 보고 되는 쪽을 뒤 단계에 쓴다.
+          $kit = Split-Path -Parent (Split-Path -Parent $env:SIGNTOOL)
+          $signExit = 1
+          foreach ($architecture in 'x86', 'x64') {
+            $candidate = Join-Path $kit "$architecture\signtool.exe"
+            if (-not (Test-Path -LiteralPath $candidate)) { Write-Output "missing $candidate"; continue }
+            Write-Output "=== signtool $architecture"
+            $started = Get-Date
+            & $candidate sign /v /debug /fd sha256 /sha1 $env:THUMBPRINT $sample.FullName
+            $signExit = $LASTEXITCODE
+            $signSeconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
+            Write-Output "sign exit $signExit in $signSeconds s ($architecture)"
+            "| signtool $architecture | exit $signExit, $signSeconds s |" >> (Join-Path $env:WORK 'signtool-architectures.txt')
+            if ($signExit -eq 0) { $env:SIGNTOOL = $candidate; "SIGNTOOL=$candidate" >> $env:GITHUB_ENV; break }
+          }
+          if ($signExit -ne 0) { throw 'signtool sign failed on the small file with both architectures' }
           $before = Get-AuthenticodeSignature -LiteralPath $sample.FullName
           Write-Output "after sign: status=$($before.Status) signer=$($before.SignerCertificate.Thumbprint) timestamped=$($null -ne $before.TimeStamperCertificate)"
           $started = Get-Date
@@ -211,7 +222,7 @@ jobs:
           $after = Get-AuthenticodeSignature -LiteralPath $sample.FullName
           Write-Output "after timestamp: exit=$stampExit in $stampSeconds s status=$($after.Status) timestamper=$($after.TimeStamperCertificate.Subject)"
           Write-Output "status message: $($after.StatusMessage)"
-          "| 작은 파일($([math]::Round($sample.Length/1KB)) KB) | |`n|---|---|`n| 서명 | exit $signExit, $signSeconds s |`n| 타임스탬프(digicert) | exit $stampExit, $stampSeconds s |`n| 서명자 지문 일치 | $($after.SignerCertificate.Thumbprint -eq $env:THUMBPRINT) |`n| 상태 | $($after.Status) |`n" >> $env:GITHUB_STEP_SUMMARY
+          "| 작은 파일($([math]::Round($sample.Length/1KB)) KB) | |`n|---|---|`n| signtool | $env:SIGNTOOL |`n| 서명 | exit $signExit, $signSeconds s |`n| 타임스탬프(digicert) | exit $stampExit, $stampSeconds s |`n| 서명자 지문 일치 | $($after.SignerCertificate.Thumbprint -eq $env:THUMBPRINT) |`n| 상태 | $($after.Status) |`n" >> $env:GITHUB_STEP_SUMMARY
           if ($stampExit -ne 0) { throw 'signtool timestamp failed on the small file' }
 
       - name: 6. Sign the full installer
