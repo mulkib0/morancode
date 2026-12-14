@@ -298,7 +298,8 @@ jobs:
 
       - name: 16. Save the signature cache for the next run
         # 실패한 실행도 올린다. 이미 치른 서명을 다음 실행이 다시 치르지 않게 한다.
-        if: always() && env.SIGNATURE_CACHE_DIR != ''
+        # 캐시를 온전히 되살린 뒤에만 올린다. 받다 만 캐시가 가장 최근 artifact 가 되면 다음 실행이 멀쩡한 앞의 것을 못 고른다.
+        if: always() && steps.cache.outcome == 'success'
         uses: actions/upload-artifact@v7.0.1
         with:
           name: ${{ env.SIGNATURE_CACHE_ARTIFACT }}
