@@ -25,7 +25,8 @@ The scripts permanently delete the following for every account on this computer 
 
 - App data, including conversations, plugins, settings, and caches: `~/.moran/accounts/<key>/desktop` and `~/.moran/local/desktop`, plus the `dsh` folder or link next to each, left by older versions.
 - The marker that opens the app without signing in: `~/.moran/desktop-local-start.json`.
-- Window data and updater downloads: the `morancode-desktop` folders under `~/Library/Application Support` and `~/Library/Caches` on macOS, or under `%APPDATA%` and `%LOCALAPPDATA%` on Windows, and `%APPDATA%\MoRanCode Desktop` on Windows.
+- Window data, logs, and window preferences on macOS: `~/Library/Application Support/morancode-desktop`, `~/Library/Logs/MoRanCode Desktop`, and `~/Library/Preferences/school.moran.morancode.plist`.
+- Window data and updater downloads on Windows: the `morancode-desktop` folders under `%APPDATA%` and `%LOCALAPPDATA%`, and `%APPDATA%\MoRanCode Desktop`.
 
 Deleted conversations cannot be recovered. Before running a script, download any conversation you want to keep with **대화 기록 내려받기** (Download conversation) in the conversation header menu, and make sure no one else's account on this computer still needs its conversations. If you set `MORAN_HOME`, replace `~/.moran` in the script with that folder.
 
@@ -44,7 +45,8 @@ done
 rm -rf -- \
   "$moran/desktop-local-start.json" \
   "$HOME/Library/Application Support/morancode-desktop" \
-  "$HOME/Library/Caches/morancode-desktop-updater"
+  "$HOME/Library/Logs/MoRanCode Desktop" \
+  "$HOME/Library/Preferences/school.moran.morancode.plist"
 '
 ```
 

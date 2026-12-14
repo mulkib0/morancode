@@ -2,6 +2,8 @@
 
 [English](python-sdk.md) | 中文
 
+> **说明：** 这是上游 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 Python SDK，随分叉保留在此。MoRanCode Desktop 不随附也不使用它。文中的包名（`deepseek-harness-sdk`）、`dsh` 命令和 DeepSeek 端点都属于上游。
+
 本教程安装已发布的 Python SDK，运行随附的独立极简 profile，并说明如何从自己的程序自定义同一个 `dsh` profile。
 
 ## 前置条件

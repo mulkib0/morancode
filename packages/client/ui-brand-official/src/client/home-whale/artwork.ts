@@ -1,8 +1,8 @@
-/** Fixed artwork choices for the official home whale. */
+/** Fixed artwork choices for the official home decoration: the MoRan mark surfacing, joining into an M, and scattering. */
 
 /** Visual parameters shared by the dot and code fills. */
 export interface WhaleArtwork {
-  /** Maximum fill opacity, multiplied by each frame's water and highlight attenuation. */
+  /** Maximum fill opacity, multiplied by each cell's stored opacity and the playback fade. */
   activeOpacity: number
   /** Word size in CSS pixels. */
   fontSize: number

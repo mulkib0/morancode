@@ -8,7 +8,7 @@
 
 先结束终端中正在运行的 `morancode` 命令。如果曾通过应用安装 `morancode` 命令，请先在应用菜单中选择 **管理 morancode 命令… → 移除**（韩语界面：**morancode 명령 관리… → 제거**）。此操作移除应用的命令注册，即 macOS 上的 `/usr/local/bin/morancode` 或 Windows 上的 `PATH` 条目，不改动其他命令安装。
 
-如果也要移除 MoRan 登录信息，请在卸载前到“设置 → 账户”（설정 → 계정）中退出登录。退出登录会请求服务器结束该登录，并删除本地登录文件。本机上共用该文件的其他 MoRan 工具（如 MoRan CLI）也会一并退出登录。对话记录会保留。
+如果也要移除 MoRan 登录信息，请在卸载前到“设置 → 账号”（설정 → 계정）中退出登录。退出登录会请求服务器结束该登录，并删除本地登录文件。本机上共用该文件的其他 MoRan 工具（如 MoRan CLI）也会一并退出登录。对话记录会保留。
 
 退出 MoRanCode Desktop，然后按所在平台的方式卸载：
 
@@ -25,7 +25,8 @@
 
 - 应用数据，包括对话记录、插件、设置和缓存：`~/.moran/accounts/<key>/desktop` 和 `~/.moran/local/desktop`，以及旧版本在它们旁边留下的 `dsh` 文件夹或链接。
 - 让应用免登录打开的标记：`~/.moran/desktop-local-start.json`。
-- 窗口数据和更新下载：macOS 上 `~/Library/Application Support` 与 `~/Library/Caches` 下的 `morancode-desktop` 文件夹，Windows 上 `%APPDATA%` 与 `%LOCALAPPDATA%` 下的对应文件夹，以及 Windows 上的 `%APPDATA%\MoRanCode Desktop`。
+- macOS 上的窗口数据、日志和窗口偏好设置：`~/Library/Application Support/morancode-desktop`、`~/Library/Logs/MoRanCode Desktop` 和 `~/Library/Preferences/school.moran.morancode.plist`。
+- Windows 上的窗口数据和更新下载：`%APPDATA%` 与 `%LOCALAPPDATA%` 下的 `morancode-desktop` 文件夹，以及 `%APPDATA%\MoRanCode Desktop`。
 
 删除的对话记录无法恢复。运行脚本前，请在对话标题栏菜单中用 **대화 기록 내려받기**（下载对话记录）下载要保留的对话，并确认本机上其他人的账户不再需要其中的对话。如果设置了 `MORAN_HOME`，请把脚本中的 `~/.moran` 换成该文件夹。
 
@@ -44,7 +45,8 @@ done
 rm -rf -- \
   "$moran/desktop-local-start.json" \
   "$HOME/Library/Application Support/morancode-desktop" \
-  "$HOME/Library/Caches/morancode-desktop-updater"
+  "$HOME/Library/Logs/MoRanCode Desktop" \
+  "$HOME/Library/Preferences/school.moran.morancode.plist"
 '
 ```
 
