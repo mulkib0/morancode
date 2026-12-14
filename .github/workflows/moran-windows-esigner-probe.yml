@@ -65,52 +65,8 @@ jobs:
           "### eSigner 샌드박스 탐침`n`n설치 파일 $mib MiB, SHA-256 ``$hash```n" >> $env:GITHUB_STEP_SUMMARY
           (Get-AuthenticodeSignature -LiteralPath $installer).Status
 
-      - name: 2. Count PE files inside the installer
-        # 저장소의 서명 경로는 앱 안의 서명 안 된 PE 를 전부 서명한다. 그 수가 한 판의 서명 횟수다.
-        continue-on-error: true
-        run: |
-          $outer = Join-Path $env:WORK 'outer'
-          7z x $env:INSTALLER "-o$outer" -y | Select-Object -Last 4
-          Get-ChildItem -LiteralPath $outer -Recurse -File | Sort-Object Length -Descending | Select-Object -First 12 | Format-Table @{n='MiB';e={[math]::Round($_.Length/1MB,1)}}, FullName -AutoSize
-          $inner = Join-Path $env:WORK 'app'
-          $archives = @(Get-ChildItem -LiteralPath $outer -Recurse -File | Where-Object { $_.Extension -in '.7z', '.zip' -and $_.Length -gt 20MB })
-          foreach ($archive in $archives) { 7z x $archive.FullName "-o$inner" -y | Select-Object -Last 4 }
-          $root = if ($archives.Count -gt 0) { $inner } else { $outer }
-          # MZ 머리와 PE 서명으로 PE 파일을 고른다(windows-runtime-signature.mjs 의 inspectPortableExecutables 와 같은 기준).
-          $pe = [Collections.Generic.List[IO.FileInfo]]::new()
-          foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {
-            if ($file.Length -lt 68) { continue }
-            $stream = [IO.File]::OpenRead($file.FullName)
-            try {
-              $head = [byte[]]::new(64)
-              if ($stream.Read($head, 0, 64) -ne 64 -or $head[0] -ne 0x4D -or $head[1] -ne 0x5A) { continue }
-              $offset = [BitConverter]::ToUInt32($head, 0x3c)
-              if ($offset -lt 64 -or $offset + 4 -gt $file.Length) { continue }
-              $stream.Position = $offset
-              $signature = [byte[]]::new(4)
-              if ($stream.Read($signature, 0, 4) -eq 4 -and [BitConverter]::ToUInt32($signature, 0) -eq 0x4550) { $pe.Add($file) }
-            } finally { $stream.Dispose() }
-          }
-          $rows = foreach ($file in $pe) {
-            $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName
-            [pscustomobject]@{
-              Status = [string]$signature.Status
-              Extension = $file.Extension.ToLowerInvariant()
-              Signer = if ($signature.SignerCertificate) { $signature.SignerCertificate.GetNameInfo('SimpleName', $false) } else { '' }
-              MiB = [math]::Round($file.Length / 1MB, 2)
-              Path = $file.FullName.Substring($root.Length + 1)
-            }
-          }
-          $rows | Group-Object Status, Extension | Sort-Object Name | Format-Table Count, Name -AutoSize
-          $rows | Where-Object Status -eq 'Valid' | Group-Object Signer | Sort-Object Count -Descending | Format-Table Count, Name -AutoSize
-          Write-Output '--- unsigned PE files ---'
-          $rows | Where-Object Status -ne 'Valid' | Sort-Object Path | Format-Table Status, MiB, Path -AutoSize | Out-String -Width 240
-          $valid = @($rows | Where-Object Status -eq 'Valid').Count
-          $unsigned = @($rows).Count - $valid
-          "| PE 파일 | 수 |`n|---|---|`n| 전체 | $(@($rows).Count) |`n| 이미 서명됨(Valid) | $valid |`n| 서명 안 됨 = 판마다 서명할 수 | $unsigned |`n" >> $env:GITHUB_STEP_SUMMARY
-          # 작은 서명 시험용으로 서명 안 된 PE 하나를 따로 둔다.
-          $sample = $rows | Where-Object { $_.Status -ne 'Valid' -and $_.Extension -in '.exe', '.dll' } | Sort-Object MiB | Select-Object -First 1
-          if ($sample) { Copy-Item -LiteralPath (Join-Path $root $sample.Path) -Destination (Join-Path $env:WORK "sample$($sample.Extension)") ; Write-Output "sample: $($sample.Path)" }
+      # 2단계(설치 파일 안 PE 세기)는 2026-12-14 실행 49228139982 에서 끝냈다: 전체 172, 이미 서명됨 17, 서명 안 됨 155
+      # (.pyd 110 · .dll 20 · .exe 16 · .node 9). 다시 세지 않는다.
 
       - name: 3. Download eSigner CKA, check SHA-256, install silently
         run: |
@@ -137,27 +93,97 @@ jobs:
           ES_TOTP_SECRET: ${{ secrets.ESIGNER_SANDBOX_TOTP_SECRET }}
         run: |
           if (-not $env:ES_USERNAME -or -not $env:ES_PASSWORD -or -not $env:ES_TOTP_SECRET) { throw 'ESIGNER_SANDBOX_* secrets are not set' }
+          # 첫 실행에서 config 가 아무 출력 없이 멈췄다. 데모 계정의 문서 서명 인증서 사슬에 개발용 뿌리가 들어 있어,
+          # CKA 가 그것을 사용자 뿌리 저장소에 넣으려 할 때 Windows 가 확인 창("Security Warning")을 띄우는 것으로 본다.
+          # 창이 뜨는지 기록하고, 뜨면 "예"를 누른다. 운영 인증서의 뿌리는 Windows 가 이미 믿으므로 이 창이 없다.
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Collections.Generic;
+          using System.Runtime.InteropServices;
+          using System.Text;
+          public static class DesktopWindows {
+            public delegate bool EnumProc(IntPtr window, IntPtr parameter);
+            [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback, IntPtr parameter);
+            [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc callback, IntPtr parameter);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int count);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int count);
+            [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+            [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+            static string Text(IntPtr window) { var text = new StringBuilder(2048); GetWindowText(window, text, text.Capacity); return text.ToString(); }
+            static string Class(IntPtr window) { var text = new StringBuilder(256); GetClassName(window, text, text.Capacity); return text.ToString(); }
+            public static List<string[]> Visible() {
+              var rows = new List<string[]>();
+              EnumWindows((window, parameter) => {
+                if (!IsWindowVisible(window)) return true;
+                uint process; GetWindowThreadProcessId(window, out process);
+                var children = new List<string>();
+                EnumChildWindows(window, (child, ignored) => { var text = Text(child); if (text.Length > 0) children.Add(text); return true; }, IntPtr.Zero);
+                rows.Add(new[] { window.ToInt64().ToString(), process.ToString(), Class(window), Text(window), string.Join(" | ", children) });
+                return true;
+              }, IntPtr.Zero);
+              return rows;
+            }
+          }
+          '@
           $tool = Join-Path $env:CKA_DIR 'eSignerCKATool.exe'
           $masterKey = Join-Path $env:CKA_DIR 'master.key'
-          & $tool config -mode sandbox -user $env:ES_USERNAME -pass $env:ES_PASSWORD -totp $env:ES_TOTP_SECRET -key $masterKey -r
-          if ($LASTEXITCODE -ne 0) { throw "eSignerCKATool config failed ($LASTEXITCODE)" }
-          & $tool unload
-          & $tool load
-          if ($LASTEXITCODE -ne 0) { throw "eSignerCKATool load failed ($LASTEXITCODE)" }
+          function Invoke-CkaTool([string[]]$arguments, [int]$seconds) {
+            $out = Join-Path $env:WORK "cka-$($arguments[0])-out.txt"; $err = Join-Path $env:WORK "cka-$($arguments[0])-err.txt"
+            $process = Start-Process -FilePath $tool -ArgumentList $arguments -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+            $started = Get-Date; $accepted = 0
+            while (-not $process.HasExited) {
+              Start-Sleep -Milliseconds 500
+              $elapsed = ((Get-Date) - $started).TotalSeconds
+              foreach ($row in [DesktopWindows]::Visible()) {
+                if ($row[3] -match 'Security Warning|Root Certificate Store') {
+                  Write-Output "dialog after $([math]::Round($elapsed, 1)) s: pid=$($row[1]) class=$($row[2]) title=$($row[3])"
+                  Write-Output "dialog text: $($row[4])"
+                  [void][DesktopWindows]::PostMessage([IntPtr][long]$row[0], 0x0111, [IntPtr]6, [IntPtr]::Zero)  # WM_COMMAND, IDYES
+                  $accepted++
+                  Start-Sleep -Milliseconds 800
+                }
+              }
+              if ($elapsed -gt $seconds) {
+                Write-Output "--- $($arguments[0]) still running after $seconds s; visible windows ---"
+                [DesktopWindows]::Visible() | ForEach-Object { Write-Output ("pid={0} class={1} title={2} children={3}" -f $_[1], $_[2], $_[3], $_[4]) }
+                Get-Process | Where-Object { $_.MainWindowTitle } | Format-Table Id, ProcessName, MainWindowTitle -AutoSize | Out-String -Width 200
+                $process.Kill()
+                break
+              }
+            }
+            $process.WaitForExit()
+            Get-Content -LiteralPath $out, $err -ErrorAction SilentlyContinue
+            Write-Output "$($arguments[0]): exit $($process.ExitCode) in $([math]::Round(((Get-Date) - $started).TotalSeconds, 1)) s, dialogs accepted $accepted"
+            if ($process.ExitCode -ne 0) { throw "eSignerCKATool $($arguments[0]) failed" }
+          }
+          Write-Output "session: $([Diagnostics.Process]::GetCurrentProcess().SessionId) interactive: $([Environment]::UserInteractive) visible windows: $([DesktopWindows]::Visible().Count)"
+          $rootsBefore = @(Get-ChildItem Cert:\CurrentUser\Root).Thumbprint
+          Invoke-CkaTool @('config', '-mode', 'sandbox', '-user', $env:ES_USERNAME, '-pass', $env:ES_PASSWORD, '-totp', $env:ES_TOTP_SECRET, '-key', $masterKey, '-r') 150
+          Invoke-CkaTool @('unload') 60
+          Invoke-CkaTool @('load') 150
+          Write-Output '--- roots added to the current user store ---'
+          Get-ChildItem Cert:\CurrentUser\Root | Where-Object { $_.Thumbprint -notin $rootsBefore } | Format-List Subject, Thumbprint
+          Get-ChildItem Cert:\CurrentUser\CA | Where-Object { $_.Subject -match 'SSL' } | Format-List Subject, Issuer, Thumbprint
           $certificates = @(Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert)
           $certificates | Format-List Subject, Issuer, Thumbprint, NotBefore, NotAfter, HasPrivateKey
           if ($certificates.Count -eq 0) { throw 'No code signing certificate was loaded' }
           $certificate = $certificates | Select-Object -First 1
           "THUMBPRINT=$($certificate.Thumbprint)" >> $env:GITHUB_ENV
+          # 사슬이 믿는 뿌리까지 닿는지 본다(패키징은 서명 상태 Valid 를 요구한다).
+          $chain = [Security.Cryptography.X509Certificates.X509Chain]::new()
+          $chain.ChainPolicy.RevocationMode = [Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+          $built = $chain.Build($certificate)
+          Write-Output "chain built: $built"
+          $chain.ChainElements | ForEach-Object { $_.Certificate } | Format-Table Subject, Thumbprint -AutoSize | Out-String -Width 240
+          $chain.ChainStatus | Format-Table Status, StatusInformation -AutoSize | Out-String -Width 240
           # 저장소의 서명 경로는 공개 인증서 파일(DSH_DESKTOP_WINDOWS_CER_FILE)에서 지문과 게시자를 읽는다. 내보낼 수 있는지 본다.
           $cer = Join-Path $env:WORK 'signing.cer'
           [IO.File]::WriteAllBytes($cer, $certificate.Export([Security.Cryptography.X509Certificates.X509ContentType]::Cert))
-          certutil -dump $cer | Select-String -Pattern 'Subject:|Issuer:|NotAfter|Provider|Key Container' | Select-Object -First 12
-          certutil -user -store My $certificate.Thumbprint | Select-String -Pattern 'Provider|Key Container|Simple container|Unique container' | Select-Object -First 8
           $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
           Write-Output "signtool: $($signtool.FullName)"
           "SIGNTOOL=$($signtool.FullName)" >> $env:GITHUB_ENV
-          "| 인증서 | |`n|---|---|`n| Subject | $($certificate.Subject) |`n| Issuer | $($certificate.Issuer) |`n| 만료 | $($certificate.NotAfter.ToString('yyyy-MM-dd')) |`n" >> $env:GITHUB_STEP_SUMMARY
+          "| 인증서 | |`n|---|---|`n| Subject | $($certificate.Subject) |`n| Issuer | $($certificate.Issuer) |`n| 만료 | $($certificate.NotAfter.ToString('yyyy-MM-dd')) |`n| 사슬 | $built |`n" >> $env:GITHUB_STEP_SUMMARY
 
       - name: 5. Sign a small file in two phases (sign without timestamp, then timestamp)
         # windows-sign.mjs 의 흐름: 서명(타임스탬프 없음) → 검증 → signtool timestamp. 서명 호출만 eSigner 로 바뀐다.
@@ -211,12 +237,17 @@ jobs:
           $tool = Join-Path $env:CKA_DIR 'eSignerCKATool.exe'
           if (Test-Path -LiteralPath $tool) { & $tool unload }
 
-      - name: 8. Upload eSigner CKA logs
+      - name: 8. Show eSigner CKA log tail (tokens redacted)
+        # CKA 로그에는 OAuth 토큰이 그대로 찍힌다. 이 저장소는 공개라 artifact 로 올리지 않고, 가린 끝부분만 남긴다.
         if: always()
         continue-on-error: true
-        uses: actions/upload-artifact@v7.0.1
-        with:
-          name: esigner-cka-logs-${{ github.run_id }}-${{ github.run_attempt }}
-          path: C:\Users\runneradmin\AppData\Roaming\eSignerCKA\KSP
-          if-no-files-found: warn
-          retention-days: 7
+        run: |
+          $logs = Join-Path $env:APPDATA 'eSignerCKA\KSP'
+          if (-not (Test-Path -LiteralPath $logs)) { Write-Output 'no CKA logs'; exit 0 }
+          foreach ($file in Get-ChildItem -LiteralPath $logs -File | Sort-Object LastWriteTime) {
+            Write-Output "=== $($file.Name) ($($file.Length) bytes)"
+            Get-Content -LiteralPath $file.FullName | ForEach-Object {
+              $line = $_ -replace '"(access_token|refresh_token|id_token|SAD|sad|otp|password)":"[^"]*"', '"$1":"<redacted>"' -replace 'eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_.-]+', '<jwt>'
+              if ($line.Length -gt 300) { $line.Substring(0, 300) + ' …' } else { $line }
+            } | Select-Object -Last 60
+          }
