@@ -3,11 +3,15 @@
 # moran-windows-package.yml(unsigned)과 같은 빌드를 서명 경로(package:desktop:win:x64, --unsigned 없음)로 만든다.
 # 서명은 이 러너에서 방금 만든 자체 서명 인증서로 한다. 만든 설치 파일은 아무도 믿지 않는 인증서로 서명돼 있어 배포하지 않는다.
 #
-# 왜 SSL.com 샌드박스 인증서가 아닌가: 패키징은 서명마다 Windows 검증 결과 Valid 를 요구하는데, SSL.com 데모 인증서의
-# 뿌리는 공개돼 있지 않아 Valid 가 되지 않는다(탐침 49230319097). eSigner 고유 부분(CKA 설치, 인증서 올리기, x86 signtool
-# 서명, 285 MiB 설치 파일, 서명 뒤 타임스탬프)은 moran-windows-esigner-probe.yml 이 샌드박스로 확인했다.
-# 이 워크플로는 나머지인 패키징 통합을 본다: DSH_DESKTOP_WINDOWS_SIGNER=esigner 는 "현재 사용자 인증서 저장소의 인증서를
-# 지문으로 골라 signtool 로 서명"이고, 자체 서명 인증서도 같은 경로를 탄다(키 공급자만 다르다).
+# 무엇을 예행하나: SSL.com 답변(2026-12-14)으로 IV 인증서의 무인 서명은 CodeSignTool 뿐이다. 그래서 패키징을
+# DSH_DESKTOP_WINDOWS_SIGNER=esigner-codesigntool 로 돌린다. 이 방식은 "java -jar code_sign_tool.jar sign …" 한 번이
+# 서명과 타임스탬프를 같이 붙이고, 패키징은 그 결과가 Valid·타임스탬프 있음·지문 일치인지 확인한다.
+#
+# 왜 진짜 CodeSignTool 이 아닌가: 패키징은 서명마다 Windows 검증 결과 Valid 를 요구하는데, SSL.com 데모 인증서의 뿌리는
+# 공개돼 있지 않아 Valid 가 되지 않는다. 그래서 java 자리에 대역(stand-in)을 둔다. 대역은 CodeSignTool 과 같은 인자를 받아
+# 자체 서명 인증서로 서명·타임스탬프하고, 같은 성공 문구를 찍고, CodeSignTool 처럼 실패해도 0 으로 끝난다.
+# 진짜 CodeSignTool 이 러너에서 도는지(285 MiB 설치 파일, 잇단 서명, 타임스탬프)는 moran-windows-esigner-probe.yml 이 샌드박스로 본다.
+# 인증서 저장소에서 지문으로 서명하는 esigner-cka 방식은 실행 49230798769 에서 같은 식으로 끝까지 돌았다.
 #
 # 도는 때:
 # - push: 브랜치 ci/moran-windows-esigner 에 이 파일이 바뀐 커밋이 오면. 같은 커밋을 다시 돌릴 때는 gh run rerun.
@@ -15,7 +19,8 @@
 #
 # unsigned 워크플로와 다른 점:
 # - 자체 서명 코드 서명 인증서를 만들어 이 러너의 뿌리 저장소에 넣는다(그래야 검증이 Valid 다). 러너는 작업이 끝나면 사라진다.
-# - .env.windows 에 DSH_DESKTOP_WINDOWS_SIGNER=esigner 와 공개 인증서 파일·signtool 경로를 쓴다. 앱 안의 서명 안 된 PE 를 전부 서명한다.
+# - .env.windows 에 서명 방식, 공개 인증서 파일, signtool·java·CodeSignTool 폴더, 계정 값(예행용 가짜 값)을 쓴다.
+#   앱 안의 서명 안 된 PE 를 전부 서명한다.
 # - 서명 경로의 설정 검사가 DeepSeek 배포용 값(DSH_DESKTOP_AUTO_UPDATE_ENV·DOWNLOAD_TEST_*)을 요구한다. 로컬 기록
 #   (win-x64-release.json)에만 쓰이고 앱에 실리지 않으므로 자리 값만 준다. 앱의 업데이트 피드는 MORAN_DESKTOP_UPDATE_FEED_URL
 #   이 있을 때만 실리고, 이 워크플로는 주지 않는다.
@@ -150,8 +155,7 @@ jobs:
           # 자체 서명이라 이 러너의 뿌리 저장소에 넣어야 서명 검증이 Valid 다(공개 인증서만 넣는다).
           $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
           $store.Open('ReadWrite'); $store.Add([Security.Cryptography.X509Certificates.X509Certificate2]::new($cer)); $store.Close()
-          # eSigner CKA 의 키 공급자는 x86 signtool 에서만 잡힌다(탐침 49229955282). 운영과 같은 signtool 로 예행한다.
-          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x86\signtool.exe" | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
           if (-not $signtool) { throw 'signtool.exe was not found in the Windows SDK' }
           # 25분짜리 빌드에 들어가기 전에, 이 인증서로 서명한 파일이 Valid 로 읽히는지 먼저 본다.
           $source = Join-Path $work 'probe.cs'
@@ -165,20 +169,77 @@ jobs:
           $status = powershell.exe -NoProfile -NonInteractive -Command "(Get-AuthenticodeSignature -LiteralPath '$probe').Status"
           Write-Output "probe signature status: $status"
           if ($status -ne 'Valid') { throw "Probe signature is $status, not Valid; packaging would stop at its first signature" }
+          # CodeSignTool 대역. 패키징이 주는 인자(java -Xmx… -jar <jar> sign -username=… -password=… -totp_secret=…
+          # -input_file_path=<파일> -override=true)를 그대로 받아, 계정 값이 다 왔는지 보고, 자체 서명 인증서로 서명·타임스탬프한다.
+          # 진짜 도구처럼 성공하면 "Code signed successfully: <파일>" 을 찍고, 실패해도 종료 코드는 0 이다.
+          $toolDirectory = Join-Path $work 'CodeSignTool'
+          New-Item -ItemType Directory -Force -Path (Join-Path $toolDirectory 'jar'), (Join-Path $toolDirectory 'conf'), (Join-Path $work 'stand-in') | Out-Null
+          'stand-in' | Set-Content -LiteralPath (Join-Path $toolDirectory 'jar/code_sign_tool-0.0.0.jar')
+          'stand-in' | Set-Content -LiteralPath (Join-Path $toolDirectory 'conf/code_sign_tool.properties')
+          # 대역은 실행 폴더(패키징이 도구 폴더로 맞춘다)의 이 파일에서 signtool 과 지문을 읽는다.
+          [IO.File]::WriteAllLines((Join-Path $toolDirectory 'stand-in.txt'), @($signtool.FullName, $certificate.Thumbprint))
+          $standInSource = Join-Path $work 'stand-in.cs'
+          @'
+          using System;
+          using System.Diagnostics;
+          using System.IO;
+          internal static class CodeSignToolStandIn {
+            private static int Main(string[] arguments) {
+              string input = null; bool sign = false, jar = false, user = false, password = false, totp = false, replace = false;
+              foreach (var argument in arguments) {
+                if (argument == "sign") sign = true;
+                else if (argument == "-jar") jar = true;
+                else if (argument.StartsWith("-username=") && argument.Length > 10) user = true;
+                else if (argument == "-password=rehearsal#pass word") password = true;
+                else if (argument == "-totp_secret=cmVoZWFyc2Fs+/=") totp = true;
+                else if (argument == "-override=true") replace = true;
+                else if (argument.StartsWith("-input_file_path=")) input = argument.Substring(17);
+              }
+              if (!sign || !jar || !user || !password || !totp || !replace || input == null || !File.Exists(input)) {
+                Console.WriteLine("Error: stand-in did not receive the CodeSignTool sign arguments intact");
+                return 0;
+              }
+              var settings = File.ReadAllLines(Path.Combine(Environment.CurrentDirectory, "stand-in.txt"));
+              for (var attempt = 1; attempt <= 3; attempt++) {
+                var start = new ProcessStartInfo(settings[0], "sign /fd sha256 /tr http://timestamp.digicert.com /td sha256 /sha1 " + settings[1] + " \"" + input + "\"");
+                start.UseShellExecute = false;
+                using (var process = Process.Start(start)) {
+                  process.WaitForExit();
+                  if (process.ExitCode == 0) { Console.WriteLine("Code signed successfully: " + input); return 0; }
+                }
+                System.Threading.Thread.Sleep(2000 * attempt);
+              }
+              Console.WriteLine("Error: stand-in signtool failed three times");
+              return 0;
+            }
+          }
+          '@ | Set-Content -LiteralPath $standInSource
+          $standIn = Join-Path $work 'stand-in\java.exe'
+          & "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /platform:x64 "/out:$standIn" $standInSource
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $standIn)) { throw 'CodeSignTool stand-in did not compile' }
           "SIGNING_CER=$cer" >> $env:GITHUB_ENV
           "SIGNING_THUMBPRINT=$($certificate.Thumbprint)" >> $env:GITHUB_ENV
           "SIGNTOOL=$($signtool.FullName)" >> $env:GITHUB_ENV
+          "CODESIGNTOOL_JAVA=$standIn" >> $env:GITHUB_ENV
+          "CODESIGNTOOL_DIR=$toolDirectory" >> $env:GITHUB_ENV
           "| 서명 | |`n|---|---|`n| 인증서 | $($certificate.Subject) (자체 서명, 예행용) |`n| 지문 | ``$($certificate.Thumbprint)`` |`n| signtool | ``$($signtool.FullName)`` |`n" >> $env:GITHUB_STEP_SUMMARY
 
       - name: 8. Write MoRan packaging settings (.env.windows, no secrets)
         # package-target.ts 의 Windows 경로는 apps/desktop/.env.windows 를 읽는다(desktop-package-environment.mjs).
-        # 이 파일에는 공개 인증서 파일·signtool 경로만 쓴다. 서명 키는 인증서 저장소에 있다(운영에서는 SSL.com 에 있다).
+        # 운영에서는 계정 값(SSL.com 사용자 이름·비밀번호·TOTP secret)이 이 파일에 들어간다. 패키징은 DSH_DESKTOP_WINDOWS_* 값을
+        # 빌드·준비 단계의 하위 프로세스에는 주지 않고 서명 단계에만 준다. 여기 값은 예행용 가짜라 찍어도 된다.
         run: |
           $lines = @(
             'DSH_DESKTOP_APP_ID=school.moran.morancode',
             "DSH_DESKTOP_WINDOWS_COMPRESSION_LEVEL=$env:PACKAGE_COMPRESSION",
             'DSH_DESKTOP_WINDOWS_PACK_CONCURRENCY=2',
-            'DSH_DESKTOP_WINDOWS_SIGNER=esigner',
+            'DSH_DESKTOP_WINDOWS_SIGNER=esigner-codesigntool',
+            "DSH_DESKTOP_WINDOWS_CODESIGNTOOL_JAVA='$env:CODESIGNTOOL_JAVA'",
+            "DSH_DESKTOP_WINDOWS_CODESIGNTOOL_DIR='$env:CODESIGNTOOL_DIR'",
+            # 예행용 가짜 계정 값. 비밀번호에 #·빈칸을 넣어 설정 파일과 인자 전달이 특수문자를 지키는지 본다.
+            'DSH_DESKTOP_WINDOWS_ESIGNER_USERNAME=rehearsal@example.com',
+            "DSH_DESKTOP_WINDOWS_ESIGNER_PASSWORD='rehearsal#pass word'",
+            "DSH_DESKTOP_WINDOWS_ESIGNER_TOTP_SECRET='cmVoZWFyc2Fs+/='",
             # 경로에 빈칸·괄호가 있어 작은따옴표로 싼다(dotenv 에서 작은따옴표 안은 글자 그대로다).
             "DSH_DESKTOP_WINDOWS_CER_FILE='$env:SIGNING_CER'",
             "DSH_DESKTOP_WINDOWS_SIGNTOOL='$env:SIGNTOOL'",

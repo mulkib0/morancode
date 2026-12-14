@@ -7,14 +7,21 @@
 # - push: 브랜치 ci/moran-windows-esigner 에 이 파일이 바뀐 커밋이 오면. 같은 커밋을 다시 돌릴 때는 gh run rerun.
 # - workflow_dispatch: 이 파일이 기본 브랜치(main)에 들어간 뒤에만 쓸 수 있다.
 #
-# 보는 것:
-# 1. eSigner CKA 가 호스팅 러너에 조용히 깔리고, 샌드박스 인증서가 Windows 인증서 저장소에 올라오는지.
-# 2. signtool 이 그 인증서로 작은 파일과 285 MiB 설치 파일을 서명하는지(eSigner 문서의 200 MB 한도가 걸리는지)와 걸리는 시간.
-# 3. 저장소의 서명 경로처럼 "타임스탬프 없이 서명 → 따로 타임스탬프" 두 단계가 되는지.
-# 4. 설치 파일 안 PE 파일 수와 그 가운데 이미 서명된 것·안 된 것(한 판에 드는 서명 횟수 = eSigner 요금).
+# 지금 보는 것(CodeSignTool): SSL.com 답변(2026-12-14)으로 IV 인증서는 eSigner CKA 자동 모드를 쓸 수 없고
+# CodeSignTool 의 -totp_secret 으로만 무인 서명이 된다. 그래서 러너의 Java 로 CodeSignTool 을 돌려
+# 1. get_certs 가 주는 인증서 파일을 패키징(Node X509Certificate)이 읽는지,
+# 2. 작은 파일을 잇달아 서명해도 되는지(OTP 를 30초 안에 다시 쓴다)와 걸리는 시간,
+# 3. 285 MiB 설치 파일이 서명되는지,
+# 4. 서명에 타임스탬프가 같이 붙는지(패키징이 Windows PowerShell 로 읽는 그대로) 를 본다.
 #
-# 보지 못하는 것: 운영 인증서(IV)의 자동 서명 가능 여부, SmartScreen. 데모 인증서는 신뢰되지 않는 뿌리에서 나와
-# 검증 결과가 Valid 로 나오지 않는다(서명이 붙었는지와 서명자만 본다).
+# 앞서 확인한 것(eSigner CKA, 실행 49228139982 ~ 49230319097. 단계는 이 파일의 git 기록에 있다):
+# - 설치 파일 안 PE 는 172개, 그중 서명 안 된 것이 155개(.pyd 110 · .dll 20 · .exe 16 · .node 9).
+# - CKA 1.1.2 는 4초에 깔린다. x86 signtool 에서만 인증서가 잡힌다(x64 는 "No certificates were found").
+# - 데모 계정의 문서 서명 사슬에 든 개발용 뿌리 때문에 config 가 Windows 확인 창에서 멈춘다.
+#   http://cert-dev.ssl.com/SSLcom-RootCA-RSA-4096-R1.cer 를 LocalMachine\Root 에 미리 넣으면 창이 없다.
+# - 285 MiB 설치 파일 서명 3초. CKA 로그에는 OAuth 토큰이 찍히므로 artifact 로 올리지 않는다.
+#
+# 보지 못하는 것: 데모 인증서는 뿌리가 공개돼 있지 않아 Windows 검증이 Valid 가 되지 않는다(서명자·타임스탬프만 본다).
 #
 # 비밀값: ESIGNER_SANDBOX_USERNAME · ESIGNER_SANDBOX_PASSWORD · ESIGNER_SANDBOX_TOTP_SECRET.
 # 값은 SSL.com 문서(eSigner Demo Credentials and Certificates)에 공개된 데모 값이고, 운영 값과 이름을 따로 둔다.
@@ -36,24 +43,24 @@ concurrency:
 
 jobs:
   probe:
-    name: Sign released installer with eSigner sandbox
+    name: Sign released installer with CodeSignTool (sandbox)
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 30
     defaults:
       run:
         shell: pwsh
     env:
       INSTALLER_URL: https://dl.moran.school/releases/desktop/v1.0.73/morancode-desktop-1.0.73-win-x64.exe
       INSTALLER_SHA256: 73d870420702e0b49b96296a68dd9d771ee72782097ea737d12ca02d96f7a5da
-      CKA_URL: https://github.com/SSLcom/eSignerCKA/releases/download/v1.1.2/SSL.COM-eSigner-CKA_1.1.2.zip
-      CKA_SHA256: 071ca52986795e7a00dfbd87cc5818d03af74daac32dfe32afd4171b676c4d13
+      # Java 를 뺀 배포본(31 MB). 러너에 깔린 Java 로 돌린다. Windows 용 배포본(214 MB)은 JDK 11 을 같이 싣는다.
+      CODESIGNTOOL_URL: https://github.com/SSLcom/CodeSignTool/releases/download/v1.3.2/CodeSignTool-v1.3.2.zip
+      CODESIGNTOOL_SHA256: f14b1e1ef14bfa1fd00279c363aab0debbf5dcfba0e4bcdce5d22bb771de0e3a
     steps:
       - name: 1. Download released installer and check SHA-256
         run: |
           # runner 문맥은 작업 수준 env 에서 쓸 수 없어 여기서 작업 폴더를 정한다.
           $env:WORK = Join-Path $env:RUNNER_TEMP 'esigner-probe'
           "WORK=$env:WORK" >> $env:GITHUB_ENV
-          "CKA_DIR=$(Join-Path $env:RUNNER_TEMP 'eSignerCKA')" >> $env:GITHUB_ENV
           New-Item -ItemType Directory -Force -Path $env:WORK | Out-Null
           $installer = Join-Path $env:WORK 'installer.exe'
           curl.exe --fail --location --silent --show-error --retry 3 --output $installer $env:INSTALLER_URL
@@ -62,232 +69,104 @@ jobs:
           if ($hash -ne $env:INSTALLER_SHA256) { throw "Installer SHA-256 mismatch: $hash" }
           $mib = [math]::Round((Get-Item -LiteralPath $installer).Length / 1MB, 1)
           "INSTALLER=$installer" >> $env:GITHUB_ENV
-          "### eSigner 샌드박스 탐침`n`n설치 파일 $mib MiB, SHA-256 ``$hash```n" >> $env:GITHUB_STEP_SUMMARY
-          (Get-AuthenticodeSignature -LiteralPath $installer).Status
+          "### eSigner 샌드박스 탐침(CodeSignTool)`n`n설치 파일 $mib MiB, SHA-256 ``$hash```n" >> $env:GITHUB_STEP_SUMMARY
 
-      # 2단계(설치 파일 안 PE 세기)는 2026-12-14 실행 49228139982 에서 끝냈다: 전체 172, 이미 서명됨 17, 서명 안 됨 155
-      # (.pyd 110 · .dll 20 · .exe 16 · .node 9). 다시 세지 않는다.
-
-      - name: 3. Download eSigner CKA, check SHA-256, install silently
+      - name: 2. Download CodeSignTool, check SHA-256, point it at the sandbox
         run: |
-          $zip = Join-Path $env:WORK 'cka.zip'
-          curl.exe --fail --location --silent --show-error --retry 3 --output $zip $env:CKA_URL
-          if ($LASTEXITCODE -ne 0) { throw "eSigner CKA download failed ($LASTEXITCODE)" }
+          $zip = Join-Path $env:WORK 'codesigntool.zip'
+          curl.exe --fail --location --silent --show-error --retry 3 --output $zip $env:CODESIGNTOOL_URL
+          if ($LASTEXITCODE -ne 0) { throw "CodeSignTool download failed ($LASTEXITCODE)" }
           $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
-          if ($hash -ne $env:CKA_SHA256) { throw "eSigner CKA SHA-256 mismatch: $hash" }
-          $unzipped = Join-Path $env:WORK 'cka'
-          Expand-Archive -Force -LiteralPath $zip -DestinationPath $unzipped
-          $setup = Get-ChildItem -LiteralPath $unzipped -Recurse -Filter *.exe | Select-Object -First 1
-          Write-Output "setup: $($setup.FullName) $((Get-AuthenticodeSignature -LiteralPath $setup.FullName).SignerCertificate.Subject)"
-          New-Item -ItemType Directory -Force -Path $env:CKA_DIR | Out-Null
-          $started = Get-Date
-          & $setup.FullName /CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES "/DIR=$env:CKA_DIR" | Out-Null
-          Write-Output "install exit $LASTEXITCODE in $([math]::Round(((Get-Date) - $started).TotalSeconds, 1)) s"
-          Get-ChildItem -LiteralPath $env:CKA_DIR | Format-Table Name, Length
-          if (-not (Test-Path -LiteralPath (Join-Path $env:CKA_DIR 'eSignerCKATool.exe'))) { throw 'eSignerCKATool.exe was not installed' }
+          if ($hash -ne $env:CODESIGNTOOL_SHA256) { throw "CodeSignTool SHA-256 mismatch: $hash" }
+          $tool = Join-Path $env:WORK 'CodeSignTool'
+          Expand-Archive -Force -LiteralPath $zip -DestinationPath $tool
+          $jar = Get-ChildItem -LiteralPath (Join-Path $tool 'jar') -Filter 'code_sign_tool-*.jar'
+          if (@($jar).Count -ne 1) { throw 'Expected exactly one CodeSignTool jar' }
+          # 샌드박스 끝점(SSL.com 문서: eSigner Demo Credentials and Certificates). 운영은 배포본의 설정을 그대로 쓴다.
+          $settings = @('CLIENT_ID=qOUeZCCzSqgA93acB3LYq6lBNjgZdiOxQc-KayC3UMw', 'OAUTH2_ENDPOINT=https://oauth-sandbox.ssl.com/oauth2/token',
+            'CSC_API_ENDPOINT=https://cs-try.ssl.com', 'TSA_URL=http://ts.ssl.com')
+          [IO.File]::WriteAllLines((Join-Path $tool 'conf/code_sign_tool.properties'), $settings, [Text.UTF8Encoding]::new($false))
+          $java = Join-Path $env:JAVA_HOME 'bin\java.exe'
+          if (-not (Test-Path -LiteralPath $java)) { throw "java.exe was not found under JAVA_HOME ($env:JAVA_HOME)" }
+          $version = (& $java -version 2>&1 | Select-Object -First 1)
+          Write-Output "java: $java ($version)"
+          "CODESIGNTOOL_DIR=$tool" >> $env:GITHUB_ENV
+          "CODESIGNTOOL_JAR=$($jar.FullName)" >> $env:GITHUB_ENV
+          "JAVA=$java" >> $env:GITHUB_ENV
+          "| CodeSignTool | |`n|---|---|`n| jar | $($jar.Name) |`n| Java | $version |`n" >> $env:GITHUB_STEP_SUMMARY
 
-      - name: 4. Configure sandbox account and load certificate into the Windows store
+      - name: 3. Read the signing certificate (get_certs) the way packaging does
+        env:
+          ES_USERNAME: ${{ secrets.ESIGNER_SANDBOX_USERNAME }}
+          ES_PASSWORD: ${{ secrets.ESIGNER_SANDBOX_PASSWORD }}
+        run: |
+          if (-not $env:ES_USERNAME -or -not $env:ES_PASSWORD) { throw 'ESIGNER_SANDBOX_* secrets are not set' }
+          Set-Location -LiteralPath $env:CODESIGNTOOL_DIR
+          $env:CODE_SIGN_TOOL_PATH = $env:CODESIGNTOOL_DIR
+          $ids = & $env:JAVA -jar $env:CODESIGNTOOL_JAR get_credential_ids "-username=$env:ES_USERNAME" "-password=$env:ES_PASSWORD" 2>&1 | ForEach-Object { "$_" }
+          $ids
+          $credential = ($ids | Select-String -Pattern '^- ([\w-]+)$' | Select-Object -First 1).Matches.Groups[1].Value
+          if (-not $credential) { throw 'No eSigner credential ID was returned' }
+          $certificates = Join-Path $env:WORK 'certificates'
+          New-Item -ItemType Directory -Force -Path $certificates | Out-Null
+          & $env:JAVA -jar $env:CODESIGNTOOL_JAR get_certs "-username=$env:ES_USERNAME" "-password=$env:ES_PASSWORD" "-credential_id=$credential" "-output_dir_path=$certificates" 2>&1 | ForEach-Object { "$_" }
+          Get-ChildItem -LiteralPath $certificates | Format-Table Name, Length
+          $leaf = Join-Path $certificates '0.cer'
+          if (-not (Test-Path -LiteralPath $leaf)) { throw 'get_certs did not write 0.cer' }
+          # 패키징은 이 파일을 Node 의 X509Certificate 로 읽어 지문과 게시자(CN·O·C)를 얻는다(windows-sign.mjs).
+          $env:LEAF = $leaf
+          $read = node -e "const { X509Certificate } = require('node:crypto'); const c = new X509Certificate(require('node:fs').readFileSync(process.env.LEAF)); const s = c.toLegacyObject().subject; console.log(JSON.stringify({ thumbprint: c.fingerprint.replaceAll(':', ''), ca: c.ca, codeSigning: c.keyUsage?.includes('1.3.6.1.5.5.7.3.3'), CN: s.CN, O: s.O, C: s.C, validTo: c.validTo }))"
+          if ($LASTEXITCODE -ne 0) { throw 'Node could not read the certificate file' }
+          $read
+          $certificate = $read | ConvertFrom-Json
+          "CREDENTIAL_ID=$credential" >> $env:GITHUB_ENV
+          "THUMBPRINT=$($certificate.thumbprint)" >> $env:GITHUB_ENV
+          "| 인증서(get_certs 의 0.cer) | |`n|---|---|`n| CN · O · C | $($certificate.CN) · $($certificate.O) · $($certificate.C) |`n| 지문 | ``$($certificate.thumbprint)`` |`n| 코드 서명 용도 | $($certificate.codeSigning) |`n| 만료 | $($certificate.validTo) |`n" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: 4. Sign small files back to back, then the full installer
         env:
           ES_USERNAME: ${{ secrets.ESIGNER_SANDBOX_USERNAME }}
           ES_PASSWORD: ${{ secrets.ESIGNER_SANDBOX_PASSWORD }}
           ES_TOTP_SECRET: ${{ secrets.ESIGNER_SANDBOX_TOTP_SECRET }}
         run: |
-          if (-not $env:ES_USERNAME -or -not $env:ES_PASSWORD -or -not $env:ES_TOTP_SECRET) { throw 'ESIGNER_SANDBOX_* secrets are not set' }
-          # 첫 실행에서 config 가 아무 출력 없이 멈췄다. 데모 계정의 문서 서명 인증서 사슬에 개발용 뿌리가 들어 있어,
-          # CKA 가 그것을 사용자 뿌리 저장소에 넣으려 할 때 Windows 가 확인 창("Security Warning")을 띄우는 것으로 본다.
-          # 창이 뜨는지 기록하고, 뜨면 "예"를 누른다. 운영 인증서의 뿌리는 Windows 가 이미 믿으므로 이 창이 없다.
-          Add-Type -TypeDefinition @'
-          using System;
-          using System.Collections.Generic;
-          using System.Runtime.InteropServices;
-          using System.Text;
-          public static class DesktopWindows {
-            public delegate bool EnumProc(IntPtr window, IntPtr parameter);
-            [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback, IntPtr parameter);
-            [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc callback, IntPtr parameter);
-            [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int count);
-            [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int count);
-            [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
-            [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
-            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
-            static string Text(IntPtr window) { var text = new StringBuilder(2048); GetWindowText(window, text, text.Capacity); return text.ToString(); }
-            static string Class(IntPtr window) { var text = new StringBuilder(256); GetClassName(window, text, text.Capacity); return text.ToString(); }
-            public static List<string[]> Visible() {
-              var rows = new List<string[]>();
-              EnumWindows((window, parameter) => {
-                if (!IsWindowVisible(window)) return true;
-                uint process; GetWindowThreadProcessId(window, out process);
-                var children = new List<string>();
-                EnumChildWindows(window, (child, ignored) => { var text = Text(child); if (text.Length > 0) children.Add(text); return true; }, IntPtr.Zero);
-                rows.Add(new[] { window.ToInt64().ToString(), process.ToString(), Class(window), Text(window), string.Join(" | ", children) });
-                return true;
-              }, IntPtr.Zero);
-              return rows;
-            }
+          if (-not $env:ES_TOTP_SECRET) { throw 'ESIGNER_SANDBOX_TOTP_SECRET is not set' }
+          # 작은 PE 는 .NET 컴파일러로 만든다(windows-signing-preflight.ts 의 탐침과 같은 방식).
+          $source = Join-Path $env:WORK 'probe.cs'
+          'internal static class SigningProbe { private static int Main() { return 0; } }' | Set-Content -LiteralPath $source
+          $targets = @()
+          foreach ($index in 1..3) {
+            $target = Join-Path $env:WORK "small-$index.exe"
+            & "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /platform:x64 "/out:$target" $source
+            $targets += $target
           }
-          '@
-          $tool = Join-Path $env:CKA_DIR 'eSignerCKATool.exe'
-          $masterKey = Join-Path $env:CKA_DIR 'master.key'
-          function Invoke-CkaTool([string[]]$arguments, [int]$seconds) {
-            $out = Join-Path $env:WORK "cka-$($arguments[0])-out.txt"; $err = Join-Path $env:WORK "cka-$($arguments[0])-err.txt"
-            $process = Start-Process -FilePath $tool -ArgumentList $arguments -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
-            $started = Get-Date; $accepted = 0
-            while (-not $process.HasExited) {
-              Start-Sleep -Milliseconds 500
-              $elapsed = ((Get-Date) - $started).TotalSeconds
-              foreach ($row in [DesktopWindows]::Visible()) {
-                if ($row[3] -match 'Security Warning|Root Certificate Store') {
-                  Write-Output "dialog after $([math]::Round($elapsed, 1)) s: pid=$($row[1]) class=$($row[2]) title=$($row[3])"
-                  Write-Output "dialog text: $($row[4])"
-                  [void][DesktopWindows]::PostMessage([IntPtr][long]$row[0], 0x0111, [IntPtr]6, [IntPtr]::Zero)  # WM_COMMAND, IDYES
-                  $accepted++
-                  Start-Sleep -Milliseconds 800
-                }
-              }
-              if ($elapsed -gt $seconds) {
-                Write-Output "--- $($arguments[0]) still running after $seconds s; visible windows ---"
-                [DesktopWindows]::Visible() | ForEach-Object { Write-Output ("pid={0} class={1} title={2} children={3}" -f $_[1], $_[2], $_[3], $_[4]) }
-                Get-Process | Where-Object { $_.MainWindowTitle } | Format-Table Id, ProcessName, MainWindowTitle -AutoSize | Out-String -Width 200
-                $process.Kill()
-                break
-              }
-            }
-            $process.WaitForExit()
-            Get-Content -LiteralPath $out, $err -ErrorAction SilentlyContinue
-            Write-Output "$($arguments[0]): exit $($process.ExitCode) in $([math]::Round(((Get-Date) - $started).TotalSeconds, 1)) s, dialogs accepted $accepted"
-            if ($process.ExitCode -ne 0) { throw "eSignerCKATool $($arguments[0]) failed" }
-          }
-          # 세 번째 실행까지: 확인 창은 문서 서명 사슬의 개발용 뿌리(605B5F32…) 때문에 떴고, "예"를 누르면 넘어갔다.
-          # 그 뿌리를 머신 저장소에 미리 넣으면(관리자라 창이 없다) CKA 가 창을 띄우지 않는지 본다. 아래 감시는 그대로 둔다.
-          $devRoot = Join-Path $env:WORK 'dev-root.cer'
-          curl.exe --fail --location --silent --show-error --retry 3 --output $devRoot http://cert-dev.ssl.com/SSLcom-RootCA-RSA-4096-R1.cer
-          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $devRoot).Hash -ne '5AEE614C27902BEA31F8E2A17B7FFCEC43946E239B88C4775A8CF9ADC2044BE1') { throw 'development root SHA-256 mismatch' }
-          $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
-          $store.Open('ReadWrite'); $store.Add([Security.Cryptography.X509Certificates.X509Certificate2]::new($devRoot)); $store.Close()
-          Write-Output "session: $([Diagnostics.Process]::GetCurrentProcess().SessionId) interactive: $([Environment]::UserInteractive) visible windows: $([DesktopWindows]::Visible().Count)"
-          $rootsBefore = @(Get-ChildItem Cert:\CurrentUser\Root).Thumbprint
-          Invoke-CkaTool @('config', '-mode', 'sandbox', '-user', $env:ES_USERNAME, '-pass', $env:ES_PASSWORD, '-totp', $env:ES_TOTP_SECRET, '-key', $masterKey, '-r') 150
-          Invoke-CkaTool @('unload') 60
-          Invoke-CkaTool @('load') 150
-          Write-Output '--- roots added to the current user store ---'
-          Get-ChildItem Cert:\CurrentUser\Root | Where-Object { $_.Thumbprint -notin $rootsBefore } | Format-List Subject, Thumbprint
-          Get-ChildItem Cert:\CurrentUser\CA | Where-Object { $_.Subject -match 'SSL' } | Format-List Subject, Issuer, Thumbprint
-          $certificates = @(Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert)
-          $certificates | Format-List Subject, Issuer, Thumbprint, NotBefore, NotAfter, HasPrivateKey
-          if ($certificates.Count -eq 0) { throw 'No code signing certificate was loaded' }
-          $certificate = $certificates | Select-Object -First 1
-          "THUMBPRINT=$($certificate.Thumbprint)" >> $env:GITHUB_ENV
-          # 사슬이 믿는 뿌리까지 닿는지 본다(패키징은 서명 상태 Valid 를 요구한다).
-          $chain = [Security.Cryptography.X509Certificates.X509Chain]::new()
-          $chain.ChainPolicy.RevocationMode = [Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
-          $built = $chain.Build($certificate)
-          Write-Output "chain built: $built"
-          $chain.ChainElements | ForEach-Object { $_.Certificate } | Format-Table Subject, Thumbprint -AutoSize | Out-String -Width 240
-          $chain.ChainStatus | Format-Table Status, StatusInformation -AutoSize | Out-String -Width 240
-          # 저장소의 서명 경로는 공개 인증서 파일(DSH_DESKTOP_WINDOWS_CER_FILE)에서 지문과 게시자를 읽는다. 내보낼 수 있는지 본다.
-          $cer = Join-Path $env:WORK 'signing.cer'
-          [IO.File]::WriteAllBytes($cer, $certificate.Export([Security.Cryptography.X509Certificates.X509ContentType]::Cert))
-          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
-          Write-Output "signtool: $($signtool.FullName)"
-          "SIGNTOOL=$($signtool.FullName)" >> $env:GITHUB_ENV
-          "| 인증서 | |`n|---|---|`n| Subject | $($certificate.Subject) |`n| Issuer | $($certificate.Issuer) |`n| 만료 | $($certificate.NotAfter.ToString('yyyy-MM-dd')) |`n| 사슬 | $built |`n" >> $env:GITHUB_STEP_SUMMARY
-
-      - name: 5. Sign a small file in two phases (sign without timestamp, then timestamp)
-        # windows-sign.mjs 의 흐름: 서명(타임스탬프 없음) → 검증 → signtool timestamp. 서명 호출만 eSigner 로 바뀐다.
-        run: |
-          $sample = Get-ChildItem -LiteralPath $env:WORK -Filter 'sample.*' | Select-Object -First 1
-          if (-not $sample) {
-            # 2단계가 표본을 못 남겼으면 .NET 컴파일러로 빈 실행 파일을 만든다(windows-signing-preflight.ts 와 같은 방식).
-            $source = Join-Path $env:WORK 'probe.cs'
-            'internal static class SigningProbe { private static int Main() { return 0; } }' | Set-Content -LiteralPath $source
-            & "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /platform:x64 "/out:$(Join-Path $env:WORK 'sample.exe')" $source
-            $sample = Get-Item -LiteralPath (Join-Path $env:WORK 'sample.exe')
-          }
-          # 두 번째 실행에서 x64 signtool 은 "No certificates were found that met all the given criteria" 로 실패했다.
-          # SSL.com 예시는 x86 signtool 을 쓴다. 둘을 /debug 로 차례로 해 보고 되는 쪽을 뒤 단계에 쓴다.
-          $kit = Split-Path -Parent (Split-Path -Parent $env:SIGNTOOL)
-          $signExit = 1
-          foreach ($architecture in 'x86', 'x64') {
-            $candidate = Join-Path $kit "$architecture\signtool.exe"
-            if (-not (Test-Path -LiteralPath $candidate)) { Write-Output "missing $candidate"; continue }
-            Write-Output "=== signtool $architecture"
+          $targets += $env:INSTALLER
+          Set-Location -LiteralPath $env:CODESIGNTOOL_DIR
+          $env:CODE_SIGN_TOOL_PATH = $env:CODESIGNTOOL_DIR
+          $rows = @('| 파일 | 크기 | 걸린 시간 | 성공 문구 | 서명자 일치 | 타임스탬프 | 상태 |', '|---|---|---|---|---|---|---|')
+          $failed = $false
+          foreach ($target in $targets) {
             $started = Get-Date
-            & $candidate sign /v /debug /fd sha256 /sha1 $env:THUMBPRINT $sample.FullName
-            $signExit = $LASTEXITCODE
-            $signSeconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
-            Write-Output "sign exit $signExit in $signSeconds s ($architecture)"
-            "| signtool $architecture | exit $signExit, $signSeconds s |" >> (Join-Path $env:WORK 'signtool-architectures.txt')
-            if ($signExit -eq 0) { $env:SIGNTOOL = $candidate; "SIGNTOOL=$candidate" >> $env:GITHUB_ENV; break }
+            # windows-sign.mjs 의 codeSignToolArguments 와 같은 인자.
+            $output = & $env:JAVA -Xmx2048M -jar $env:CODESIGNTOOL_JAR sign "-username=$env:ES_USERNAME" "-password=$env:ES_PASSWORD" "-credential_id=$env:CREDENTIAL_ID" "-totp_secret=$env:ES_TOTP_SECRET" "-input_file_path=$target" '-override=true' 2>&1 | ForEach-Object { "$_" }
+            $exit = $LASTEXITCODE
+            $seconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
+            $output
+            $reported = [bool]($output | Select-String -SimpleMatch 'Code signed successfully')
+            # 패키징의 inspectWindowsRuntimeSignature 가 쓰는 엔진(Windows PowerShell 5)으로 읽는다.
+            $env:VERIFY_FILE = $target
+            $read = powershell.exe -NoProfile -NonInteractive -Command '$s = Get-AuthenticodeSignature -LiteralPath $env:VERIFY_FILE; [pscustomobject]@{ status = [string]$s.Status; timestamped = ($null -ne $s.TimeStamperCertificate); thumbprint = $s.SignerCertificate.Thumbprint; timestamper = $s.TimeStamperCertificate.Subject } | ConvertTo-Json -Compress'
+            $signature = $read | ConvertFrom-Json
+            $name = Split-Path -Leaf $target
+            $size = '{0:N1} MiB' -f ((Get-Item -LiteralPath $target).Length / 1MB)
+            Write-Output "$name exit=$exit seconds=$seconds reported=$reported $read"
+            $rows += "| $name | $size | $seconds s | $reported | $($signature.thumbprint -eq $env:THUMBPRINT) | $($signature.timestamped) | $($signature.status) |"
+            if (-not $reported -or $signature.thumbprint -ne $env:THUMBPRINT -or -not $signature.timestamped) { $failed = $true }
           }
-          if ($signExit -ne 0) { throw 'signtool sign failed on the small file with both architectures' }
-          $before = Get-AuthenticodeSignature -LiteralPath $sample.FullName
-          Write-Output "after sign: status=$($before.Status) signer=$($before.SignerCertificate.Thumbprint) timestamped=$($null -ne $before.TimeStamperCertificate)"
-          $started = Get-Date
-          & $env:SIGNTOOL timestamp /v /tr http://timestamp.digicert.com /td sha256 $sample.FullName
-          $stampExit = $LASTEXITCODE
-          $stampSeconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
-          $after = Get-AuthenticodeSignature -LiteralPath $sample.FullName
-          Write-Output "after timestamp: exit=$stampExit in $stampSeconds s status=$($after.Status) timestamper=$($after.TimeStamperCertificate.Subject)"
-          Write-Output "status message: $($after.StatusMessage)"
-          "| 작은 파일($([math]::Round($sample.Length/1KB)) KB) | |`n|---|---|`n| signtool | $env:SIGNTOOL |`n| 서명 | exit $signExit, $signSeconds s |`n| 타임스탬프(digicert) | exit $stampExit, $stampSeconds s |`n| 서명자 지문 일치 | $($after.SignerCertificate.Thumbprint -eq $env:THUMBPRINT) |`n| 상태 | $($after.Status) |`n" >> $env:GITHUB_STEP_SUMMARY
-          if ($stampExit -ne 0) { throw 'signtool timestamp failed on the small file' }
-
-      - name: 6. Sign the full installer
-        run: |
-          $started = Get-Date
-          & $env:SIGNTOOL sign /v /debug /fd sha256 /tr http://ts.ssl.com /td sha256 /sha1 $env:THUMBPRINT $env:INSTALLER
-          $exit = $LASTEXITCODE
-          $seconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
-          $signature = Get-AuthenticodeSignature -LiteralPath $env:INSTALLER
-          $mib = [math]::Round((Get-Item -LiteralPath $env:INSTALLER).Length / 1MB, 1)
-          Write-Output "installer sign exit $exit in $seconds s; status=$($signature.Status) signer=$($signature.SignerCertificate.Subject) timestamper=$($signature.TimeStamperCertificate.Subject)"
-          Write-Output "status message: $($signature.StatusMessage)"
-          "| 설치 파일($mib MiB) | |`n|---|---|`n| 서명 + 타임스탬프(ts.ssl.com) | exit $exit, $seconds s |`n| 서명자 | $($signature.SignerCertificate.Subject) |`n| 서명자 지문 일치 | $($signature.SignerCertificate.Thumbprint -eq $env:THUMBPRINT) |`n| 타임스탬프 | $($signature.TimeStamperCertificate.Subject) |`n| 상태 | $($signature.Status) |`n" >> $env:GITHUB_STEP_SUMMARY
-          if ($exit -ne 0) { throw 'signtool sign failed on the installer' }
-          # 데모 인증서는 신뢰되지 않는 뿌리라 verify 는 실패가 정상이다. 출력만 남긴다.
-          & $env:SIGNTOOL verify /pa /v $env:INSTALLER | Select-Object -First 30
-          exit 0
-
-      - name: 6b. Trust the sandbox intermediate on this runner and re-check
-        # 데모 코드 서명 사슬의 뿌리(키 식별자 23D3C2B9…)는 SSL.com 이 공개한 개발용 뿌리 파일(9400…)과 키가 달라 구할 수 없다.
-        # 패키징은 서명마다 Valid 를 요구한다. 중간 인증서를 이 러너의 뿌리 저장소에 넣으면 Valid 가 되는지 본다.
-        run: |
-          $intermediate = Get-ChildItem Cert:\CurrentUser\CA | Where-Object Thumbprint -eq '7987E337EB0A8B11C647C5614C8AECE3070879B1'
-          if (-not $intermediate) { throw 'sandbox intermediate is not in the current user CA store' }
-          $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
-          $store.Open('ReadWrite'); $store.Add($intermediate); $store.Close()
-          $rows = foreach ($file in @($env:INSTALLER) + @(Get-ChildItem -LiteralPath $env:WORK -Filter 'sample.*').FullName) {
-            $signature = Get-AuthenticodeSignature -LiteralPath $file
-            Write-Output "$(Split-Path -Leaf $file): status=$($signature.Status) message=$($signature.StatusMessage)"
-            "| $(Split-Path -Leaf $file) | $($signature.Status) |"
+          ($rows -join "`n") + "`n" >> $env:GITHUB_STEP_SUMMARY
+          # CodeSignTool 로그에 계정 값이 남는지 센다(artifact 로 올리지 않는다).
+          $log = Join-Path $env:CODESIGNTOOL_DIR 'logs/code_signing_tool.log'
+          if (Test-Path -LiteralPath $log) {
+            $text = Get-Content -LiteralPath $log -Raw
+            Write-Output "log bytes=$((Get-Item -LiteralPath $log).Length) password=$($text.Contains($env:ES_PASSWORD)) totp=$($text.Contains($env:ES_TOTP_SECRET)) bearer=$($text -match 'eyJ[A-Za-z0-9_-]{20,}')"
           }
-          $rows
-          "| 중간 인증서를 믿은 뒤 | 상태 |`n|---|---|`n$(($rows | Where-Object { $_ -like '| *' }) -join "`n")`n" >> $env:GITHUB_STEP_SUMMARY
-          & $env:SIGNTOOL verify /pa /v $env:INSTALLER | Select-Object -First 12
-          # Windows PowerShell 5(패키징의 inspectWindowsRuntimeSignature 가 쓰는 엔진)로도 본다.
-          powershell.exe -NoProfile -NonInteractive -Command "(Get-AuthenticodeSignature -LiteralPath '$env:INSTALLER').Status"
-          $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
-          $store.Open('ReadWrite'); $store.Remove($intermediate); $store.Close()
-          exit 0
-
-      - name: 7. Unload certificate
-        if: always()
-        continue-on-error: true
-        run: |
-          $tool = Join-Path $env:CKA_DIR 'eSignerCKATool.exe'
-          if (Test-Path -LiteralPath $tool) { & $tool unload }
-
-      - name: 8. Show eSigner CKA log tail (tokens redacted)
-        # CKA 로그에는 OAuth 토큰이 그대로 찍힌다. 이 저장소는 공개라 artifact 로 올리지 않고, 가린 끝부분만 남긴다.
-        if: always()
-        continue-on-error: true
-        run: |
-          $logs = Join-Path $env:APPDATA 'eSignerCKA\KSP'
-          if (-not (Test-Path -LiteralPath $logs)) { Write-Output 'no CKA logs'; exit 0 }
-          foreach ($file in Get-ChildItem -LiteralPath $logs -File | Sort-Object LastWriteTime) {
-            Write-Output "=== $($file.Name) ($($file.Length) bytes)"
-            Get-Content -LiteralPath $file.FullName | ForEach-Object {
-              $line = $_ -replace '"(access_token|refresh_token|id_token|SAD|sad|otp|password)":"[^"]*"', '"$1":"<redacted>"' -replace 'eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_.-]+', '<jwt>'
-              if ($line.Length -gt 300) { $line.Substring(0, 300) + ' …' } else { $line }
-            } | Select-Object -Last 60
-          }
+          if ($failed) { throw 'At least one file was not signed and timestamped by the expected certificate' }
