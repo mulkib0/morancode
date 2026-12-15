@@ -157,6 +157,7 @@
     "verify-design-tokens": "tsx scripts/verify-design-tokens.ts",
     "verify-client-architecture": "tsx scripts/verify-client-architecture.ts",
     "verify-package-hygiene": "tsx scripts/verify-package-hygiene.ts",
+    "verify-moran-version": "tsx scripts/verify-moran-version.ts",
     "verify-cordis-config": "tsx scripts/verify-cordis-config.ts",
     "rescope-vendor": "tsx scripts/rescope-vendor.ts",
     "rescope-vendor:check": "tsx scripts/rescope-vendor.ts --check",

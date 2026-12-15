@@ -4,6 +4,7 @@
  * 앱 버전은 `1.0.<이 목록의 개수>`다(`moran-app.mjs`). 기능이나 수정을 하나 넣으면 맨 끝에 한 줄을 더하고,
  * 그러면 버전이 1 오른다. 이미 있는 줄은 지우거나 순서를 바꾸지 않는다(버전이 거꾸로 가거나 같은 번호가 다른 내용을 가리키게 된다).
  * 한 줄은 사용자가 알아챌 수 있는 기능 하나 또는 고친 것 하나다. 파일 수로 세지 않는다.
+ * 제품 코드를 바꾼 PR이 줄을 더하지 않으면 `scripts/verify-moran-version.ts`가 실패한다.
  */
 
 /** @type {readonly import('./moran-changes.d.mts').MoranChange[]} */
@@ -82,4 +83,26 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'fix', title: '한국어 화면에 남아 있던 dsh 표기' },
   { kind: 'feature', title: '연수 코드로 시작: 가입·API 키 없이 30일' },
   { kind: 'feature', title: '연수 코드 계정의 SuperFast 모델' },
+  { kind: 'feature', title: 'AI 리터러시: 선생님·학생 첫 화면과 레일 칸' },
+  { kind: 'feature', title: 'AI 리터러시: 수업 만들기와 수업 편집' },
+  { kind: 'feature', title: 'AI 리터러시: 학생으로 시험해 보기와 수업 점검' },
+  { kind: 'feature', title: 'AI 리터러시: 반 배포와 수업 받기' },
+  { kind: 'feature', title: 'AI 리터러시: 활동 카드로 하는 학생 수업 대화(모델·권한 잠금)' },
+  { kind: 'feature', title: 'AI 리터러시: 실시간 보기와 선생님 힌트' },
+  { kind: 'feature', title: 'AI 리터러시: 제출·검토·성장 지도' },
+  { kind: 'feature', title: 'AI 리터러시: 수업 나누기와 가져와 고쳐 쓰기' },
+  { kind: 'feature', title: '학생 계정 로그인' },
+  { kind: 'feature', title: '플러그인 카드에 지금 설정 값 한 줄' },
+  { kind: 'feature', title: '공식 플러그인의 MoRanCode 그림' },
+  { kind: 'feature', title: '셸 설정의 제한 시간·출력 크기를 단위가 붙은 보기에서 고름' },
+  { kind: 'feature', title: '대화 진행 표시: 로고 타일 그리기' },
+  { kind: 'feature', title: '도구 단계 줄과 명령·파일 수정 카드의 새 꼴' },
+  { kind: 'feature', title: '명령 메뉴: 일 순서 세 묶음과 지금 모델·권한 값' },
+  { kind: 'feature', title: '참조 메뉴의 표·문서·PDF 아이콘' },
+  { kind: 'feature', title: '권한 메뉴의 설명과 아이콘' },
+  { kind: 'feature', title: '질문 카드의 새 꼴' },
+  { kind: 'feature', title: '설정 에이전트 프리셋의 모드 지도' },
+  { kind: 'feature', title: '부팅 화면: 로고 타일 그리기와 한국어 문구' },
+  { kind: 'feature', title: '사용자가 쓰는 언어로 답함(불분명하면 한국어)' },
+  { kind: 'fix', title: '한국어 밖 언어의 화면·설치기에 남아 있던 DSH·DeepSeek Harness 표기' },
 ])
