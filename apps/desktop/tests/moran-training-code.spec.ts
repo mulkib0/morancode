@@ -9,9 +9,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { decideMoranStartup } from '../src/moran/account.ts'
 import { moranCredentialsPath, readMoranCredentials, writeMoranCredentials, type MoranCredentials } from '../src/moran/credentials.ts'
 import { MoranLoginController } from '../src/moran/login-controller.ts'
+import { saveTrainingProfile } from '../src/moran/save-training-profile.ts'
+import { trainingProfile } from '../src/moran/training-profile.ts'
 import { normalizeTrainingCode, trainingCodeInput } from '../src/moran/training-code.ts'
 import { MoranTrainingError, redeemTrainingCode, trainingErrorCodeOf } from '../src/moran/training-redeem.ts'
 
+const participant = { name: '김하늘', affiliation: '모란초등학교' }
 const ORIGIN = 'http://127.0.0.1:5031'
 const NOW = Date.parse('2026-12-11T03:00:00.000Z')
 const EXPIRES = '2027-01-10T03:00:00.000Z'
@@ -181,7 +184,7 @@ describe('환영 창 컨트롤러: 연수 코드로 시작', () => {
   it('writes the training credentials, revokes the token it replaces, and resolves the account', async () => {
     const flow = setup([() => Promise.resolve(Response.json(granted()))])
     writeMoranCredentials({ token: 'mrn_old', publicUrl: ORIGIN, username: 'training-old', role: 'teacher', kind: 'training', expiresAt: '2026-12-01T00:00:00.000Z' }, flow.path)
-    await expect(flow.controller.redeemTraining(' abc-123 ')).resolves.toEqual({ ok: true })
+    await expect(flow.controller.redeemTraining(' abc-123 ', participant)).resolves.toEqual({ ok: true })
     expect(flow.redeemed).toEqual([{ code: 'ABC123', client_name: 'test' }])
     expect(flow.revoked).toEqual(['mrn_old'])
     const stored = readMoranCredentials(flow.path)
@@ -189,19 +192,19 @@ describe('환영 창 컨트롤러: 연수 코드로 시작', () => {
       version: 1, token: 'mrn_training_secret', publicUrl: ORIGIN, username: 'training-0a1b2c3d', role: 'teacher',
       organization: '12월 WOW 직무연수', kind: 'training', expiresAt: EXPIRES,
     })
-    expect(stored).not.toHaveProperty('name')
+    expect(stored).toMatchObject({ name: participant.name, trainingAffiliation: participant.affiliation })
     await expect(flow.controller.signedIn).resolves.toEqual({
       publicUrl: ORIGIN,
       info: {
-        name: null, role: 'teacher', username: 'training-0a1b2c3d', organization: '12월 WOW 직무연수', classroom: null,
-        training: { expiresAt: EXPIRES },
+        name: participant.name, role: 'teacher', username: 'training-0a1b2c3d', organization: '12월 WOW 직무연수', classroom: null,
+        training: { expiresAt: EXPIRES, affiliation: participant.affiliation },
       },
     })
   })
 
   it('refuses a malformed code without calling the server', async () => {
     const flow = setup([])
-    await expect(flow.controller.redeemTraining('abc-12')).resolves.toEqual({ ok: false, error: 'invalid_code' })
+    await expect(flow.controller.redeemTraining('abc-12', participant)).resolves.toEqual({ ok: false, error: 'invalid_code' })
     expect(flow.fetchImpl).not.toHaveBeenCalled()
   })
 
@@ -209,7 +212,7 @@ describe('환영 창 컨트롤러: 연수 코드로 시작', () => {
     const status = { invalid_code: 400, code_closed: 410, code_full: 409, rate_limited: 429 }[code]
     const flow = setup([() => Promise.resolve(failure(status, code))])
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    await expect(flow.controller.redeemTraining('ABC-123')).resolves.toEqual({ ok: false, error: code })
+    await expect(flow.controller.redeemTraining('ABC-123', participant)).resolves.toEqual({ ok: false, error: code })
     expect(existsSync(flow.path)).toBe(false)
     expect(flow.revoked).toEqual([])
   })
@@ -217,16 +220,16 @@ describe('환영 창 컨트롤러: 연수 코드로 시작', () => {
   it('reports a network failure and lets the next attempt succeed', async () => {
     const flow = setup([() => Promise.reject(new Error('offline')), () => Promise.resolve(Response.json(granted()))])
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    await expect(flow.controller.redeemTraining('ABC-123')).resolves.toEqual({ ok: false, error: 'network' })
-    await expect(flow.controller.redeemTraining('ABC-123')).resolves.toEqual({ ok: true })
+    await expect(flow.controller.redeemTraining('ABC-123', participant)).resolves.toEqual({ ok: false, error: 'network' })
+    await expect(flow.controller.redeemTraining('ABC-123', participant)).resolves.toEqual({ ok: true })
     expect(flow.redeemed).toHaveLength(2)
   })
 
   it('sends one request when the code is submitted twice', async () => {
     const reply = Promise.withResolvers<Response>()
     const flow = setup([() => reply.promise])
-    const first = flow.controller.redeemTraining('ABC-123')
-    const second = flow.controller.redeemTraining('ABC-123')
+    const first = flow.controller.redeemTraining('ABC-123', participant)
+    const second = flow.controller.redeemTraining('ABC-123', participant)
     reply.resolve(Response.json(granted()))
     await expect(Promise.all([first, second])).resolves.toEqual([{ ok: true }, { ok: true }])
     expect(flow.redeemed).toHaveLength(1)
@@ -234,7 +237,7 @@ describe('환영 창 컨트롤러: 연수 코드로 시작', () => {
 
   it('revokes and refuses a grant that has already ended', async () => {
     const flow = setup([() => Promise.resolve(Response.json(granted({ expires_at: '2026-12-01T00:00:00.000Z' })))])
-    await expect(flow.controller.redeemTraining('ABC-123')).resolves.toEqual({ ok: false, error: 'server' })
+    await expect(flow.controller.redeemTraining('ABC-123', participant)).resolves.toEqual({ ok: false, error: 'server' })
     expect(flow.revoked).toEqual(['mrn_training_secret'])
     expect(existsSync(flow.path)).toBe(false)
   })
@@ -245,7 +248,7 @@ describe('환영 창 컨트롤러: 연수 코드로 시작', () => {
     writeFileSync(join(root, 'home'), 'not a folder')
     const flow = setup([() => Promise.resolve(Response.json(granted()))], moranCredentialsPath(join(root, 'home')))
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    await expect(flow.controller.redeemTraining('ABC-123')).resolves.toEqual({ ok: false, error: 'storage' })
+    await expect(flow.controller.redeemTraining('ABC-123', participant)).resolves.toEqual({ ok: false, error: 'storage' })
     expect(flow.revoked).toEqual(['mrn_training_secret'])
   })
 
@@ -257,7 +260,7 @@ describe('환영 창 컨트롤러: 연수 코드로 시작', () => {
       return new Promise<Response>((_resolve, reject) => { signal?.addEventListener('abort', () => { reject(new Error('aborted')) }) })
     })
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    const result = flow.controller.redeemTraining('ABC-123')
+    const result = flow.controller.redeemTraining('ABC-123', participant)
     flow.controller.dispose()
     await expect(result).resolves.toEqual({ ok: false, error: 'network' })
     expect(signal?.aborted).toBe(true)
@@ -329,5 +332,45 @@ describe('credentials.json의 연수 코드 칸', () => {
     const path = moranCredentialsPath(join(tempDir(), 'home'))
     writeMoranCredentials({ token: 'mrn', publicUrl: ORIGIN, username: 'training-1', role: 'teacher', kind: 'training', expiresAt: EXPIRES }, path)
     expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ version: 1, kind: 'training', expiresAt: EXPIRES })
+  })
+})
+
+describe('연수 참여자 프로필', () => {
+  it('앞뒤 공백을 빼고 소속·성명 외의 값은 버린다', () => {
+    expect(trainingProfile({ name: ' 김하늘 ', affiliation: ' 모란초등학교 ', token: 'ignored' })).toEqual(participant)
+    for (const input of [null, {}, { ...participant, affiliation: ' ' }, { ...participant, name: ' ' },
+      { ...participant, name: 10 }, { ...participant, affiliation: 'x'.repeat(81) }, { ...participant, name: 'x'.repeat(33) }]) {
+      expect(trainingProfile(input)).toBeUndefined()
+    }
+  })
+
+  it('예전 연수 계정도 프로필을 추가하고 수정한 뒤 재실행해도 연수명과 계정 키를 유지한다', () => {
+    const path = moranCredentialsPath(tempDir())
+    const initial = writeMoranCredentials({
+      token: 'original', publicUrl: ORIGIN, role: 'teacher', username: 'training-a', kind: 'training', organization: '겨울 연수',
+    }, path)
+    const startup = decideMoranStartup(initial)
+    if (startup.kind !== 'ready') throw new Error('expected a training account')
+    const first = saveTrainingProfile(startup.account, participant, path)
+    expect(first?.info.name).toBe('김하늘')
+    const edited = saveTrainingProfile(first, { name: '박모란', affiliation: '모란중학교', token: 'ignore' }, path)
+    expect(edited?.info).toEqual({
+      name: '박모란', username: initial.username, role: 'teacher', classroom: null, organization: '겨울 연수',
+      training: { expiresAt: null, affiliation: '모란중학교' },
+    })
+    const stored = readMoranCredentials(path)
+    expect(stored?.token).toBe('original')
+    expect(decideMoranStartup(stored)).toEqual({ kind: 'ready', account: edited })
+    expect(saveTrainingProfile(edited, { ...participant, name: '' }, path)).toBeUndefined()
+    expect(readMoranCredentials(path)).toEqual(stored)
+    const { kind: _training, ...device } = initial
+    writeMoranCredentials(device, path)
+    expect(saveTrainingProfile(edited, participant, path)).toBeUndefined()
+    for (const fields of [{ username: 'other' }, { publicUrl: 'https://example.org' }]) {
+      const other = writeMoranCredentials({ ...initial, ...fields }, path)
+      expect(saveTrainingProfile(edited, participant, path)).toBeUndefined()
+      expect(readMoranCredentials(path)?.token).toBe(other.token)
+      expect(readMoranCredentials(path)?.name).toBeUndefined()
+    }
   })
 })

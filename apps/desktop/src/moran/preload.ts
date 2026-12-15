@@ -4,6 +4,7 @@
  */
 
 import { contextBridge, ipcRenderer } from 'electron'
+import type { TrainingProfile } from './training-profile.ts'
 import type { MoranAccountInfo } from './account.ts'
 import { MORAN_IPC, type MoranAccountActionResult } from './ipc.ts'
 
@@ -11,6 +12,10 @@ import { MORAN_IPC, type MoranAccountActionResult } from './ipc.ts'
 export interface MoranDesktopApi {
   /** 이 실행의 계정. 로그인 없이 연 실행(로컬 모드)에서는 null이다. */
   account(): Promise<MoranAccountInfo | null>
+  /** 저장에 성공하면 새 계정을 구독자에게 알린다. */
+  updateProfile(profile: TrainingProfile): Promise<boolean>
+  /** 프로필 변경 알림을 받는다. */
+  onAccountChanged(listener: (account: MoranAccountInfo) => void): () => void
   /** 로컬 모드에서는 아무것도 지우지 않고 `cancelled`. */
   signOut(): Promise<MoranAccountActionResult>
   /** 로컬 모드에서는 아무것도 지우지 않고 `cancelled`. */
@@ -28,7 +33,18 @@ export interface MoranDesktopApi {
 /** 작업 창 문서일 때만 `window.moran`을 단다. */
 export function installMoranPreload(): void {
   if (location.protocol !== 'dsh-app:' || location.hostname !== 'app' || !process.isMainFrame) return
+  const listeners = new Set<(account: MoranAccountInfo) => void>()
   const api: MoranDesktopApi = {
+    onAccountChanged: (listener) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    updateProfile: async (profile) => {
+      const account = await ipcRenderer.invoke(MORAN_IPC.updateProfile, profile) as MoranAccountInfo | null
+      if (account === null) return false
+      for (const listener of listeners) listener(account)
+      return true
+    },
     account: () => ipcRenderer.invoke(MORAN_IPC.account) as Promise<MoranAccountInfo | null>,
     signOut: () => ipcRenderer.invoke(MORAN_IPC.signOut) as Promise<MoranAccountActionResult>,
     switchAccount: () => ipcRenderer.invoke(MORAN_IPC.switchAccount) as Promise<MoranAccountActionResult>,

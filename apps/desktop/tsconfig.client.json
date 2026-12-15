@@ -12,6 +12,7 @@
     "src/moran/messages.ts",
     // MoRan: 환영 창 렌더러가 연수 코드 입력을 `ABC-123` 꼴로 보인다.
     "src/moran/training-code.ts",
+    "src/moran/training-profile.ts",
     // MoRan: 셸 사전(locale.ts)이 명령 관리 문구의 명령 이름을 바꿀 때 쓴다.
     "src/moran/command-copy.ts",
     "src/moran/command-name.ts"

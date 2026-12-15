@@ -32,6 +32,6 @@ const api: WelcomeApi = {
   saveApiKey: (value: string) => ipcRenderer.invoke(WELCOME_IPC.saveApiKey, value) as Promise<WelcomeSaveResult>,
   skip: () => ipcRenderer.invoke(WELCOME_IPC.skip) as Promise<void>,
   // MoRan: 연수 코드로 시작.
-  redeemTrainingCode: (code: string) => ipcRenderer.invoke(WELCOME_IPC.redeemTraining, code) as Promise<WelcomeTrainingResult>,
+  redeemTrainingCode: (code, profile) => ipcRenderer.invoke(WELCOME_IPC.redeemTraining, code, profile) as Promise<WelcomeTrainingResult>,
 }
 contextBridge.exposeInMainWorld('dshWelcome', api)

@@ -79,6 +79,8 @@ export function WorldAbove(props: WorldAboveProps): ReactNode {
   const speech = useSpeech(open => open)
   const notice = useNotice(open => open)
   const accountName = useAccountName(name => name)
+  const title = t('hero.anonymous')
+  const heroName = accountName === null ? title : accountName.endsWith(title) ? accountName : t('hero.teacher', { name: accountName })
   const chatOpen = useChatOpen(open => open)
   const root = useRef<HTMLDivElement>(null)
   const fieldElement = useRef<HTMLDivElement | null>(null)
@@ -157,7 +159,7 @@ export function WorldAbove(props: WorldAboveProps): ReactNode {
           height={fieldHeight}
           hero={hero}
           zoom={zoom}
-          heroName={accountName === null ? t('hero.anonymous') : t('hero.teacher', { name: accountName })}
+          heroName={heroName}
           met={met}
           buildings={buildings}
           shops={shops}

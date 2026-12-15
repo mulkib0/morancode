@@ -114,4 +114,5 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'feature', title: '모란 마을: 장소 이동·대화 서재·이용 안내 창' },
   { kind: 'feature', title: '모란 마을: 플러그인 화면에서 마을 끄기·켜기' },
   { kind: 'feature', title: '환영 창: 연수 코드만 크게 넣는 입력 화면' },
+  { kind: 'feature', title: '연수 참여자의 소속·성명을 저장하고 프로필과 모란 마을에 표시' },
 ])

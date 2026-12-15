@@ -640,7 +640,7 @@ body[data-ds-dark-theme] {
 
 .mr-welcome-focus .mr-panel {
   margin: 0;
-  padding: 0 48px 48px;
+  padding: 0 48px 40px;
   border-radius: 0;
   box-shadow: none;
 }
@@ -648,16 +648,83 @@ body[data-ds-dark-theme] {
 .mr-focus-page {
   display: flex;
   flex-direction: column;
-  gap: 32px;
-  padding-top: 168px;
+  gap: 16px;
 }
 
-.mr-focus-title {
-  margin: 0;
-  color: var(--mr-fg2);
+.mr-village {
+  position: relative;
+  height: 242px;
+  margin: 0 -48px 12px;
+  background: #486f42 url('../lib/welcome/square.webp') center 51% / 950px auto no-repeat;
+  app-region: drag;
+}
+
+.mr-hero,
+.mr-momo {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  width: 84px;
+  height: 84px;
+  transform: translateX(-50%);
+  background: url('../lib/welcome/teacher.webp') 50% 0 / 300% 400% no-repeat;
+  filter: drop-shadow(1px 3px 1px #39152766);
+}
+
+.mr-momo {
+  bottom: 30px;
+  left: calc(50% - 90px);
+  width: 60px;
+  height: 60px;
+  background-image: url('../lib/welcome/momo-wave.webp');
+  background-size: 300% 100%;
+  background-position: 100% 0;
+}
+
+.mr-name {
+  position: absolute;
+  bottom: 104%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 470px;
+  padding: 4px 11px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: white;
+  background: #192340f5;
+  border: 1px solid #fffadbc4;
+  border-radius: 5px;
+  font-size: 15px;
+}
+
+.mr-profile,
+.mr-profile label {
+  display: grid;
+  gap: 16px;
+}
+
+.mr-profile label {
+  gap: 6px;
+  font-size: 14px;
+}
+
+.mr-profile input {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--mr-line2);
+  border-radius: 12px;
+  background: var(--mr-bg);
+  color: var(--mr-fg);
+  font: inherit;
   font-size: 16px;
-  line-height: 24px;
-  font-weight: 400;
+}
+
+.mr-profile input:focus {
+  outline: 2px solid var(--mr-accent);
+  outline-offset: 2px;
 }
 
 .mr-code-field {

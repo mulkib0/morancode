@@ -39,6 +39,7 @@ function setup(stored: string | undefined, response = 0, local: { mode?: boolean
     assertSender: () => undefined,
     show,
     messages: () => moranMessages('ko').shell,
+    updateProfile: vi.fn(() => null),
     account: () => local.mode === true ? null : { name: null, role: 'teacher' as const, username: 'teacher1', organization: null, classroom: null },
     localMode: () => local.mode === true,
     restart,
@@ -85,7 +86,7 @@ describe('로컬 모드(로그인 없이 연 실행)', () => {
     expect(restart).not.toHaveBeenCalled()
   })
 
-  it('작업 창 처리기에 로그인 채널이 있고 다섯 채널을 함께 뗀다', () => {
+  it('작업 창 처리기에 로그인 채널이 있고 모든 채널을 함께 뗀다', () => {
     const { options } = setup(undefined, 0, { mode: true })
     const { handle, removeHandler: remove } = ipc
     handle.mockClear()

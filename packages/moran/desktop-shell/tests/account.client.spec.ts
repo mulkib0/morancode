@@ -36,12 +36,12 @@ describe('loadAccount', () => {
 })
 
 describe('runAccountAction', () => {
-  function actions(): { [K in keyof MoranAccountActions]: ReturnType<typeof vi.fn<MoranAccountActions[K]>> } {
+  function actions() {
     return {
       signIn: vi.fn(async () => 'cancelled' as const),
       signOut: vi.fn(async () => 'restarting' as const),
       switchAccount: vi.fn(async () => 'cancelled' as const),
-    }
+    } satisfies MoranAccountActions
   }
 
   it('starts exactly the requested shell action', () => {

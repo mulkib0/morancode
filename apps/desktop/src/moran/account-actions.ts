@@ -30,6 +30,7 @@ export interface MoranAccountActionsOptions {
   show(options: UpdateDialogOptions): Promise<Electron.MessageBoxReturnValue>
   messages(): MoranShellMessages
   account(): MoranAccountInfo | null
+  updateProfile(input: unknown): MoranAccountInfo | null
   /** 이 실행이 로그인 없이 연 로컬 모드인지(`moranLocalMode`). */
   localMode(): boolean
   /** 확인 없이 앱을 다시 시작한다. */
@@ -152,6 +153,10 @@ export function installMoranAccountActions(options: MoranAccountActionsOptions):
     return running
   }
   ipcMain.handle(MORAN_IPC.account, (event) => { options.assertSender(event); return options.account() })
+  ipcMain.handle(MORAN_IPC.updateProfile, (event, input: unknown) => {
+    options.assertSender(event)
+    return running === undefined ? options.updateProfile(input) : null
+  })
   ipcMain.handle(MORAN_IPC.signOut, (event) => { options.assertSender(event); return once('sign-out') })
   ipcMain.handle(MORAN_IPC.switchAccount, (event) => { options.assertSender(event); return once('switch') })
   ipcMain.handle(MORAN_IPC.reauthenticate, (event) => { options.assertSender(event); return once('reauthenticate') })

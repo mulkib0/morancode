@@ -35,6 +35,21 @@ describe('registerGreeting', () => {
     await vi.waitFor(() => { expect(live).toEqual([{ ...dict, 'hero.headline': '안녕하세요, 김모란 선생님' }]) })
   })
 
+  it('updates the greeting after a profile edit and unsubscribes on dispose', async () => {
+    const { live, register } = registry()
+    let publish: (account: GreetingAccount) => void = () => {}
+    const stop = vi.fn()
+    const dispose = registerGreeting(register, dict, {
+      account: async () => ({ name: '김하늘', role: 'teacher' }),
+      onAccountChanged: (listener) => { publish = listener; return stop },
+    })
+    await Promise.resolve()
+    publish({ name: '이수진', role: 'teacher' })
+    expect(live).toEqual([{ ...dict, 'hero.headline': '안녕하세요, 이수진 선생님' }])
+    dispose()
+    expect(stop).toHaveBeenCalledOnce()
+  })
+
   it('keeps the dictionary without a bridge and removes it on dispose', () => {
     const { live, register } = registry()
     const dispose = registerGreeting(register, dict, undefined)

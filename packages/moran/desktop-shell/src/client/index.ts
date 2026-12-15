@@ -127,10 +127,15 @@ export function apply(ctx: ClientContext): void {
   const bridge = window.moran
   const account = createSnapshotStore<MoranAccountState>(ACCOUNT_UNKNOWN)
   if (bridge !== undefined) loadAccount(bridge, (value) => { account.set(value) })
+  ctx.effect(() => {
+    const unsubscribe = bridge?.onAccountChanged?.((value) => { account.set({ kind: 'account', account: value }) })
+    return () => { unsubscribe?.() }
+  }, 'moran-shell: profile')
   const accountActions: MoranAccountActions | undefined = bridge === undefined ? undefined : {
     signIn: () => bridge.signIn(),
     signOut: () => bridge.signOut(),
     switchAccount: () => bridge.switchAccount(),
+    ...(bridge.updateProfile === undefined ? {} : { updateProfile: bridge.updateProfile.bind(bridge) }),
   }
   // The settings shell hands its opener only to the launcher seat; the mounted launcher lends it here.
   let openSettings: OpenSettings | null = null

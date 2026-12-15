@@ -2,13 +2,14 @@
  * Account settings section (`settings.section`, id `account`): the place
  * ui-settings-account's section took upstream, whose row the MoRan layer
  * disables because it reads the DeepSeek account. A signed-in run shows who
- * is signed in (role, school, and a student's classroom; for a training-code run, the training's name and the days
+ * is signed in (role, school, and a student's classroom; for a training-code run, the profile, training and days
  * left), switch-account, and sign-out; a run that started without
- * signing in shows a sign-in prompt. Every action restarts the app through
+ * signing in shows a sign-in prompt. Profile edits take effect immediately. Other actions use
  * the Desktop shell's own confirmation dialog.
  */
+import { useState } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import { accountDisplayName, accountInitial, runAccountAction, trainingDaysLeft } from './account.ts'
+import { type MoranAccountInfo, accountDisplayName, accountInitial, runAccountAction, trainingDaysLeft } from './account.ts'
 import type { MoranAccountSectionProps } from './contract.ts'
 import css from './AccountSection.module.css'
 
@@ -48,9 +49,12 @@ export function AccountSection({ useAccount, accountActions, t }: MoranAccountSe
         <span className={css.avatar} aria-hidden="true">{accountInitial(account)}</span>
         <div className={css.copy}>
           <span className={css.name}>{accountDisplayName(account)}</span>
+          {account.training?.affiliation && <span>{account.training.affiliation}</span>}
           <span className={css.secondary}>{secondary}</span>
         </div>
       </div>
+      {account.training !== undefined && accountActions.updateProfile !== undefined &&
+        <TrainingProfileEditor account={account} save={accountActions.updateProfile} t={t} />}
       <div className={css.rows}>
         <div className={css.row}>
           <div className={css.copy}>
@@ -73,5 +77,62 @@ export function AccountSection({ useAccount, accountActions, t }: MoranAccountSe
         </div>
       </div>
     </section>
+  )
+}
+
+function TrainingProfileEditor({ account, save, t }: {
+  account: MoranAccountInfo
+  save: NonNullable<MoranAccountSectionProps['accountActions']['updateProfile']>
+  t: MoranAccountSectionProps['t']
+}) {
+  const [draft, setDraft] = useState<{ name: string; affiliation: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const name = draft?.name.trim() ?? ''
+  const affiliation = draft?.affiliation.trim() ?? ''
+  const ready = name !== '' && affiliation !== '' && (name !== account.name || affiliation !== account.training?.affiliation)
+  async function submit() {
+    if (!ready || busy) return
+    setBusy(true)
+    setFailed(false)
+    try {
+      if (await save({ name, affiliation })) setDraft(null)
+      else setFailed(true)
+    } catch {
+      setFailed(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (draft === null) return (
+    <div className={css.rows}>
+      <div className={css.row}>
+        <div className={css.copy}>
+          <span>{t('profile.title')}</span>
+          {account.organization && <span className={css.secondary}>{t('profile.course')} · {account.organization}</span>}
+        </div>
+        <Button variant="outline" onClick={() => {
+          setFailed(false)
+          setDraft({ name: account.name ?? '', affiliation: account.training?.affiliation ?? '' })
+        }}>{t('profile.edit')}</Button>
+      </div>
+    </div>
+  )
+  return (
+    <form className={css.rows} onSubmit={(event) => { event.preventDefault(); void submit() }}>
+      <label className={css.copy}>{t('profile.affiliation')}
+        <input autoComplete="off" className={css.input} maxLength={80} required disabled={busy} value={draft.affiliation}
+          onChange={(event) => { setDraft({ ...draft, affiliation: event.target.value }) }} />
+      </label>
+      <label className={css.copy}>{t('profile.name')}
+        <input autoComplete="off" className={css.input} maxLength={32} required disabled={busy} value={draft.name}
+          onChange={(event) => { setDraft({ ...draft, name: event.target.value }) }} />
+      </label>
+      {failed && <span role="alert">{t('profile.error')}</span>}
+      <div className={css.row}>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => { setDraft(null) }}>{t('profile.cancel')}</Button>
+        <Button type="submit" disabled={!ready || busy}>{t('profile.save')}</Button>
+      </div>
+    </form>
   )
 }

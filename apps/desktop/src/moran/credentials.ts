@@ -40,6 +40,8 @@ export interface MoranCredentials {
   readonly classroom?: MoranClassroom
   /** 연수 코드로 받은 자격이면 `training`(`training-redeem.ts`). 기기 로그인에는 없다. */
   readonly kind?: 'training'
+  /** 참여자가 입력한 소속. organization은 연수명으로 유지한다. */
+  readonly trainingAffiliation?: string
   /** 연수 코드 자격이 끝나는 때(ISO 8601). `kind`가 `training`일 때만 쓴다. */
   readonly expiresAt?: string
   readonly savedAt: string
@@ -92,7 +94,7 @@ export function readMoranCredentials(filePath: string = moranCredentialsPath()):
     return undefined
   }
   if (!isMoranCredentials(parsed)) return undefined
-  const { userId, classroom, kind, expiresAt, ...rest } = parsed
+  const { userId, classroom, kind, expiresAt, trainingAffiliation, ...rest } = parsed
   const checkedClassroom = moranClassroomOf(classroom)
   const training = kind === 'training'
   const expires = training && typeof expiresAt === 'string' ? Date.parse(expiresAt) : Number.NaN
@@ -101,6 +103,7 @@ export function readMoranCredentials(filePath: string = moranCredentialsPath()):
     ...(typeof userId === 'string' && userId !== '' ? { userId } : {}),
     ...(checkedClassroom === undefined ? {} : { classroom: checkedClassroom }),
     ...(training ? { kind } : {}),
+    ...(training && typeof trainingAffiliation === 'string' && trainingAffiliation.trim() ? { trainingAffiliation: trainingAffiliation.trim() } : {}),
     ...(Number.isFinite(expires) ? { expiresAt: new Date(expires).toISOString() } : {}),
   }
 }

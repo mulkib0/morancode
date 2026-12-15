@@ -387,6 +387,12 @@ export function MoranSidebar(props: MoranSidebarProps) {
           {/* MoRan seat: sections under the tree share this size container, so the tree keeps its cqh cap (CSS). */}
           {renderSlot('sidebar.extra', {})}
         </div>
+        {account.kind === 'account' && account.account.training !== undefined && (
+          <button type="button" className={css.profile} onClick={openAccountSettings} title={t('profile.title')}>
+            <span>{account.account.name ?? t('profile.title')}</span>
+            <span>{account.account.training.affiliation ?? t('profile.edit')}</span>
+          </button>
+        )}
         <StatusRow
           useConnectionState={useConnectionState} useAppVersion={useAppVersion} reconnect={reconnect} renderSlot={renderSlot} t={t}
           besideAvatar={hasAvatar}

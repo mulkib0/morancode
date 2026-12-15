@@ -17,6 +17,7 @@ export interface GreetingAccount {
 /** 데스크톱 셸의 계정 다리. 브라우저와 테스트에는 없다. */
 export interface GreetingBridge {
   account(): Promise<GreetingAccount | null>
+  onAccountChanged?(listener: (account: GreetingAccount) => void): () => void
 }
 
 /**
@@ -44,17 +45,20 @@ export function registerGreeting(
 ): () => void {
   let dispose = register(dict)
   let active = true
-  bridge?.account().then((account) => {
+  const update = (account: GreetingAccount | null): void => {
     const headline = teacherHeadline(account)
     if (!active || headline === undefined) return
     dispose()
     dispose = register({ ...dict, [HERO_HEADLINE_KEY]: headline })
-  }, (error: unknown) => {
+  }
+  const unsubscribe = bridge?.onAccountChanged?.(update)
+  bridge?.account().then(update, (error: unknown) => {
     // 계정을 못 읽으면 사전의 "안녕하세요"를 그대로 둔다. 사이드바도 같은 경우 계정을 그리지 않는다.
     console.error('moran-ko: account bridge failed', error)
   })
   return () => {
     active = false
+    unsubscribe?.()
     dispose()
   }
 }
