@@ -49,6 +49,8 @@ export interface WorldState {
   lastWorkView: WorkView
   /** 함께 보기에서 사용자가 끌어 정한 광장 높이(px). null이면 기본 비율. */
   splitSize: number | null
+  /** 글이 오간 대화가 열린 함께 보기에서 끌어 정한 광장 높이(px). null이면 그 화면의 기본 높이. 옛 저장값에는 없다. */
+  chatSplitSize: number | null
   /** 확대 배율(0.7~1.85). */
   zoom: number
   hero: HeroPlace
@@ -57,6 +59,8 @@ export interface WorldState {
   /** 네 단계를 다 끝낸 뒤 사용자가 첫걸음 목록을 다시 펼쳐 두었는지. 다 끝내면 접히는 것이 기본이다. */
   guideExpanded: boolean
   exhibits: readonly WorldExhibit[]
+  /** 사용자가 플러그인 화면에서 마을을 껐는지. 꺼도 나머지 칸(진행·전시·마지막 화면)은 그대로 둔다. 옛 저장값에는 없다(켜짐). */
+  off: boolean
 }
 
 /** 처음 여는 사람의 상태: 함께 보기, 분수 앞. */
@@ -65,11 +69,13 @@ export const DEFAULT_WORLD_STATE: WorldState = {
   view: 'split',
   lastWorkView: 'split',
   splitSize: null,
+  chatSplitSize: null,
   zoom: 1,
   hero: { x: FOUNTAIN_SPOT.x, y: FOUNTAIN_SPOT.y, dir: 0 },
   quests: {},
   guideExpanded: false,
   exhibits: [],
+  off: false,
 }
 
 /** 확대 범위. */
@@ -103,6 +109,7 @@ export function normalizeWorldState(raw: unknown): WorldState {
   const view: WorldView = v.view === 'work' || v.view === 'split' || v.view === 'world' ? v.view : d.view
   const lastWorkView: WorkView = v.lastWorkView === 'work' || v.lastWorkView === 'split' ? v.lastWorkView : d.lastWorkView
   const splitSize = finite(v.splitSize) && v.splitSize > 0 ? v.splitSize : null
+  const chatSplitSize = finite(v.chatSplitSize) && v.chatSplitSize > 0 ? v.chatSplitSize : null
   const zoom = finite(v.zoom) ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, v.zoom)) : d.zoom
   const h = typeof v.hero === 'object' && v.hero !== null ? v.hero as Record<string, unknown> : {}
   const hero: HeroPlace = finite(h.x) && finite(h.y)
@@ -118,7 +125,8 @@ export function normalizeWorldState(raw: unknown): WorldState {
     ? v.exhibits.map(readExhibit).filter((item): item is WorldExhibit => item !== null)
     : []
   const guideExpanded = v.guideExpanded === true
-  return { version: WORLD_STATE_VERSION, view, lastWorkView, splitSize, zoom, hero, quests, guideExpanded, exhibits }
+  const off = v.off === true
+  return { version: WORLD_STATE_VERSION, view, lastWorkView, splitSize, chatSplitSize, zoom, hero, quests, guideExpanded, exhibits, off }
 }
 
 /**

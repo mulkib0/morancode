@@ -62,8 +62,8 @@ export interface WorldAboveInjected {
   readonly link: PlazaLink
   /** 전환 줄의 세 칸. */
   readonly chooseView: (view: WorldView) => void
-  /** 함께 보기의 광장 높이를 남긴다(null이면 기본 비율로). */
-  readonly setSplitSize: (size: number | null) => void
+  /** 함께 보기의 광장 높이를 남긴다(null이면 기본 높이로). chat이면 대화가 열린 화면의 높이로 따로 남긴다. */
+  readonly setSplitSize: (size: number | null, chat: boolean) => void
   /** 확대 배율을 남긴다. */
   readonly setZoom: (zoom: number) => void
   /** 멈춘 자리를 남긴다. */
@@ -180,6 +180,8 @@ export interface GreenhouseItemInjected {
     readonly on: ObservableSnapshot<boolean>
     /** 켜기·끄기가 진행 중인지(이 화면이나 앱의 플러그인 관리가 바꾸는 중). */
     readonly busy: ObservableSnapshot<boolean>
+    /** 모란 마을이 켜져 있는지. 끈 동안에는 광장이 없어 ‘온실로 이동’을 감추고 광장을 말하지 않는 설명을 쓴다. */
+    readonly village: ObservableSnapshot<boolean>
   }
   /** 온실 그림 URL. */
   readonly image: string
@@ -193,6 +195,24 @@ export interface GreenhouseItemInjected {
 export type GreenhouseItemProps =
   PropsRuntime<'plugins.item'>
   & InjectFace<GreenhouseItemInjected>
+  & PropsLocale<'moran-world'>
+
+/** 플러그인 화면 ‘모란 마을’ 줄(`plugins.item`)이 받는 값과 동작. */
+export interface TownItemInjected {
+  readonly hooks: {
+    /** 마을이 켜져 있는지(저장된 켬/끔). */
+    readonly on: ObservableSnapshot<boolean>
+  }
+  /** 마을을 켜거나 끈다. 꺼도 진행·전시·마지막 화면은 남는다. */
+  readonly setOn: (on: boolean) => void
+  /** ‘마을 보기’: 마을 화면으로 간다. */
+  readonly openVillage: () => void
+}
+
+/** `plugins.item` 자리 ‘모란 마을’ 줄의 props. */
+export type TownItemProps =
+  PropsRuntime<'plugins.item'>
+  & InjectFace<TownItemInjected>
   & PropsLocale<'moran-world'>
 
 /** 대화 답 아래 ‘내 전시관에 걸기’가 받는 값과 동작. */

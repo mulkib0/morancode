@@ -7,6 +7,8 @@
  * 화면 규칙: 마을 = `activePanelId === 'world'`. 작업·함께 보기는 `selectPanel(null)`로 대화(또는 하던 패널)를 되돌린다.
  * 다른 길로 `world`에서 벗어나면 마지막 작업 화면(`lastWorkView`)으로 돌아온 것으로 본다. 앱을 다시 열면 마지막 화면을 되살린다.
  * 마을에 들어가면 사이드바를 레일만 남기고 접고, 마을이 접은 경우에만 나올 때 다시 편다.
+ * 플러그인 화면 맨 위 ‘마을 플러그인’ 묶음에 ‘식물 온실’·‘모란 마을’ 줄을 둔다. ‘모란 마을’을 끄면 위 화면 조각을 모두 떼고,
+ * 다시 켜면 저장된 진행·전시·마지막 화면 그대로 붙인다.
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
@@ -19,10 +21,10 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 import fontFaceCss from 'moran:world-font-face'
 import type {
-  ExhibitTailInjected, GreenhouseItemInjected, LibraryRow, QuickPlace, WorldAboveInjected, WorldDialogInjected, WorldDialogKind,
-  WorldGuideInjected, WorldRailInjected,
+  ExhibitTailInjected, GreenhouseItemInjected, LibraryRow, QuickPlace, TownItemInjected, WorldAboveInjected, WorldDialogInjected,
+  WorldDialogKind, WorldGuideInjected, WorldRailInjected,
 } from './contract.ts'
-import { ExhibitTail, GreenhouseItem } from './Exhibit.tsx'
+import { ExhibitTail, GreenhouseItem, TownItem } from './Exhibit.tsx'
 import greenhouseUrl from './assets/greenhouse.webp'
 import { LOTS, warpSpotOf, type PlaceId, type ResidentId, type SiteId } from './engine/map.ts'
 import { Guide } from './Guide.tsx'
@@ -31,7 +33,7 @@ import { de, en, es, fr, ja, ko, NS, pt, ru, zh } from './locales.ts'
 import { PLUGINS_PANEL_ID, WORLD_PANEL_ID } from './panels.ts'
 import plazaCss from './Plaza.module.css'
 import { WorldRailIcon } from './RailIcon.tsx'
-import { absolutePath, isFinishedWork, objectParticle, turnResults, workTitle, type TurnResult } from './results.ts'
+import { absolutePath, byDocumentFirst, insideWorkspace, isFinishedWork, objectParticle, turnResults, workCandidates, workTitle, type TurnResult } from './results.ts'
 import { createWorldRegistry, standingBuildings, type WorldNotice, type WorldSpeech } from './service.ts'
 import {
   createWorldStore, withExhibit, withoutExhibit, withQuest, worldStorageKey,
@@ -61,12 +63,24 @@ const FOCUS_TRIES = 60
 /** 식물 온실 묶음(플러그인 화면의 켜기·끄기가 바꾸는 것). */
 const GREENHOUSE_PACKAGE = '@morancode/world-greenhouse'
 
-/** 플러그인 화면의 ‘식물 온실’ 줄 id와 순서(앱의 공식 항목 맨 앞). */
-const GREENHOUSE_ITEM = 'moran-world-greenhouse'
+/** 플러그인 화면 맨 위 ‘마을 플러그인’ 묶음(앱의 `plugins.group`). 묶음에 드는 줄의 id는 `<묶음 id>/…`다. */
+const PLUGIN_GROUP = 'moran-world'
+const PLUGIN_GROUP_ORDER = -10
+
+/** 묶음 안 ‘식물 온실’·‘모란 마을’ 줄의 id와 순서(프리뷰 순서). */
+const GREENHOUSE_ITEM = `${PLUGIN_GROUP}/greenhouse`
 const GREENHOUSE_ITEM_ORDER = -10
+const TOWN_ITEM = `${PLUGIN_GROUP}/town`
+const TOWN_ITEM_ORDER = -9
 
 /** 켜거나 끈 온실 건물이 광장에 서거나 사라지기를 기다리는 시간(ms). */
 const GREENHOUSE_WAIT = 8000
+
+/** 앱의 사이드바가 레일로 접히는 창 폭(px, ui-layout `SIDEBAR_AUTO_COLLAPSE`와 같은 값). */
+const SIDEBAR_AUTO_COLLAPSE = 1024
+
+/** 창이 넓어진 뒤 앱이 새 폭을 재기를 기다리는 시간(ms). */
+const WIDEN_SETTLE = 250
 
 /** 대화가 끝난 뒤 턴 끝 기록이 들어오기를 기다리는 시간(ms). */
 const TURN_END_WAIT = 4000
@@ -132,6 +146,9 @@ export async function mountWorld(ctx: Context): Promise<void> {
   const dialog = createSnapshotStore<WorldDialogKind | null>(null)
   const library = createSnapshotStore<readonly LibraryRow[]>([])
   const town = createSnapshotStore<Town>(EMPTY_TOWN)
+  /** 사용자가 플러그인 화면에서 마을을 껐는지(저장값). 끈 동안에는 광장·말풍선·알림을 띄우지 않는다. */
+  const villageOff = (): boolean => store.getSnapshot().off
+  const villageOn = createSnapshotStore(!villageOff())
 
   // ---- 말풍선과 알림 (프리뷰 `speak`, `say`) ----
   let speechSeq = 0
@@ -140,12 +157,14 @@ export async function mountWorld(ctx: Context): Promise<void> {
   ctx.effect(() => () => { clearTimeout(noticeTimer) }, 'moran-world: notice timer')
   const closeSpeech = (): void => { if (speech.getSnapshot() !== null) speech.set(null) }
   const say = (text: string): void => {
+    if (villageOff()) return
     clearTimeout(noticeTimer)
     noticeSeq += 1
     notice.set({ text, seq: noticeSeq })
     noticeTimer = setTimeout(() => { notice.set(null) }, NOTICE_TIME)
   }
   const speak = (speaker: ResidentId, text: string, label?: string, run?: () => void, scene?: string): void => {
+    if (villageOff()) return
     showPlaza()
     speechSeq += 1
     speech.set({
@@ -171,11 +190,21 @@ export async function mountWorld(ctx: Context): Promise<void> {
   }), 'moran-world: standing buildings')
   ctx.effect(() => ctx.reflect.provide('world', registry.service), 'moran-world: service')
 
+  /**
+   * 전시·첫걸음처럼 강제 종료에도 남아야 하는 변경 뒤에 부른다. Desktop은 Chromium이 늦게 쓰는 localStorage를 곧바로 디스크에 쓴다.
+   * 같은 틱의 다른 저장(화면·캐릭터 자리)까지 담으려고 다음 마이크로태스크에서 부른다. 다리가 없으면(웹) 아무것도 안 한다.
+   */
+  const saveNow = (): void => {
+    queueMicrotask(() => {
+      window.moran?.flushStorage?.().catch((error: unknown) => { console.error('moran-world: writing the village to disk failed', error) })
+    })
+  }
+
   // ---- 첫걸음 이력 ----
   const recordQuest = (id: QuestId): void => {
     const current = store.getSnapshot()
     const next = withQuest(current, id, Date.now())
-    if (next !== current) store.set(next)
+    if (next !== current) { store.set(next); saveNow() }
   }
   const recordGreenhouse = (): void => { if (greenhouseOf(standing.getSnapshot()) !== null) recordQuest('greenhouse') }
   ctx.effect(() => standing.subscribe(recordGreenhouse), 'moran-world: greenhouse step')
@@ -231,6 +260,7 @@ export async function mountWorld(ctx: Context): Promise<void> {
   const leaveWorld = (): void => { ctx.layout.selectPanel(null) }
   /** 광장이 안 보이면 함께 보기로 바꾼다. 마을이면 그대로, 플러그인 화면이면 그 아래에 둔다. */
   const showPlaza = (): void => {
+    if (villageOff()) return
     const active = activePanel()
     if (active === WORLD_PANEL_ID) return
     if (active !== null && active !== PLUGINS_PANEL_ID) ctx.layout.selectPanel(null)
@@ -417,6 +447,15 @@ export async function mountWorld(ctx: Context): Promise<void> {
     const found = await Promise.all(paths.map(path => stat(sessionId as SessionId, path).catch(() => false)))
     return paths.filter((_, index) => found[index] === true)
   }
+  /** 턴에서 디스크를 확인할 작품 후보(절대 경로, 한 번씩, 문서 꼴 먼저). 셸 후보는 작업 폴더 안의 것만. */
+  const candidatePaths = (result: TurnResult, sessionId: string): readonly string[] => {
+    const cwd = cwdOf(sessionId)
+    const shell = new Set(result.shellFiles)
+    return [...new Set(workCandidates(result).flatMap((path) => {
+      const absolute = absolutePath(path, cwd)
+      return shell.has(path) && !insideWorkspace(absolute, cwd) ? [] : [absolute]
+    }))]
+  }
   type EventSource = NonNullable<ReturnType<typeof ctx.sessions.binding>>['eventSource']
   /**
    * 대화 기록의 턴 결과. 붙잡힌 대화가 아니면 잠깐 붙잡아 읽는다.
@@ -447,6 +486,8 @@ export async function mountWorld(ctx: Context): Promise<void> {
 
   // ---- 완료 알림: 대화가 일을 마치고 그 턴에 만든 파일이 디스크에 있을 때 ----
   const announceFinished = (sessionId: string): void => {
+    // 마을을 끈 동안 끝난 일은 알리지 않는다(다시 켰을 때 지난 알림이 뜨지 않게).
+    if (villageOff()) return
     const workspaceId = workspaceOf(sessionId)
     const current = town.getSnapshot()
     const place: PlaceId = current.shops.find(shop => shop.workspaceId === workspaceId)?.id
@@ -462,8 +503,7 @@ export async function mountWorld(ctx: Context): Promise<void> {
     try {
       const last = (await readTurns(sessionId, true)).at(-1)
       if (!isFinishedWork(last)) return
-      const cwd = cwdOf(sessionId)
-      const files = await existingFiles(sessionId, last.files.map(path => absolutePath(path, cwd)))
+      const files = await existingFiles(sessionId, candidatePaths(last, sessionId))
       if (files.length === 0) return
       announceFinished(sessionId)
       if (dialog.getSnapshot() === 'exhibit') void refreshHangable()
@@ -497,7 +537,7 @@ export async function mountWorld(ctx: Context): Promise<void> {
     try {
       const turns = await readTurns(sessionId, false)
       const cwd = cwdOf(sessionId)
-      const paths = [...new Set(turns.flatMap(turn => turn.files).map(path => absolutePath(path, cwd)))]
+      const paths = byDocumentFirst([...new Set(turns.flatMap(turn => candidatePaths(turn, sessionId)))])
       const found = await existingFiles(sessionId, paths)
       if (seq !== hangableSeq) return
       const workspaceId = workspaceOf(sessionId) ?? cwd ?? ''
@@ -516,6 +556,7 @@ export async function mountWorld(ctx: Context): Promise<void> {
   const hangWork = (work: ExhibitInput): void => {
     const result = withExhibit(store.getSnapshot(), work, Date.now(), exhibitId())
     store.set(result.state)
+    saveNow()
     closeDialog()
     if (inWorld()) chooseView('split')
     moveTo('exhibit')
@@ -527,7 +568,7 @@ export async function mountWorld(ctx: Context): Promise<void> {
   const takeDown = (id: string): void => {
     const current = store.getSnapshot()
     const next = withoutExhibit(current, id)
-    if (next !== current) store.set(next)
+    if (next !== current) { store.set(next); saveNow() }
     closeDialog()
     showPlaza()
     say(t('notice.takenDown'))
@@ -652,15 +693,6 @@ export async function mountWorld(ctx: Context): Promise<void> {
     const lot = LOTS[greenhouse.lot]
     burstAt(lot.x, Math.round(lot.bottom - lot.width * 0.337))
   }
-  ctx.effect(() => {
-    // 앱의 공식 항목 카드는 그림을 고를 자리가 없어, 이 줄의 그림 칸에만 온실 그림을 깐다.
-    const style = document.createElement('style')
-    style.setAttribute('data-plugin-css', '@morancode/world/greenhouse-item')
-    const icon = `[data-plugin-item="${GREENHOUSE_ITEM}"] > div > span:first-child`
-    style.textContent = `${icon}{background:url("${greenhouseUrl}") center/contain no-repeat}${icon} > *{visibility:hidden}`
-    document.head.append(style)
-    return () => { style.remove() }
-  }, 'moran-world: greenhouse card picture')
   ctx.inject(['remote', 'remote.pluginManager'], (scope) => {
     /** 앱의 플러그인 켜기·끄기를 부른다. 실제로 건물이 서거나 사라진 것을 보고서야 바뀐 것으로 알린다. */
     const setGreenhouse = async (on: boolean): Promise<void> => {
@@ -691,7 +723,7 @@ export async function mountWorld(ctx: Context): Promise<void> {
       }
     }
     const item: GreenhouseItemInjected = {
-      hooks: { on: greenhouseOn, busy: greenhouseBusy },
+      hooks: { on: greenhouseOn, busy: greenhouseBusy, village: villageOn },
       image: greenhouseUrl,
       setOn: (on) => { void setGreenhouse(on) },
       goToGreenhouse: showGreenhouse,
@@ -705,6 +737,10 @@ export async function mountWorld(ctx: Context): Promise<void> {
       inject: () => item,
     }, GreenhouseItem))
   })
+  // 묶음 제목(줄 그림은 줄 컴포넌트가 `view: 'icon'`으로 그린다).
+  ctx.slots.inject('plugins.group', () => ctx.slots.register({
+    name: 'plugins.group', id: PLUGIN_GROUP, order: PLUGIN_GROUP_ORDER, label: () => t('plugins.group'), locale: NS,
+  }, () => null))
 
   // ---- 대상별 동작 (프리뷰 `interact`) ----
   const greetMomo = (): void => {
@@ -814,7 +850,9 @@ export async function mountWorld(ctx: Context): Promise<void> {
     hooks: { world: store, buildings: standing, town, speech, notice, accountName, chatOpen },
     link,
     chooseView,
-    setSplitSize: (size) => { store.update((draft) => { draft.splitSize = size }) },
+    setSplitSize: (size, chat) => {
+      store.update((draft) => { if (chat) draft.chatSplitSize = size; else draft.splitSize = size })
+    },
     setZoom: (zoom) => { store.update((draft) => { draft.zoom = zoom }) },
     saveHero: (hero) => {
       const current = store.getSnapshot().hero
@@ -867,8 +905,7 @@ export async function mountWorld(ctx: Context): Promise<void> {
     turnFiles: async (sessionId, turn) => {
       const result = (await readTurns(sessionId as SessionId, false)).find(item => item.turn === turn)
       if (result === undefined) return []
-      const cwd = cwdOf(sessionId)
-      return existingFiles(sessionId, [...new Set(result.files.map(path => absolutePath(path, cwd)))])
+      return existingFiles(sessionId, candidatePaths(result, sessionId))
     },
     workspaceOf,
     hang: hangWork,
@@ -876,41 +913,87 @@ export async function mountWorld(ctx: Context): Promise<void> {
   }
   const rail: WorldRailInjected = { leaveWorld }
 
-  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: WORLD_PANEL_ID }, WorldPanel))
-  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-    name: 'sidebar.panellist',
-    id: WORLD_PANEL_ID,
-    order: RAIL_ORDER,
-    locale: NS,
-    label: () => t('panel'),
-    inject: () => rail,
-  }, WorldRailIcon))
-  ctx.slots.inject('main.above', () => ctx.slots.register({
-    name: 'main.above', id: 'moran-world', locale: NS, inject: () => above,
-  }, WorldAbove))
-  ctx.slots.inject('sidebar.extra', () => ctx.slots.register({
-    name: 'sidebar.extra', id: 'moran-world-guide', locale: NS, inject: () => guide,
-  }, Guide))
-  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
-    name: 'shell.overlay', id: 'moran-world-dialog', locale: NS, inject: () => dialogs,
-  }, WorldDialog))
-  ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
-    name: 'conversation.chat.turnTail', id: 'moran-world-exhibit', locale: NS, inject: () => tail,
-  }, ExhibitTail))
-
-  // 마지막 화면이 마을이었으면 `world` 패널이 등록되는 대로 한 번 되살린다. 그 전에는 패널 변화를 마을 이탈로 읽지 않는다.
-  let restoring = store.getSnapshot().view === 'world'
-  const restore = (): void => {
-    if (!restoring || !ctx.slots.entries('main').some(entry => entry.options.key === WORLD_PANEL_ID)) return
-    restoring = false
-    if (activePanel() === null) ctx.layout.selectPanel(WORLD_PANEL_ID)
+  // ---- 마을 켜기·끄기 (플러그인 화면의 ‘모란 마을’ 줄) ----
+  // 끄면 마을의 화면 조각(마을 패널, 레일 칸, 상단 전환 줄·광장, 사이드바 첫걸음·빠른 이동, 대화상자, 답 아래 걸기)을 모두 뗀다.
+  // 플러그인 화면의 두 줄과 저장된 진행·전시·마지막 화면은 남는다.
+  const mountVillage = (): (() => void) => {
+    const offs = [
+      ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: WORLD_PANEL_ID }, WorldPanel)),
+      ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+        name: 'sidebar.panellist',
+        id: WORLD_PANEL_ID,
+        order: RAIL_ORDER,
+        locale: NS,
+        label: () => t('panel'),
+        inject: () => rail,
+      }, WorldRailIcon)),
+      ctx.slots.inject('main.above', () => ctx.slots.register({
+        name: 'main.above', id: 'moran-world', locale: NS, inject: () => above,
+      }, WorldAbove)),
+      ctx.slots.inject('sidebar.extra', () => ctx.slots.register({
+        name: 'sidebar.extra', id: 'moran-world-guide', locale: NS, inject: () => guide,
+      }, Guide)),
+      ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+        name: 'shell.overlay', id: 'moran-world-dialog', locale: NS, inject: () => dialogs,
+      }, WorldDialog)),
+      ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
+        name: 'conversation.chat.turnTail', id: 'moran-world-exhibit', locale: NS, inject: () => tail,
+      }, ExhibitTail)),
+    ]
+    return () => { for (const off of offs) off() }
   }
-  if (restoring) {
-    ctx.effect(() => ctx.slots.subscribe('main', restore), 'moran-world: restore the village view')
+  let unmountVillage: (() => void) | null = null
+  const syncVillage = (): void => {
+    const on = !villageOff()
+    if (villageOn.getSnapshot() !== on) villageOn.set(on)
+    if (on && unmountVillage === null) unmountVillage = mountVillage()
+    else if (!on && unmountVillage !== null) { unmountVillage(); unmountVillage = null }
+  }
+  ctx.effect(() => {
+    const off = store.subscribe(syncVillage)
+    syncVillage()
+    return () => { off(); unmountVillage?.(); unmountVillage = null }
+  }, 'moran-world: village on and off')
+  const townItem: TownItemInjected = {
+    hooks: { on: villageOn },
+    setOn: (on) => { setVillage(on) },
+    openVillage: () => { chooseView('world') },
+  }
+  ctx.slots.inject('plugins.item', () => ctx.slots.register({
+    name: 'plugins.item', id: TOWN_ITEM, order: TOWN_ITEM_ORDER, label: () => t('panel'), locale: NS, inject: () => townItem,
+  }, TownItem))
+
+  // 마지막 화면이 마을이었으면 `world` 패널이 등록되는 대로 한 번 되살린다(앱을 열 때, 꺼 둔 마을을 다시 켤 때).
+  // 그 전에는 패널 변화를 마을 이탈로 읽지 않는다. 마을을 끈 동안에도 읽지 않아 마지막 화면이 그대로 남는다.
+  let restoring = false
+  const restore = (): void => {
+    if (!restoring || villageOff() || !ctx.slots.entries('main').some(entry => entry.options.key === WORLD_PANEL_ID)) return
+    restoring = false
+    const active = activePanel()
+    if (active === null || active === PLUGINS_PANEL_ID) ctx.layout.selectPanel(WORLD_PANEL_ID)
+  }
+  const restoreLastView = (): void => {
+    restoring = store.getSnapshot().view === 'world'
     restore()
   }
+  ctx.effect(() => ctx.slots.subscribe('main', restore), 'moran-world: restore the village view')
+  restoreLastView()
+  function setVillage(on: boolean): void {
+    if (on === !villageOff()) return
+    if (on) {
+      store.update((draft) => { draft.off = false })
+      restoreLastView()
+    } else {
+      closeSpeech()
+      closeDialog()
+      // 먼저 끈 것으로 남겨, 마을 화면에서 빠져나와도 마지막 화면(마을)을 지우지 않는다.
+      store.update((draft) => { draft.off = true })
+      if (inWorld()) ctx.layout.selectPanel(null)
+    }
+    saveNow()
+  }
   const follow = (): void => {
-    if (restoring) return
+    if (restoring || villageOff()) return
     const world = inWorld()
     const view = store.getSnapshot().view
     if (world && view !== 'world') store.update((draft) => { draft.view = 'world' })
@@ -920,10 +1003,21 @@ export async function mountWorld(ctx: Context): Promise<void> {
   follow()
 
   // 마을에 들어가면 사이드바를 레일만 남기고 접는다. 마을이 접은 경우에만 나올 때 다시 편다. 마을에서 사용자가 펴면 그대로 둔다.
+  // 넓은 창에서 접고 좁은 창(앱이 사이드바를 레일로 접는 폭)에서 나오면 펴지 않는다. 그때 `toggleSidebar`는 좁은 창 전용 펼침만
+  // 바꾸므로, 마을이 바꿔 둔 넓은 창 폭 값은 창이 다시 넓어질 때 되돌린다(들어가기 전처럼 펼쳐져 있게).
   const collapsed = ctx.layout.sidebarCollapsed
   if (collapsed !== undefined) {
+    const wideQuery = window.matchMedia(`(min-width: ${SIDEBAR_AUTO_COLLAPSE}px)`)
     let wasInWorld = false
     let foldedByWorld = false
+    let foldedWide = false
+    /** 넓은 창 폭 값을 마을이 접어 둔 채 좁은 창에서 나왔다: 넓어지면 되돌린다. */
+    let wideRestorePending = false
+    const restoreWide = (): void => {
+      if (!wideRestorePending || inWorld() || !wideQuery.matches) return
+      wideRestorePending = false
+      if (collapsed.getSnapshot()) ctx.layout.toggleSidebar()
+    }
     const syncSidebar = (): void => {
       const world = inWorld()
       const folded = collapsed.getSnapshot()
@@ -931,16 +1025,26 @@ export async function mountWorld(ctx: Context): Promise<void> {
         wasInWorld = world
         if (world && !folded) {
           foldedByWorld = true
+          foldedWide = wideQuery.matches
           ctx.layout.toggleSidebar()
         } else if (!world) {
           const unfold = foldedByWorld && folded
+          if (unfold && foldedWide && !wideQuery.matches) wideRestorePending = true
+          else if (unfold) ctx.layout.toggleSidebar()
           foldedByWorld = false
-          if (unfold) ctx.layout.toggleSidebar()
+          restoreWide()
         }
         return
       }
       if (world && foldedByWorld && !folded) foldedByWorld = false
     }
+    // 앱이 창 폭을 재어 넓은 창으로 바꾼 뒤에 되돌리도록 한 박자 늦춘다(그 전에는 좁은 창 펼침만 바뀐다).
+    let widenTimer: ReturnType<typeof setTimeout> | undefined
+    const onWiden = (): void => { clearTimeout(widenTimer); widenTimer = setTimeout(restoreWide, WIDEN_SETTLE) }
+    ctx.effect(() => {
+      wideQuery.addEventListener('change', onWiden)
+      return () => { wideQuery.removeEventListener('change', onWiden); clearTimeout(widenTimer) }
+    }, 'moran-world: restore the wide sidebar after leaving the village in a narrow window')
     ctx.effect(() => ctx.layout.panelInfo.subscribe(syncSidebar), 'moran-world: fold the sidebar in the village')
     ctx.effect(() => collapsed.subscribe(syncSidebar), 'moran-world: notice a sidebar opened in the village')
     syncSidebar()

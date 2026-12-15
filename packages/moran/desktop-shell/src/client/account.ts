@@ -62,6 +62,11 @@ export interface MoranDesktopApi {
   reauthenticate(): Promise<MoranAccountActionResult>
   /** The Desktop app version for display: `app.getVersion()` with the patch padded to three digits (`1.0.051`). */
   appVersion(): Promise<string>
+  /**
+   * Write this window's unwritten storage (localStorage) to disk now, for changes that must survive a forced quit.
+   * Optional: Desktop builds before it have no such channel.
+   */
+  flushStorage?(): Promise<void>
 }
 
 /** Restart actions of the Desktop shell that the account controls call. */

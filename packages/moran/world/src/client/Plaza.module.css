@@ -558,6 +558,23 @@
   }
 }
 
+/* 낮은 광장(좁은 창, 대화가 열린 낮은 창)에서는 가까운 대상 안내를 작은 한 줄로 그려 캐릭터와 대상을 가리지 않는다. */
+@container (max-height: 240px) {
+  .prompt {
+    right: 8px;
+    bottom: 8px;
+  }
+
+  .use {
+    gap: 8px;
+    padding: 1px 8px;
+    border-width: 1px;
+    box-shadow: 0 0 0 1px #261526;
+    font-size: 12px;
+    line-height: 18px;
+  }
+}
+
 @container (max-width: 640px) {
   .balloon {
     flex-wrap: wrap;

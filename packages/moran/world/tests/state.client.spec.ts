@@ -22,6 +22,7 @@ describe('normalizeWorldState', () => {
       view: 'world',
       lastWorkView: 'world',
       splitSize: -4,
+      chatSplitSize: 480,
       zoom: 9,
       hero: { x: 600, y: 768, dir: 2 },
       quests: { hello: 1, studio: 'soon', extra: 3 },
@@ -32,11 +33,13 @@ describe('normalizeWorldState', () => {
       view: 'world',
       lastWorkView: 'split',
       splitSize: null,
+      chatSplitSize: 480,
       zoom: 1.85,
       hero: { x: 600, y: 768, dir: 2 },
       quests: { hello: 1 },
       guideExpanded: false,
       exhibits: [{ id: 'a', title: 'T', workspaceId: 'w', sessionId: 's', path: 'p.html', createdAt: 5 }],
+      off: false,
     })
   })
 })
@@ -90,6 +93,19 @@ describe('first-step history', () => {
   it('keeps the guide expansion choice through a reload', () => {
     expect(normalizeWorldState({ ...DEFAULT_WORLD_STATE, guideExpanded: true }).guideExpanded).toBe(true)
     expect(normalizeWorldState({ ...DEFAULT_WORLD_STATE, guideExpanded: 'yes' }).guideExpanded).toBe(false)
+  })
+
+  it('keeps the village switched off through a reload, and reads older values as on', () => {
+    const offState = normalizeWorldState({ ...DEFAULT_WORLD_STATE, off: true, quests: { hello: 1 }, view: 'world' })
+    expect(offState).toMatchObject({ off: true, quests: { hello: 1 }, view: 'world' })
+    const { off: _, ...older } = DEFAULT_WORLD_STATE
+    expect(normalizeWorldState(older).off).toBe(false)
+    expect(normalizeWorldState({ ...DEFAULT_WORLD_STATE, off: 'yes' }).off).toBe(false)
+  })
+
+  it('reads a value saved before the open-chat square height existed', () => {
+    const { chatSplitSize: _, ...older } = { ...DEFAULT_WORLD_STATE, splitSize: 400 }
+    expect(normalizeWorldState(older)).toMatchObject({ splitSize: 400, chatSplitSize: null })
   })
 })
 

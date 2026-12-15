@@ -15,11 +15,11 @@ import css from './WorldAbove.module.css'
 const TOP_HEIGHT = 54
 /** 함께 보기 광장의 최소 높이(px). */
 const SPLIT_MIN = 220
-/** 함께 보기에서 아래 작업 화면에 남길 높이(px): 입력창과 보내기 단추가 가려지지 않게. */
+/** 함께 보기에서 아래 작업 화면에 남길 높이(px): 입력창과 보내기 단추가 가려지지 않게. 끌어서 키울 수 있는 끝이다. */
 const WORK_RESERVE = 365
 /**
- * 글이 오간 대화가 열려 있을 때 아래에 남길 높이(px): 대화 머리줄(약 90)과 입력창(약 170) 사이에 대화 기록이
- * 200px쯤 보이게 한다. 그만큼 남지 않는 낮은 창에서는 광장이 CHAT_MIN까지 줄어든다.
+ * 글이 오간 대화가 열려 있고 끌지 않았을 때 아래에 남길 높이(px): 대화 머리줄(약 90)과 입력창(약 170) 사이에 대화 기록이
+ * 200px쯤 보이게 한다. 그만큼 남지 않는 낮은 창에서는 광장이 CHAT_MIN까지 줄어든다. 끌면 WORK_RESERVE까지 키울 수 있다.
  */
 const CHAT_RESERVE = 520
 /** 글이 오간 대화가 열려 있을 때 함께 보기 광장의 최소 높이(px). */
@@ -36,13 +36,15 @@ const VIEWS: readonly { readonly id: WorldView; readonly icon: LineIconName }[] 
 /**
  * 함께 보기의 광장 높이(프리뷰 `adjustLayout`).
  * @param column - 가운데 열 높이.
- * @param wanted - 끌어 정한 높이. null이면 기본 비율.
- * @param chat - 글이 오간 대화가 아래에 열려 있다. 대화 기록이 먼저 보이도록 광장을 더 낮게 묶는다.
+ * @param wanted - 끌어 정한 높이. null이면 기본 높이.
+ * @param chat - 글이 오간 대화가 아래에 열려 있다. 기본 높이는 대화 기록이 먼저 보이도록 더 낮게 묶고,
+ *   끌어 정한 높이는 입력창과 보내기 단추가 남는 데까지 받는다.
  * @returns 광장 높이(px).
  */
 export function splitFieldHeight(column: number, wanted: number | null, chat = false): number {
   const slot = wanted ?? Math.round((column - (TOP_HEIGHT - 2)) * SPLIT_RATIO)
-  return Math.max(chat ? CHAT_MIN : SPLIT_MIN, Math.min(slot, column - (chat ? CHAT_RESERVE : WORK_RESERVE)))
+  const reserve = chat && wanted === null ? CHAT_RESERVE : WORK_RESERVE
+  return Math.max(chat ? CHAT_MIN : SPLIT_MIN, Math.min(slot, column - reserve))
 }
 
 /** `display: contents`가 아닌 가장 가까운 조상(가운데 열). */
@@ -66,6 +68,7 @@ export function WorldAbove(props: WorldAboveProps): ReactNode {
   const stored = useWorld(state => state.view)
   const lastWork = useWorld(state => state.lastWorkView)
   const splitSize = useWorld(state => state.splitSize)
+  const chatSplitSize = useWorld(state => state.chatSplitSize)
   const zoom = useWorld(state => state.zoom)
   const hero = useWorld(state => state.hero)
   const met = useWorld(state => state.quests.hello !== undefined)
@@ -97,9 +100,11 @@ export function WorldAbove(props: WorldAboveProps): ReactNode {
   }, [shown])
 
   if (!shown) return null
+  // 대화가 열린 화면과 빈 새 대화 화면은 끈 높이를 따로 기억한다(빈 화면에서 키운 광장이 대화 기록을 덮지 않게).
+  const chat = active === null && chatOpen
   const fieldHeight = view === 'world'
     ? Math.max(0, column - TOP_HEIGHT)
-    : splitFieldHeight(column, drag?.size ?? splitSize, active === null && chatOpen)
+    : splitFieldHeight(column, drag?.size ?? (chat ? chatSplitSize : splitSize), chat)
 
   const onChoose = (next: WorldView): void => {
     chooseView(next)
@@ -112,11 +117,11 @@ export function WorldAbove(props: WorldAboveProps): ReactNode {
   const onSeparatorMove = (event: PointerEvent<HTMLDivElement>): void => {
     if (drag === null || drag.pointer !== event.pointerId) return
     const top = fieldElement.current?.getBoundingClientRect().top ?? 0
-    setDrag({ pointer: drag.pointer, size: splitFieldHeight(column, Math.round(event.clientY - top), active === null && chatOpen) })
+    setDrag({ pointer: drag.pointer, size: splitFieldHeight(column, Math.round(event.clientY - top), chat) })
   }
   const onSeparatorUp = (event: PointerEvent<HTMLDivElement>): void => {
     if (drag === null || drag.pointer !== event.pointerId) return
-    setSplitSize(drag.size)
+    setSplitSize(drag.size, chat)
     setDrag(null)
   }
 
@@ -177,7 +182,7 @@ export function WorldAbove(props: WorldAboveProps): ReactNode {
           data-dragging={drag === null ? undefined : ''}
           onPointerDown={onSeparatorDown} onPointerMove={onSeparatorMove} onPointerUp={onSeparatorUp}
           onPointerCancel={() => { setDrag(null) }}
-          onDoubleClick={() => { setSplitSize(null) }} />
+          onDoubleClick={() => { setSplitSize(null, chat) }} />
       )}
     </div>
   )

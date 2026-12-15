@@ -418,9 +418,9 @@ export class PlazaEngine {
     if (w === 0 || h === 0) return
     const world = this.options.mode === 'world'
     const fit = Math.max(w / MAP_WIDTH, h / MAP_HEIGHT)
-    // 끝자리 공방이 생기면 넓은 창의 기본 배율에서 양끝 지붕까지 보여 준다.
+    // 끝자리 공방이 생기면 넓은 창의 기본 배율에서 지도 너비를 다 보여 준다(높이에 맞춘 배율이 더 크면 그쪽을 따른다).
     const wide = w > 960 && this.options.lots.includes('shop-2')
-    const base = wide ? w / 1600 : world ? Math.max(fit * 1.18, 1.03) : Math.max(fit * 1.18, Math.min(1, w / 1310))
+    const base = wide ? w / MAP_WIDTH : world ? Math.max(fit * 1.18, 1.03) : Math.max(fit * 1.18, Math.min(1, w / 1310))
     const scale = Math.max(fit, base * this.zoom)
     this.scale = scale
     const { hero } = this
@@ -431,8 +431,14 @@ export class PlazaEngine {
       // 아래 잔디밭 양쪽에 건물이 다 섰고 넓은 화면이면 양쪽이 함께 보이게 가운데로 모은다(프리뷰 `camera()`).
       if (w > 960 && scale < 1.03 && bothLawnsBuilt(this.options.lots)) {
         // 양끝 공방에 다가가면 그쪽 지붕과 간판까지 화면 안에 둔다.
-        const room = w / (2 * scale) - 145
+        const half = w / (2 * scale)
+        const room = half - 145
         cx = clamp(MAP_WIDTH / 2 + (hero.x - MAP_WIDTH / 2) * 0.14, hero.x - room, hero.x + room)
+        // 선 건물의 양끝이 한 화면에 들어가면 둘 다 담는다. 캐릭터는 그래도 화면 끝에서 40px 안쪽에 둔다.
+        const sites = this.options.lots.map(site => LOTS[site])
+        const west = Math.min(...sites.map(site => site.x - site.width / 2))
+        const east = Math.max(...sites.map(site => site.x + site.width / 2))
+        if (east - west <= 2 * half) cx = clamp(clamp(cx, east - half, west + half), hero.x - half + 40, hero.x + half - 40)
       }
     }
     const x = clamp(w / 2 - cx * scale, w - MAP_WIDTH * scale, 0)

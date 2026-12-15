@@ -1,11 +1,13 @@
 /**
- * 마을 밖 앱 화면에 붙는 두 조각: 플러그인 화면의 ‘식물 온실’ 줄(`plugins.item`)과, AI가 파일을 만든 대화 답 아래의
- * ‘내 전시관에 걸기’(`conversation.chat.turnTail`). 앱 화면 안이라 생김새는 앱 단추·파일 아이콘을 그대로 쓴다.
+ * 마을 밖 앱 화면에 붙는 조각: 플러그인 화면 ‘마을 플러그인’ 묶음의 ‘식물 온실’·‘모란 마을’ 줄(`plugins.item`)과, AI가 파일을
+ * 만든 대화 답 아래의 ‘내 전시관에 걸기’(`conversation.chat.turnTail`). 앱 화면 안이라 생김새는 앱 단추·파일 아이콘을 그대로 쓴다.
+ * 두 줄은 카드 그림 칸(`view: 'icon'`)도 직접 그린다.
  */
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button, FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { ExhibitTailProps, GreenhouseItemProps } from './contract.ts'
+import type { ExhibitTailProps, GreenhouseItemProps, TownItemProps } from './contract.ts'
 import css from './Exhibit.module.css'
+import { PixelIcon } from './icons.tsx'
 import { workTitle } from './results.ts'
 
 /**
@@ -15,13 +17,16 @@ import { workTitle } from './results.ts'
  * @returns 보기에 맞는 조각.
  */
 export function GreenhouseItem(props: GreenhouseItemProps): ReactNode {
-  const { view, t, useOn, useBusy, setOn, goToGreenhouse, image } = props
+  const { view, t, useOn, useBusy, useVillage, setOn, goToGreenhouse, image } = props
   const on = useOn(value => value)
   const busy = useBusy(value => value)
-  if (view === 'summary') return t('greenhouse.summary')
+  const village = useVillage(value => value)
+  if (view === 'icon') return <img className={css.icon} src={image} alt="" draggable={false} data-world-item-icon="" />
+  const summary = t(village ? 'greenhouse.summary' : 'greenhouse.summaryNoVillage')
+  if (view === 'summary') return summary
   const controls = (
     <span className={css.controls} data-world-greenhouse-controls="">
-      {on && (
+      {on && village && (
         <Button size="sm" variant="outline" disabled={busy} onClick={goToGreenhouse}>{t('greenhouse.goTo')}</Button>
       )}
       <Button size="sm" variant={on ? 'outline' : 'primary'} disabled={busy} aria-busy={busy}
@@ -35,7 +40,36 @@ export function GreenhouseItem(props: GreenhouseItemProps): ReactNode {
   return (
     <div className={css.page}>
       <img className={css.picture} src={image} alt="" draggable={false} />
-      <p className={css.pageText}>{t('greenhouse.summary')}</p>
+      <p className={css.pageText}>{summary}</p>
+      {controls}
+    </div>
+  )
+}
+
+/**
+ * 플러그인 화면의 ‘모란 마을’ 줄. 켜져 있으면 [마을 보기]·[끄기], 꺼져 있으면 [켜기]만. 꺼도 이 줄은 남아 다시 켤 수 있다.
+ * @param props - 슬롯 속성.
+ * @returns 보기에 맞는 조각.
+ */
+export function TownItem(props: TownItemProps): ReactNode {
+  const { view, t, useOn, setOn, openVillage } = props
+  const on = useOn(value => value)
+  if (view === 'icon') return <span className={css.icon} data-world-item-icon=""><PixelIcon name="gem" size={29} /></span>
+  if (view === 'summary') return t('town.summary')
+  const controls = (
+    <span className={css.controls} data-world-town-controls="">
+      {on && <Button size="sm" variant="outline" onClick={openVillage}>{t('town.view')}</Button>}
+      <Button size="sm" variant={on ? 'outline' : 'primary'} aria-label={t(on ? 'town.offLabel' : 'town.onLabel')}
+        onClick={() => { setOn(!on) }}>
+        {t(on ? 'town.off' : 'town.on')}
+      </Button>
+    </span>
+  )
+  if (view === 'value') return controls
+  return (
+    <div className={css.page}>
+      <span className={css.picture}><PixelIcon name="gem" size={48} /></span>
+      <p className={css.pageText}>{t('town.summary')}</p>
       {controls}
     </div>
   )
