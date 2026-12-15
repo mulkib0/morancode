@@ -81,4 +81,5 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'fix', title: 'Windows 설치기 설명에 dsh가 보이던 것' },
   { kind: 'fix', title: '한국어 화면에 남아 있던 dsh 표기' },
   { kind: 'feature', title: '연수 코드로 시작: 가입·API 키 없이 30일' },
+  { kind: 'feature', title: '연수 코드 계정의 SuperFast 모델' },
 ])
