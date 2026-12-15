@@ -227,7 +227,8 @@ export function Welcome({ api }: { api: WelcomeApi }) {
   const heading = page === 'entry' ? 'welcome-heading' : page === 'training' ? 'training-heading' : 'auth-status'
   const trainingReady = normalizeTrainingCode(trainingCode) !== undefined && (!profileStep || profile !== undefined)
   const participant = profileStep ? name.trim() : ''
-  const label = !participant ? t.teacher : api.id === 'ko' && participant.endsWith(t.teacher) ? participant : t.teacherName.replace('{name}', () => participant)
+  const label = !participant ? t.teacher
+    : api.id === 'ko' && participant.endsWith(t.teacher) ? participant : t.teacherName.replace('{name}', () => participant)
   // 조합 중인 한글도 칸에는 영문 글쇠로 보인다.
   const trainingChars = trainingCodeInput(trainingCode).replace('-', '')
   const trainingCurrent = Math.min(trainingChars.length, TRAINING_CODE_LENGTH - 1)
@@ -263,11 +264,12 @@ export function Welcome({ api }: { api: WelcomeApi }) {
               <p className="mr-lead">{t.profileHelp}</p>
               <label>{t.affiliation}
                 <input ref={affiliationInput} autoComplete="off" maxLength={AFFILIATION_LIMIT} required
-                  value={affiliation} readOnly={trainingBusy || trainingStarting} onChange={event => setAffiliation(event.target.value)} />
+                  value={affiliation} readOnly={trainingBusy || trainingStarting}
+                  onChange={(event) => { setAffiliation(event.target.value) }} />
               </label>
               <label>{t.participant}
                 <input autoComplete="off" maxLength={NAME_LIMIT} required value={name} readOnly={trainingBusy || trainingStarting}
-                  onChange={event => setName(event.target.value)} />
+                  onChange={(event) => { setName(event.target.value) }} />
               </label>
             </div> : <div className="mr-code-field" data-state={trainingState}>
               <div className="mr-code-cells" aria-hidden="true">

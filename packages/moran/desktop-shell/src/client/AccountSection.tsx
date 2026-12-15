@@ -122,15 +122,15 @@ function TrainingProfileEditor({ account, save, t }: {
     <form className={css.rows} onSubmit={(event) => { event.preventDefault(); void submit() }}>
       <label className={css.copy}>{t('profile.affiliation')}
         <input autoComplete="off" className={css.input} maxLength={80} required disabled={busy} value={draft.affiliation}
-          onChange={event => setDraft({ ...draft, affiliation: event.target.value })} />
+          onChange={(event) => { setDraft({ ...draft, affiliation: event.target.value }) }} />
       </label>
       <label className={css.copy}>{t('profile.name')}
         <input autoComplete="off" className={css.input} maxLength={32} required disabled={busy} value={draft.name}
-          onChange={event => setDraft({ ...draft, name: event.target.value })} />
+          onChange={(event) => { setDraft({ ...draft, name: event.target.value }) }} />
       </label>
       {failed && <span role="alert">{t('profile.error')}</span>}
       <div className={css.row}>
-        <Button type="button" variant="outline" disabled={busy} onClick={() => setDraft(null)}>{t('profile.cancel')}</Button>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => { setDraft(null) }}>{t('profile.cancel')}</Button>
         <Button type="submit" disabled={!ready || busy}>{t('profile.save')}</Button>
       </div>
     </form>

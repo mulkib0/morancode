@@ -141,7 +141,10 @@ export async function mountWorld(ctx: Context): Promise<void> {
   const account = await readAccount()
   const store = createWorldStore(worldStorageKey(account?.username ?? null))
   const accountName = createSnapshotStore<string | null>(account?.name ?? null)
-  ctx.effect(() => window.moran?.onAccountChanged?.(value => accountName.set(value.name)), 'moran-world: profile')
+  ctx.effect(() => {
+    const unsubscribe = window.moran?.onAccountChanged?.((value) => { accountName.set(value.name) })
+    return () => { unsubscribe?.() }
+  }, 'moran-world: profile')
   const link = createPlazaLink()
   const speech = createSnapshotStore<WorldSpeech | null>(null)
   const notice = createSnapshotStore<WorldNotice | null>(null)

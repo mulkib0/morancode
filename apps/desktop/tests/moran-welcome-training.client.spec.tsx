@@ -167,7 +167,7 @@ describe('환영 창: 연수 코드로 시작', () => {
     fireEvent.click(document.getElementById('training-back')!)
     expect(view.input().value).toBe('ABC-123')
     await view.submitForm()
-    expect((screen.getByLabelText(ko.participant) as HTMLInputElement).value).toBe('이수진')
+    expect(screen.getByLabelText<HTMLInputElement>(ko.participant).value).toBe('이수진')
   })
 
   it('한 번만 내고, 확인하는 동안 단추를 잠근 뒤, 성공하면 여는 중 상태를 보인다', async () => {
@@ -184,7 +184,7 @@ describe('환영 창: 연수 코드로 시작', () => {
     await act(async () => { reply.resolve({ ok: true }); await Promise.resolve() })
     expect(view.visible('training-page')).toBe(true)
     expect(document.getElementById('training-status')?.textContent).toBe(ko.localOpening)
-    expect((screen.getByLabelText(ko.participant) as HTMLInputElement).readOnly).toBe(true)
+    expect(screen.getByLabelText<HTMLInputElement>(ko.participant).readOnly).toBe(true)
     expect(view.submit().disabled).toBe(true)
     expect((document.getElementById('training-back') as HTMLButtonElement).disabled).toBe(true)
     // 그 사이 온 로그인 상태가 화면을 되돌리지 않는다.
