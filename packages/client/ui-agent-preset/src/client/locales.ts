@@ -34,6 +34,7 @@ export type AgentPresetSettingsKey =
   | 'close'
   | 'creatorDraft'
   | 'createPlugin'
+  | 'createPluginShort'
   | 'createPluginDescription'
   | 'createPluginChecking'
   | 'createPluginUnavailable'
@@ -82,6 +83,7 @@ export const en: Record<AgentPresetSettingsKey, string> = {
 
   creatorDraft: 'Let the agent help me create a preset',
   createPlugin: 'Let the agent create a plugin',
+  createPluginShort: 'Create plugin',
   createPluginDescription: 'Enter Creator mode and make your own MoRanCode plugin',
   createPluginChecking: 'Checking whether Creator mode is available',
   createPluginUnavailable: 'Temporarily unavailable. Reopen this menu to retry',
@@ -128,6 +130,7 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
 
   creatorDraft: '让 Agent 帮我创建预设模式',
   createPlugin: '让 Agent 创建插件',
+  createPluginShort: '创建插件',
   createPluginDescription: '进入创造模式，制作属于你的 MoRanCode 插件',
   createPluginChecking: '正在确认创造模式是否可用',
   createPluginUnavailable: '暂时不可用，请重新打开菜单重试',
@@ -173,6 +176,7 @@ export const ja = {
   'close': '閉じる',
   'creatorDraft': 'エージェントにプリセット作成を手伝ってもらう',
   'createPlugin': 'エージェントにプラグインを作成してもらう',
+  'createPluginShort': 'プラグインを作成',
   'createPluginDescription': 'クリエイターモードに入り、独自の MoRanCode プラグインを作成',
   'createPluginChecking': 'クリエイターモードが利用可能か確認中',
   'createPluginUnavailable': '一時的に利用できません。このメニューを開き直して再試行してください',
@@ -222,6 +226,7 @@ export const es = {
 
   creatorDraft: 'Deja que el agente me ayude a crear un preset',
   createPlugin: 'Deje que el agente cree un complemento',
+  createPluginShort: 'Crear complemento',
   createPluginDescription: 'Ingrese al modo Creador y cree su propio complemento MoRanCode',
   createPluginChecking: 'Comprobando si el modo Creador está disponible',
   createPluginUnavailable: 'Temporalmente no disponible. Vuelve a abrir este menú para volver a intentarlo.',
@@ -272,6 +277,7 @@ export const fr = {
 
   creatorDraft: "Laissez l'agent m'aider à créer un préréglage",
   createPlugin: "Laissez l'agent créer un plugin",
+  createPluginShort: 'Créer un plugin',
   createPluginDescription: 'Entrez en mode Créateur et créez votre propre plugin MoRanCode',
   createPluginChecking: 'Vérifier si le mode Créateur est disponible',
   createPluginUnavailable: 'Temporairement indisponible. Rouvrez ce menu pour réessayer',
@@ -322,6 +328,7 @@ export const de = {
 
   creatorDraft: 'Lassen Sie sich vom Agenten beim Erstellen einer Voreinstellung helfen',
   createPlugin: 'Lassen Sie den Agenten ein Plugin erstellen',
+  createPluginShort: 'Plugin erstellen',
   createPluginDescription: 'Wechseln Sie in den Erstellermodus und erstellen Sie Ihr eigenes MoRanCode-Plugin',
   createPluginChecking: 'Prüfen, ob der Creator-Modus verfügbar ist',
   createPluginUnavailable: 'Vorübergehend nicht verfügbar. Öffnen Sie dieses Menü erneut, um es erneut zu versuchen',
@@ -372,6 +379,7 @@ export const ru = {
 
   creatorDraft: 'Позвольте агенту помочь мне создать пресет',
   createPlugin: 'Позвольте агенту создать плагин',
+  createPluginShort: 'Создать плагин',
   createPluginDescription: 'Войдите в режим Creator и создайте свой собственный плагин MoRanCode.',
   createPluginChecking: 'Проверка доступности режима Creator',
   createPluginUnavailable: 'Временно недоступен. Откройте это меню еще раз, чтобы повторить попытку.',
@@ -422,6 +430,7 @@ export const pt = {
 
   creatorDraft: 'Deixe o agente me ajudar a criar uma predefinição',
   createPlugin: 'Deixe o agente criar um plugin',
+  createPluginShort: 'Criar plug-in',
   createPluginDescription: 'Entre no modo Criador e crie seu próprio plug-in MoRanCode',
   createPluginChecking: 'Verificando se o modo Criador está disponível',
   createPluginUnavailable: 'Temporariamente indisponível. Reabra este menu para tentar novamente',

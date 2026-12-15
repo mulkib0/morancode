@@ -47,6 +47,7 @@
   "close": "닫기",
   "creatorDraft": "에이전트와 함께 프리셋 만들기",
   "createPlugin": "에이전트로 플러그인 만들기",
+  "createPluginShort": "플러그인 만들기",
   "createPluginDescription": "제작 모드로 들어가 나만의 MoRanCode 플러그인을 만들어 보세요",
   "createPluginChecking": "제작 모드를 사용할 수 있는지 확인하는 중",
   "createPluginUnavailable": "일시적으로 사용할 수 없어요. 이 메뉴를 다시 열어 시도하세요",
