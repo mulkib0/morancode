@@ -66,6 +66,7 @@ export type { PluginManagerFace } from './manager-store.ts'
 export type { PluginManagerLocaleKey } from './locales.ts'
 export type {
   ConfigPageForm, PluginActivationOwnerProps, PluginAddActionsProps, PluginTabInstall, PluginTabProps, PluginTabUpdate,
+  PluginToolbarActionsProps,
   PluginConfigViewProps, PluginDetailProps, PluginItemViewProps, PluginPackageRef, PluginRowRef, PluginsSubject,
 } from './slot-contract.ts'
 
@@ -137,6 +138,7 @@ export function apply(ctx: ClientContext): void {
         inject: () => ({ ...face, createHeaderRef: createPluginHeaderRef }),
         children: {
           'plugins.add.actions': { kind: 'list', scope: 'root' },
+          'plugins.toolbar.actions': { kind: 'list', scope: 'root' },
           'plugins.tab': { kind: 'list', scope: 'root' },
           'plugins.item': { kind: 'list', scope: 'root' },
           'plugins.group': { kind: 'list', scope: 'root' },
