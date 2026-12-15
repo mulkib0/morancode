@@ -123,7 +123,7 @@ extern "C" void CALLBACK ShowRestartStatusW(HWND, HINSTANCE instance, LPWSTR raw
     HWND window = CreateDialogIndirectParamW(instance, &layout.dialog, nullptr, restart_status::Dialog, 0);
     if (!window) return;
     // MoRan: product name.
-    SetWindowTextW(window, L"MoRanCode Desktop");
+    SetWindowTextW(window, L"MoRanCode");
     const DWORD style = WS_CHILD | WS_VISIBLE;
     HWND image = CreateWindowW(L"STATIC", L"", style | SS_ICON, 0,0,0,0, window,
         reinterpret_cast<HMENU>(restart_banner::iconId), instance, nullptr);

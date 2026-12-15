@@ -52,6 +52,18 @@ export function directoryInstallerExits(source) {
   return source.replaceAll(/^(\s*)Quit\s*$/gm, '$1!ifndef BUILD_UNINSTALLER\n$1Call dshCleanupDirectories\n$1!endif\n$1Quit')
 }
 
+/**
+ * MoRan: name the installer, not the application, in the installer's version resource.
+ * @param {readonly string[]} keys - Upstream `VIAddVersionKey` arguments for the installer.
+ * @param {string} productName - Product name.
+ * @returns {string[]} Keys whose FileDescription reads `<product> Installer`.
+ */
+export function installerVersionKey(keys, productName) {
+  const described = keys.filter(key => /^\/LANG=\d+ FileDescription "/.test(key))
+  if (described.length !== 1) throw new Error('Desktop NSIS version keys changed: FileDescription')
+  return keys.map(key => key === described[0] ? key.replace(/FileDescription ".*"$/, `FileDescription "${productName} Installer"`) : key)
+}
+
 /** Install the build-only NSIS adapter without replacing electron-builder's signed bootstrap path. */
 export function installWindowsDirectoryInstaller() {
   // The package entry initializes the platform classes before their mutually dependent leaves.
@@ -61,6 +73,13 @@ export function installWindowsDirectoryInstaller() {
   const prototype = NsisTarget.prototype
   if (prototype[patched]) return
   prototype[patched] = true
+  // MoRan: the uninstaller build (BUILD_UNINSTALLER) keeps the application description.
+  const makensis = prototype.executeMakensis
+  prototype.executeMakensis = function (defines, commands, ...args) {
+    const named = 'BUILD_UNINSTALLER' in defines ? commands
+      : { ...commands, VIAddVersionKey: installerVersionKey(commands.VIAddVersionKey, this.packager.appInfo.productName) }
+    return makensis.call(this, defines, named, ...args)
+  }
   const compute = prototype.computeFinalScript
   prototype.computeFinalScript = async function (source, ...args) {
     const directory = join(this.outDir, '.nsis-directory-installer')

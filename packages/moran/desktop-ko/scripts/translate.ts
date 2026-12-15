@@ -92,7 +92,7 @@ function glossaryText(): string {
 
 function buildPrompt(ns: string, pkg: string, part: number, parts: number, en: Dict, glossary: string): string {
   return [
-    '너는 데스크톱 앱 "MoRanCode Desktop"의 화면 문구를 영어에서 한국어로 옮긴다. 학교 교사가 쓰는 AI 작업 에이전트 앱이다(작업 폴더의 파일을 읽고 고치고 명령을 실행한다).',
+    '너는 데스크톱 앱 "MoRanCode"의 화면 문구를 영어에서 한국어로 옮긴다. 학교 교사가 쓰는 AI 작업 에이전트 앱이다(작업 폴더의 파일을 읽고 고치고 명령을 실행한다).',
     '',
     '## 옮길 문구가 쓰이는 곳',
     `- 패키지: ${pkg} — ${PACKAGE_CONTEXT[pkg] ?? '앱 화면'}`,

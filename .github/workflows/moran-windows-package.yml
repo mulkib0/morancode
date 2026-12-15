@@ -1,7 +1,7 @@
 # 초안(2026-12-08, t0-win 후속 1). 오케스트레이터가 브랜치 ci/moran-windows-package 의
 # .github/workflows/moran-windows-package.yml 로 올려 푸시로 먼저 돌리고, 빌드가 되면 main 에 PR 로 넣는다.
 #
-# MoRanCode Desktop Windows x64 서명 없는(unsigned) NSIS 설치 파일을 GitHub 호스팅 러너에서 만들어
+# MoRanCode Windows x64 서명 없는(unsigned) NSIS 설치 파일을 GitHub 호스팅 러너에서 만들어
 # Actions artifact 로 남긴다. R2(dl.moran.school) 올리기는 하지 않는다(올리기-절차.md 를 따로 실행한다).
 #
 # 도는 때:
@@ -146,8 +146,8 @@ jobs:
       - name: 9. Resolve MoRan app version and installer names
         id: moran
         run: |
-          # 빌드 이름은 moran-app.mjs 의 규칙 그대로(morancode-desktop-<앱 버전>-win-x64-unsigned.exe),
-          # 공개 이름은 -unsigned 를 뺀 것(morancode-desktop-<앱 버전>-win-x64.exe). 바이트는 같다.
+          # 빌드 이름은 moran-app.mjs 의 규칙 그대로(MoRanCode-Installer-<앱 버전>-win-x64-unsigned.exe),
+          # 공개 이름은 -unsigned 를 뺀 것(MoRanCode-Installer-<앱 버전>-win-x64.exe). 바이트는 같다.
           node --input-type=module -e "const m = await import('./apps/desktop/scripts/moran-app.mjs'); const fs = await import('node:fs'); const v = m.MORAN_APP_VERSION; const file = m.moranArtifactName(v, 'win-x64', '-unsigned', 'exe'); const pub = m.moranArtifactName(v, 'win-x64', '', 'exe'); fs.appendFileSync(process.env.GITHUB_OUTPUT, 'version=' + v + '\nfile=' + file + '\npublic=' + pub + '\n'); console.log(v, file, pub)"
           exit $LASTEXITCODE
 

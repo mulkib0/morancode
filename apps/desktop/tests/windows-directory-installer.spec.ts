@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
-import { directoryInstallerExits, directoryInstallSection, directoryUninstaller } from '../scripts/windows-directory-installer.mjs'
+import { directoryInstallerExits, directoryInstallSection, directoryUninstaller, installerVersionKey } from '../scripts/windows-directory-installer.mjs'
 
 const require = createRequire(import.meta.url)
 const section = readFileSync(join(dirname(require.resolve('app-builder-lib/package.json')),
@@ -49,3 +49,11 @@ it.each(['!include installer.nsh', '!insertmacro setLinkVars', '!insertmacro ins
     expect(() => directoryInstallSection(`${section}\n${point}`)).toThrow('Desktop NSIS template changed')
   },
 )
+
+it('names the installer in its own version resource and leaves the other keys alone', () => {
+  const keys = ['/LANG=1042 ProductName "MoRanCode"', '/LANG=1042 FileDescription "MoRanCode"', '/LANG=1042 FileVersion "1.0.0"']
+  expect(installerVersionKey(keys, 'MoRanCode')).toEqual(
+    ['/LANG=1042 ProductName "MoRanCode"', '/LANG=1042 FileDescription "MoRanCode Installer"', '/LANG=1042 FileVersion "1.0.0"'])
+  expect(() => installerVersionKey(keys.slice(0, 1), 'MoRanCode')).toThrow('version keys changed')
+  expect(() => installerVersionKey([...keys, keys[1]!], 'MoRanCode')).toThrow('version keys changed')
+})

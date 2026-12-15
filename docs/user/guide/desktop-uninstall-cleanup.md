@@ -1,8 +1,8 @@
-# Uninstall MoRanCode Desktop
+# Uninstall MoRanCode
 
 English | [中文](desktop-uninstall-cleanup.zh.md)
 
-Use this guide to uninstall MoRanCode Desktop on macOS or Windows. Local data cleanup is optional.
+Use this guide to uninstall MoRanCode on macOS or Windows. Local data cleanup is optional.
 
 ## 1. Uninstall the app
 
@@ -10,10 +10,10 @@ Finish any `morancode` commands running in a terminal. If you installed the `mor
 
 To remove your MoRan sign-in as well, sign out under Settings → Account (설정 → 계정) before uninstalling. Signing out asks the server to end the sign-in and deletes the local sign-in file. Other MoRan tools on this computer that share that file, such as the MoRan CLI, are signed out too. Conversations are kept.
 
-Quit MoRanCode Desktop, then uninstall it using your platform's procedure:
+Quit MoRanCode, then uninstall it using your platform's procedure:
 
-- **macOS:** Delete `MoRanCode Desktop` from Applications in Finder.
-- **Windows:** Uninstall **MoRanCode Desktop** through Settings → Apps → Installed apps on Windows 11, or Control Panel → Programs → Programs and Features.
+- **macOS:** Delete `MoRanCode` from Applications in Finder. Versions up to 1.0.104 are named `MoRanCode Desktop` there.
+- **Windows:** Uninstall **MoRanCode** through Settings → Apps → Installed apps on Windows 11, or Control Panel → Programs → Programs and Features.
 
 Uninstalling the app keeps conversations, plugins, settings, the sign-in, and working folders.
 
@@ -25,8 +25,8 @@ The scripts permanently delete the following for every account on this computer 
 
 - App data, including conversations, plugins, settings, and caches: `~/.moran/accounts/<key>/desktop` and `~/.moran/local/desktop`, plus the `dsh` folder or link next to each, left by older versions.
 - The marker that opens the app without signing in: `~/.moran/desktop-local-start.json`.
-- Window data, logs, and window preferences on macOS: `~/Library/Application Support/morancode-desktop`, `~/Library/Logs/MoRanCode Desktop`, and `~/Library/Preferences/school.moran.morancode.plist`.
-- Window data and updater downloads on Windows: the `morancode-desktop` folders under `%APPDATA%` and `%LOCALAPPDATA%`, and `%APPDATA%\MoRanCode Desktop`.
+- Window data, logs, and window preferences on macOS: `~/Library/Application Support/morancode-desktop`, `~/Library/Logs/MoRanCode` (`~/Library/Logs/MoRanCode Desktop` for versions up to 1.0.104), and `~/Library/Preferences/school.moran.morancode.plist`.
+- Window data and updater downloads on Windows: the `morancode-desktop` folders under `%APPDATA%` and `%LOCALAPPDATA%`.
 
 Deleted conversations cannot be recovered. Before running a script, download any conversation you want to keep with **대화 기록 내려받기** (Download conversation) in the conversation header menu, and make sure no one else's account on this computer still needs its conversations. If you set `MORAN_HOME`, replace `~/.moran` in the script with that folder.
 
@@ -45,6 +45,7 @@ done
 rm -rf -- \
   "$moran/desktop-local-start.json" \
   "$HOME/Library/Application Support/morancode-desktop" \
+  "$HOME/Library/Logs/MoRanCode" \
   "$HOME/Library/Logs/MoRanCode Desktop" \
   "$HOME/Library/Preferences/school.moran.morancode.plist"
 '
@@ -66,7 +67,6 @@ foreach ($parent in $parents) {
 $targets += @(
     (Join-Path $moran 'desktop-local-start.json'),
     (Join-Path $env:APPDATA 'morancode-desktop'),
-    (Join-Path $env:APPDATA 'MoRanCode Desktop'),
     (Join-Path $env:LOCALAPPDATA 'morancode-desktop-updater')
 )
 foreach ($path in $targets) {
@@ -84,7 +84,7 @@ foreach ($path in $targets) {
 
 ## 3. Remove the sign-in and working folders
 
-This step is optional and has no script, because these files may matter outside MoRanCode Desktop.
+This step is optional and has no script, because these files may matter outside MoRanCode.
 
 - **Sign-in:** If you did not sign out before uninstalling, delete `~/.moran/credentials.json` (`%USERPROFILE%\.moran\credentials.json` on Windows). Other MoRan tools on this computer that use this file, such as the MoRan CLI, are signed out too. Deleting the file does not end the sign-in on the server; signing out in the app does.
 - **Working folders:** Files the agent created or edited stay where they are. A new task without a chosen folder uses `MoRanCode/default-workspace` in your Documents folder. Open it and check its contents before deleting it. Folders you chose for tasks belong to you; neither the app nor these steps delete them.

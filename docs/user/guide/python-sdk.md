@@ -2,7 +2,7 @@
 
 English | [中文](python-sdk.zh.md)
 
-> **Note:** This is the Python SDK of upstream [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness), kept here as it came with the fork. MoRanCode Desktop does not ship or use it. The package names (`deepseek-harness-sdk`), the `dsh` command, and the DeepSeek endpoints described here belong to upstream.
+> **Note:** This is the Python SDK of upstream [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness), kept here as it came with the fork. MoRanCode does not ship or use it. The package names (`deepseek-harness-sdk`), the `dsh` command, and the DeepSeek endpoints described here belong to upstream.
 
 This tutorial installs the published Python SDK, runs the shipped standalone minimal profile, and shows how to customize the same `dsh` profile from your own program.
 

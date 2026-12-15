@@ -118,6 +118,7 @@ FunctionEnd
 !insertmacro InstallerValidatePathFunction ""
 
 ; A new installation requires an empty directory; updates require the registered executable.
+; MoRan: a release installed before the product was renamed registered the earlier executable name.
 Function InstallerPreflight
     Call InstallerValidatePath
     ${If} $InstallerError != ""
@@ -125,8 +126,14 @@ Function InstallerPreflight
     ${EndIf}
     StrCpy $INSTDIR $InstallerPath
     ReadRegStr $0 HKCU "${INSTALL_REGISTRY_KEY}" "InstallLocation"
-    ${If} $0 != $INSTDIR
-    ${OrIfNot} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+    StrCpy $2 ""
+    ${If} $0 == $INSTDIR
+        ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+        ${OrIf} ${FileExists} "$INSTDIR\${MORAN_LEGACY_PRODUCT_FILENAME}.exe"
+            StrCpy $2 "registered"
+        ${EndIf}
+    ${EndIf}
+    ${If} $2 == ""
         FindFirst $0 $1 "$INSTDIR\*.*"
         ${DoWhile} $1 != ""
             ${If} $1 != "."

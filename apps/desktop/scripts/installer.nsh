@@ -3,6 +3,9 @@
 !include "FileFunc.nsh"
 !define INSTALLER_SOURCE_DIR "${__FILEDIR__}\..\installer"
 !define /ifndef INSTALLER_BUILD_DIR "${__FILEDIR__}\..\.desktop-build\targets\win-x64\installer-ui"
+; MoRan: releases before the product was renamed to MoRanCode installed a directory, an executable and shortcuts
+; under this name (scripts/moran-app.mjs MORAN_LEGACY_PRODUCT_NAME).
+!define /ifndef MORAN_LEGACY_PRODUCT_FILENAME "MoRanCode Desktop"
 
 ManifestDPIAware true
 !ifndef BUILD_UNINSTALLER
@@ -21,12 +24,47 @@ ManifestDPIAware true
     !include "${INSTALLER_SOURCE_DIR}\uninstall.nsh"
   !endif
   !ifndef BUILD_UNINSTALLER
+    ; MoRan: the installer names itself "<product> Installer" (scripts/moran-app.mjs MORAN_INSTALLER_NAME); the
+    ; version resource carries the same name (scripts/windows-directory-installer.mjs).
+    Caption "${PRODUCT_NAME} Installer"
+    ; MoRan: the registered directory of an installation that still carries the earlier product name, else empty.
+    Var MoranLegacyDirectory
     !include "${INSTALLER_SOURCE_DIR}\theme.nsh"
     !include "${INSTALLER_SOURCE_DIR}\pages.nsh"
     !include "${INSTALLER_SOURCE_DIR}\lifecycle.nsh"
     Function InstallerCheckAppRunning
       !insertmacro customCheckAppRunning
     FunctionEnd
+  !endif
+!macroend
+
+; MoRan: an installation made under the earlier product name is replaced, and its default directory follows the
+; new name: installing beside it makes the install section run the earlier uninstaller, which removes that
+; directory and its shortcuts. A directory the user named, or an occupied sibling, is replaced in place.
+!macro MoranAdoptLegacyInstallation
+  StrCpy $MoranLegacyDirectory ""
+  ${If} ${FileExists} "$INSTDIR\${MORAN_LEGACY_PRODUCT_FILENAME}.exe"
+  ${AndIfNot} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+    StrCpy $MoranLegacyDirectory $INSTDIR
+    ${GetFileName} "$INSTDIR" $0
+    ${If} $0 == "${MORAN_LEGACY_PRODUCT_FILENAME}"
+      ${GetParent} "$INSTDIR" $1
+      ${IfNot} ${FileExists} "$1\${APP_FILENAME}\*.*"
+        StrCpy $INSTDIR "$1\${APP_FILENAME}"
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+; $R0 is 0 while the application runs, 1 when it does not, and negative when the process list cannot be read.
+!macro MoranFindApplication
+  System::Call '$PLUGINSDIR\window-frame.dll::InstallerFindProcess(w "$INSTDIR\${APP_EXECUTABLE_FILENAME}") i.R0 ?c'
+  !ifndef BUILD_UNINSTALLER
+    ; MoRan: the release being replaced can still run under the earlier executable name.
+    ${If} $R0 > 0
+    ${AndIf} $MoranLegacyDirectory != ""
+      System::Call '$PLUGINSDIR\window-frame.dll::InstallerFindProcess(w "$MoranLegacyDirectory\${MORAN_LEGACY_PRODUCT_FILENAME}.exe") i.R0 ?c'
+    ${EndIf}
   !endif
 !macroend
 
@@ -45,6 +83,7 @@ ManifestDPIAware true
   !insertmacro setInstallModePerUser
   StrCpy $hasPerMachineInstallation 0
   StrCpy $hasPerUserInstallation 1
+  !insertmacro MoranAdoptLegacyInstallation
   StrCpy $InstallerPath $INSTDIR
   StrCpy $InstallerTheme "auto"
   ${GetParameters} $0
@@ -157,7 +196,7 @@ ManifestDPIAware true
   ${If} ${Silent}
     StrCpy $1 0
   ${EndIf}
-  System::Call '$PLUGINSDIR\window-frame.dll::InstallerReportExtractFailure(p $HWNDPARENT, i R0, w "${Archive}", w "$dshNewDirectory", w "$PLUGINSDIR\extract.log", w r0, i r1, w "$(^SetupCaption)", w "$(INSTALLER_EXTRACT_FAILED)", w "$(INSTALLER_EXTRACT_HINT)", w "$(INSTALLER_EXTRACT_COPY)", w "$(INSTALLER_EXTRACT_EXPAND)", w "$(INSTALLER_EXTRACT_COLLAPSE)", w "$(INSTALLER_EXTRACT_SAVED)", w "$(INSTALLER_EXTRACT_UNSAVED)", w "$(INSTALLER_EXTRACT_COPIED)") i.r2 ?c'
+  System::Call '$PLUGINSDIR\window-frame.dll::InstallerReportExtractFailure(p $HWNDPARENT, i R0, w "${Archive}", w "$dshNewDirectory", w "$PLUGINSDIR\extract.log", w r0, i r1, w "$(^Caption)", w "$(INSTALLER_EXTRACT_FAILED)", w "$(INSTALLER_EXTRACT_HINT)", w "$(INSTALLER_EXTRACT_COPY)", w "$(INSTALLER_EXTRACT_EXPAND)", w "$(INSTALLER_EXTRACT_COLLAPSE)", w "$(INSTALLER_EXTRACT_SAVED)", w "$(INSTALLER_EXTRACT_UNSAVED)", w "$(INSTALLER_EXTRACT_COPIED)") i.r2 ?c'
   ${If} $2 == 1
     DetailPrint $0
   ${EndIf}
@@ -175,13 +214,13 @@ ManifestDPIAware true
     InitPluginsDir
     File "/oname=$PLUGINSDIR\window-frame.dll" "${INSTALLER_BUILD_DIR}\window-frame.dll"
   !endif
-  System::Call '$PLUGINSDIR\window-frame.dll::InstallerFindProcess(w "$INSTDIR\${APP_EXECUTABLE_FILENAME}") i.R0 ?c'
+  !insertmacro MoranFindApplication
   ${If} $R0 == 0
     ${If} ${isUpdated}
       StrCpy $R1 0
       ${DoWhile} $R0 == 0
         Sleep 250
-        System::Call '$PLUGINSDIR\window-frame.dll::InstallerFindProcess(w "$INSTDIR\${APP_EXECUTABLE_FILENAME}") i.R0 ?c'
+        !insertmacro MoranFindApplication
         IntOp $R1 $R1 + 1
         ${If} $R1 >= 40
           ${ExitDo}
@@ -219,7 +258,7 @@ ManifestDPIAware true
   ${If} $dshRestoreError != 0
     StrCpy $3 "$(INSTALLER_DIRECTORY_RESTORE_HINT)"
   ${EndIf}
-  System::Call '$PLUGINSDIR\window-frame.dll::InstallerReportDirectoryFailure(p $HWNDPARENT, i $dshDirectoryError, w "$dshDirectorySource", w "$dshDirectoryDestination", i $dshRestoreError, w "$dshOldDirectory", w "$PLUGINSDIR\directory-operations.log", w r0, i r1, w "$(^SetupCaption)", w "$(INSTALLER_DIRECTORY_FAILED)", w r3, w "$(INSTALLER_EXTRACT_COPY)", w "$(INSTALLER_EXTRACT_EXPAND)", w "$(INSTALLER_EXTRACT_COLLAPSE)", w "$(INSTALLER_EXTRACT_SAVED)", w "$(INSTALLER_EXTRACT_UNSAVED)", w "$(INSTALLER_EXTRACT_COPIED)") i.r2 ?c'
+  System::Call '$PLUGINSDIR\window-frame.dll::InstallerReportDirectoryFailure(p $HWNDPARENT, i $dshDirectoryError, w "$dshDirectorySource", w "$dshDirectoryDestination", i $dshRestoreError, w "$dshOldDirectory", w "$PLUGINSDIR\directory-operations.log", w r0, i r1, w "$(^Caption)", w "$(INSTALLER_DIRECTORY_FAILED)", w r3, w "$(INSTALLER_EXTRACT_COPY)", w "$(INSTALLER_EXTRACT_EXPAND)", w "$(INSTALLER_EXTRACT_COLLAPSE)", w "$(INSTALLER_EXTRACT_SAVED)", w "$(INSTALLER_EXTRACT_UNSAVED)", w "$(INSTALLER_EXTRACT_COPIED)") i.r2 ?c'
   ${If} $2 == 1
     DetailPrint $0
   ${EndIf}
@@ -251,6 +290,16 @@ ManifestDPIAware true
   ${EndIf}
   ; Standard uninstall-entry metadata read by inventory tools; the upstream template records it only under its private key.
   WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" InstallLocation "$INSTDIR"
+  ; MoRan: replacing a release in place runs no uninstaller, so shortcuts registered under an earlier name would
+  ; stay behind and point at an executable that is gone.
+  ${If} $oldDesktopLink != $newDesktopLink
+    WinShell::UninstShortcut "$oldDesktopLink"
+    Delete "$oldDesktopLink"
+  ${EndIf}
+  ${If} $oldStartMenuLink != $newStartMenuLink
+    WinShell::UninstShortcut "$oldStartMenuLink"
+    Delete "$oldStartMenuLink"
+  ${EndIf}
   ${If} $0 == 1
     SetErrors
   ${Else}

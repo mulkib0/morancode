@@ -113,4 +113,5 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'feature', title: '모란 마을: 작품 완성 알림과 전시관(걸기·다시 열기)' },
   { kind: 'feature', title: '모란 마을: 장소 이동·대화 서재·이용 안내 창' },
   { kind: 'feature', title: '모란 마을: 플러그인 화면에서 마을 끄기·켜기' },
+  { kind: 'feature', title: '이름을 MoRanCode로 통일: 실행 파일·설치 폴더·바로가기·제거 항목은 MoRanCode, 설치 파일은 MoRanCode Installer(옛 이름 설치본은 덮어 깔면 옮겨 감)' },
 ])
