@@ -95,7 +95,7 @@ const READY: PluginManagerState = {
  * (a list slot's cell is empty), the view asked for — `detail` for a detail
  * contribution — and the owner props.
  */
-type SlotBodies = Record<string, (view: 'summary' | 'value' | 'page' | 'activation' | 'detail' | 'add' | 'tab', owner: unknown, form?: ConfigPageForm) => ReactNode>
+type SlotBodies = Record<string, (view: 'summary' | 'value' | 'page' | 'activation' | 'detail' | 'add' | 'tab' | 'icon', owner: unknown, form?: ConfigPageForm) => ReactNode>
 
 /** The subject a detail contribution was rendered with. */
 function subjectOf(owner: unknown): PluginsSubject | undefined {
@@ -192,6 +192,8 @@ function renderTab(
     renderSlot: (name, owner, opts) => {
       // A card's value phrase is its own fixture body (`<slot>:<id>#value`), so summary-or-form bodies stay as they are.
       if ('view' in owner && owner.view === 'value') return bodies[`${name}:${opts?.only ?? ''}#value`]?.('value', owner) ?? null
+      // MoRan: a grouped entry's own picture is its own fixture body too (`<slot>:<id>#icon`).
+      if ('view' in owner && owner.view === 'icon') return bodies[`${name}:${opts?.only ?? ''}#icon`]?.('icon', owner) ?? null
       const body = bodies[`${name}:${opts?.only ?? opts?.entryKey ?? ''}`]
       if (body === undefined) return null
       if (name === 'plugins.bundle.activation') return body('activation', owner)
@@ -1247,6 +1249,33 @@ describe('PluginManagerPage', () => {
     expect(screen.getByText(zh.metadataError.replace('{error}', error))).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: zh.backToPackage.replace('{name}', '个人工具') }))
     expect(screen.getByRole('heading', { level: 3 }).textContent).toBe('个人工具')
+  })
+
+  it('lists the official plugins a group claims under its own heading above the basic group (MoRan)', () => {
+    renderTab(
+      { packages: [pkg()] },
+      {
+        items: [{ id: 'bash', label: 'Shell' }, { id: 'village/greenhouse', label: 'Greenhouse' }, { id: 'village/town', label: 'Town' }],
+        groups: [{ id: 'village', label: 'Village plugins' }, { id: 'empty', label: 'Nobody' }],
+      },
+      {
+        'plugins.item:bash#icon': () => <i data-asked-icon="bash" />,
+        'plugins.item:village/greenhouse#icon': () => <img alt="greenhouse picture" />,
+        'plugins.item:village/greenhouse': view => view === 'summary' ? 'Grows plants.' : null,
+      },
+    )
+    expect([...document.querySelectorAll('[data-plugin-group]')].map(group => group.getAttribute('data-plugin-group')))
+      .toEqual(['village', 'basic', 'bundles'])
+    const village = document.querySelector('[data-plugin-group="village"]') as HTMLElement
+    expect(within(village).getByRole('heading', { name: 'Village plugins' })).toBeTruthy()
+    expect(within(village).getAllByRole('listitem').map(card => card.getAttribute('data-plugin-item'))).toEqual(['village/greenhouse', 'village/town'])
+    const basic = document.querySelector('[data-plugin-group="basic"]') as HTMLElement
+    expect(within(basic).getAllByRole('listitem').map(card => card.getAttribute('data-plugin-item'))).toEqual(['bash'])
+    // A grouped entry draws its own picture in the card's icon place; the others keep the page's artwork.
+    const greenhouse = village.querySelector('[data-plugin-item="village/greenhouse"]') as HTMLElement
+    expect(greenhouse.querySelector('img[alt="greenhouse picture"]')).toBeTruthy()
+    expect(within(greenhouse).getByText('Grows plants.')).toBeTruthy()
+    expect(document.querySelector('[data-asked-icon]')).toBeNull()
   })
 
   describe('configuration pages', () => {

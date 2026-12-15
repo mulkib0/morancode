@@ -96,6 +96,21 @@ describe('로컬 모드(로그인 없이 연 실행)', () => {
     dispose()
     expect(remove.mock.calls.map(([channel]) => channel).sort()).toEqual(Object.values(MORAN_IPC).sort())
   })
+
+  it('저장소 쓰기 채널은 보낸 쪽을 검사한 뒤 그 창 세션의 저장소를 디스크에 쓴다', async () => {
+    const { options } = setup(undefined, 0, { mode: true })
+    const assertSender = vi.fn()
+    const { handle } = ipc
+    handle.mockClear()
+    const dispose = installMoranAccountActions({ ...options, assertSender })
+    const listener = handle.mock.calls.find(([channel]) => channel === MORAN_IPC.flushStorage)?.[1] as (event: unknown) => unknown
+    const flushStorageData = vi.fn()
+    const event = { sender: { session: { flushStorageData } } }
+    await listener(event)
+    expect(assertSender).toHaveBeenCalledWith(event)
+    expect(flushStorageData).toHaveBeenCalledOnce()
+    dispose()
+  })
 })
 
 describe('계정이 사라지는 동작은 로그인 없이 시작하기 표시도 지운다', () => {

@@ -1,0 +1,62 @@
+/* 플러그인 화면 ‘식물 온실’ 줄과 대화 답 아래 ‘내 전시관에 걸기’. 앱 화면 안이라 앱 토큰을 쓴다. */
+.controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.page {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.picture {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  grid-row: span 2;
+  width: 64px;
+  height: 58px;
+  object-fit: contain;
+}
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.pageText {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+}
+
+.tail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.file {
+  max-width: 320px;
+}
+
+.fileName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

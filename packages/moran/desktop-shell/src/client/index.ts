@@ -46,6 +46,11 @@ import { PresetMap } from './PresetMap.tsx'
 import { SettingsLauncher } from './SettingsLauncher.tsx'
 import { de, en, es, fr, ja, ko, pt, ru, zh } from './locales.ts'
 
+// Types for plugins that fill this shell's seats: the re-export keeps contract.ts (the `sidebar.extra` SlotMap entry)
+// and account.ts (the `window.moran` bridge) in the declaration output.
+export type { MoranShellChildSlot } from './contract.ts'
+export type { MoranAccountInfo, MoranDesktopApi } from './account.ts'
+
 /** Dictionary namespace owned by this plugin. */
 const NS = 'moran-shell'
 
@@ -56,7 +61,8 @@ const SIDEBAR_SECTION_INJECT: SidebarSectionInjected = {
 
 /**
  * Child seats of `sidebar`, in ui-sidebar's declaration order
- * (packages/client/ui-sidebar/src/client/index.ts). tests/slot-contract.spec.ts
+ * (packages/client/ui-sidebar/src/client/index.ts), then the one seat MoRan adds
+ * (`sidebar.extra`, sections under the workspace tree). tests/slot-contract.spec.ts
  * fails when upstream declares a seat this list lacks.
  */
 export const SIDEBAR_CHILDREN = {
@@ -68,6 +74,7 @@ export const SIDEBAR_CHILDREN = {
   'sidebar.settings': { kind: 'single', scope: 'root' },
   'sidebar.footer.action': { kind: 'list', scope: 'root' },
   'sidebar.session.action': { kind: 'hoc', scope: 'root' },
+  'sidebar.extra': { kind: 'list', scope: 'root' },
 } as const
 
 /**

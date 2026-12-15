@@ -21,6 +21,14 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     /** MoRan sidebar shell controls. */
     'moran-shell': MoranShellKey
   }
+  interface SlotMap {
+    /**
+     * MoRan: sections under the workspace tree, in `order`. While one is registered the tree keeps at most 36% of the
+     * column and each section scrolls on its own; an entry owns its scroller (`flex: 1 1 auto; min-height: 0`).
+     * Without an entry the sidebar is unchanged.
+     */
+    'sidebar.extra': { kind: 'list'; scope: 'root' }
+  }
 }
 
 /** Opens the settings dialog on one section; the rail settings launcher receives it from the settings shell. */
@@ -72,6 +80,7 @@ export type MoranShellChildSlot =
   | 'sidebar.settings'
   | 'sidebar.footer.action'
   | 'sidebar.session.action'
+  | 'sidebar.extra'
 
 /** Full props of the `sidebar` occupant. */
 export type MoranSidebarProps =

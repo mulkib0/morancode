@@ -1,0 +1,134 @@
+// @vitest-environment jsdom
+/** 마을 상태 저장: 판 확인, 깨진 값 버리기, 계정별 키, 등록 건물의 빈터 하나 규칙. */
+import { afterEach, describe, expect, it } from 'vitest'
+import { createWorldRegistry, standingBuildings, type WorldBuilding } from '../src/client/service.ts'
+import {
+  createWorldStore, DEFAULT_WORLD_STATE, normalizeWorldState, withExhibit, withoutExhibit, withQuest,
+  WORLD_STATE_VERSION, worldStorageKey,
+} from '../src/client/state.ts'
+
+afterEach(() => { localStorage.clear() })
+
+describe('normalizeWorldState', () => {
+  it('starts from the default for missing, foreign, or older values', () => {
+    expect(normalizeWorldState(undefined)).toBe(DEFAULT_WORLD_STATE)
+    expect(normalizeWorldState('broken')).toBe(DEFAULT_WORLD_STATE)
+    expect(normalizeWorldState({ ...DEFAULT_WORLD_STATE, version: 0 })).toBe(DEFAULT_WORLD_STATE)
+  })
+
+  it('keeps valid fields and replaces only the broken ones', () => {
+    const state = normalizeWorldState({
+      version: WORLD_STATE_VERSION,
+      view: 'world',
+      lastWorkView: 'world',
+      splitSize: -4,
+      chatSplitSize: 480,
+      zoom: 9,
+      hero: { x: 600, y: 768, dir: 2 },
+      quests: { hello: 1, studio: 'soon', extra: 3 },
+      exhibits: [{ id: 'a', title: 'T', workspaceId: 'w', sessionId: 's', path: 'p.html', createdAt: 5 }, { id: 'b' }],
+    })
+    expect(state).toEqual({
+      version: WORLD_STATE_VERSION,
+      view: 'world',
+      lastWorkView: 'split',
+      splitSize: null,
+      chatSplitSize: 480,
+      zoom: 1.85,
+      hero: { x: 600, y: 768, dir: 2 },
+      quests: { hello: 1 },
+      guideExpanded: false,
+      exhibits: [{ id: 'a', title: 'T', workspaceId: 'w', sessionId: 's', path: 'p.html', createdAt: 5 }],
+      off: false,
+    })
+  })
+})
+
+describe('createWorldStore', () => {
+  it('persists the whole state under its key and restores it', () => {
+    const key = worldStorageKey('teacher')
+    expect(key).toBe('moran.world.teacher')
+    const first = createWorldStore(key)
+    first.update((draft) => { draft.view = 'work'; draft.lastWorkView = 'work'; draft.hero = { x: 500, y: 700, dir: 1 } })
+    const second = createWorldStore(key)
+    expect(second.getSnapshot()).toMatchObject({ view: 'work', lastWorkView: 'work', hero: { x: 500, y: 700, dir: 1 } })
+  })
+
+  it('starts from the default when the stored value is not JSON or another version', () => {
+    localStorage.setItem('moran.world', '{not json')
+    expect(createWorldStore('moran.world').getSnapshot()).toEqual(DEFAULT_WORLD_STATE)
+    localStorage.setItem('moran.world', JSON.stringify({ version: 99, view: 'world' }))
+    expect(createWorldStore('moran.world').getSnapshot()).toEqual(DEFAULT_WORLD_STATE)
+  })
+
+  it('keys a run without an account apart from account runs', () => {
+    expect(worldStorageKey(null)).toBe('moran.world')
+    expect(worldStorageKey('')).toBe('moran.world')
+  })
+})
+
+describe('world registry', () => {
+  const building = (id: string): WorldBuilding => ({
+    id, label: () => id, image: 'x.webp', lot: 'east-lawn', icon: 'leaf', enter: () => {},
+  })
+
+  it('stands the first building of a lot and drops it with its disposer', () => {
+    const { service, buildings } = createWorldRegistry({ speak: () => {}, say: () => {}, writeRequest: () => {} })
+    const offGreen = service.registerBuilding(building('greenhouse'))
+    service.registerBuilding(building('pond'))
+    expect(standingBuildings(buildings.getSnapshot()).map(item => item.id)).toEqual(['greenhouse'])
+    offGreen()
+    offGreen()
+    expect(standingBuildings(buildings.getSnapshot()).map(item => item.id)).toEqual(['pond'])
+  })
+})
+
+describe('first-step history', () => {
+  it('records a step once and keeps the first time', () => {
+    const once = withQuest(DEFAULT_WORLD_STATE, 'hello', 10)
+    expect(once.quests).toEqual({ hello: 10 })
+    expect(withQuest(once, 'hello', 20)).toBe(once)
+  })
+
+  it('keeps the guide expansion choice through a reload', () => {
+    expect(normalizeWorldState({ ...DEFAULT_WORLD_STATE, guideExpanded: true }).guideExpanded).toBe(true)
+    expect(normalizeWorldState({ ...DEFAULT_WORLD_STATE, guideExpanded: 'yes' }).guideExpanded).toBe(false)
+  })
+
+  it('keeps the village switched off through a reload, and reads older values as on', () => {
+    const offState = normalizeWorldState({ ...DEFAULT_WORLD_STATE, off: true, quests: { hello: 1 }, view: 'world' })
+    expect(offState).toMatchObject({ off: true, quests: { hello: 1 }, view: 'world' })
+    const { off: _, ...older } = DEFAULT_WORLD_STATE
+    expect(normalizeWorldState(older).off).toBe(false)
+    expect(normalizeWorldState({ ...DEFAULT_WORLD_STATE, off: 'yes' }).off).toBe(false)
+  })
+
+  it('reads a value saved before the open-chat square height existed', () => {
+    const { chatSplitSize: _, ...older } = { ...DEFAULT_WORLD_STATE, splitSize: 400 }
+    expect(normalizeWorldState(older)).toMatchObject({ splitSize: 400, chatSplitSize: null })
+  })
+})
+
+describe('exhibits', () => {
+  const work = { title: '빛의 세기와 광합성', workspaceId: 'w1', sessionId: 's1', path: 'sheets/light.html' }
+
+  it('hangs a work, records step 4, and counts the same file once', () => {
+    const first = withExhibit(DEFAULT_WORLD_STATE, work, 100, 'e1')
+    expect(first.exhibit).toEqual({ id: 'e1', ...work, createdAt: 100 })
+    expect(first.state.exhibits).toHaveLength(1)
+    expect(first.state.quests.exhibit).toBe(100)
+    const again = withExhibit(first.state, { ...work, title: '고친 제목', sessionId: 's2' }, 200, 'e2')
+    expect(again.state.exhibits).toEqual([{ id: 'e1', ...work, title: '고친 제목', sessionId: 's2', createdAt: 100 }])
+    expect(again.state.quests.exhibit).toBe(100)
+    const other = withExhibit(again.state, { ...work, workspaceId: 'w2' }, 300, 'e3')
+    expect(other.state.exhibits.map(item => item.id)).toEqual(['e1', 'e3'])
+  })
+
+  it('takes a work down without touching the history', () => {
+    const { state } = withExhibit(DEFAULT_WORLD_STATE, work, 100, 'e1')
+    const down = withoutExhibit(state, 'e1')
+    expect(down.exhibits).toEqual([])
+    expect(down.quests.exhibit).toBe(100)
+    expect(withoutExhibit(down, 'missing')).toBe(down)
+  })
+})

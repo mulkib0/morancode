@@ -105,4 +105,12 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'feature', title: '부팅 화면: 로고 타일 그리기와 한국어 문구' },
   { kind: 'feature', title: '사용자가 쓰는 언어로 답함(불분명하면 한국어)' },
   { kind: 'fix', title: '한국어 밖 언어의 화면·설치기에 남아 있던 DSH·DeepSeek Harness 표기' },
+  { kind: 'feature', title: '모란 마을: 작업·함께 보기·마을 전환 줄' },
+  { kind: 'feature', title: '모란 마을: 걷고 달리고 말을 거는 분수 광장' },
+  { kind: 'feature', title: '모란 마을: 사이드바의 마을 첫걸음과 빠른 이동' },
+  { kind: 'feature', title: '모란 마을: 작업 폴더가 공방으로 섬' },
+  { kind: 'feature', title: '모란 마을: 플러그인 화면에서 켜고 끄는 식물 온실' },
+  { kind: 'feature', title: '모란 마을: 작품 완성 알림과 전시관(걸기·다시 열기)' },
+  { kind: 'feature', title: '모란 마을: 장소 이동·대화 서재·이용 안내 창' },
+  { kind: 'feature', title: '모란 마을: 플러그인 화면에서 마을 끄기·켜기' },
 ])
