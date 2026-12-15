@@ -67,13 +67,13 @@ if (process.argv.includes('--check')) {
 const quote = (s: string): string => `'${s.replace(/\\/g, '\\\\').replace(/'/g, '\\\'').replace(/\n/g, '\\n')}'`
 const region = [
   BEGIN + ' `packages/moran/desktop-ko/scripts/shell.ts`가 쓴다. 손으로 고치지 않는다.',
-  '/** MoRan: Korean shell copy (the MoRanCode Desktop default language). */',
+  '/** MoRan: Korean shell copy (the MoRanCode default language). */',
   'export const ko = {',
   ...Object.entries(ko).map(([k, v]) => `  ${k}: ${quote(v)},`),
   '} satisfies DesktopMessages',
   '',
   '/**',
-  ' * MoRan: MoRanCode Desktop starts in Korean whatever the operating-system languages are;',
+  ' * MoRan: MoRanCode starts in Korean whatever the operating-system languages are;',
   ' * only an explicit language choice changes it.',
   ' * @param _languages - Operating-system languages (ignored).',
   ' * @returns No languages to try before the Korean default.',

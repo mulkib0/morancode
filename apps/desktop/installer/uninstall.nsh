@@ -23,8 +23,8 @@ Function un.CleanData
   ; Only a DSH_HOME published as a Windows environment variable is visible here.
   ReadEnvStr $UnHome DSH_HOME
   ClearErrors
-  StrCpy $UnTarget "$APPDATA\${PRODUCT_FILENAME}"
-  Call un.RemoveData
+  ; MoRan: Electron keeps user data under the package name. The product name MoRanCode is shared with other
+  ; MoRan tools, so a directory of that name under APPDATA is never treated as this application's.
   !ifdef APP_PACKAGE_NAME
     ; Electron derives user data from the package name; a scoped name nests it one directory deeper.
     StrCpy $UnTarget "$APPDATA\${APP_PACKAGE_NAME}"

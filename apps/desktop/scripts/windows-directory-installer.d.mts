@@ -21,5 +21,13 @@ export function directoryInstallerExits(source: string): string
  */
 export function directoryUninstaller(source: string): string
 
+/**
+ * MoRan: name the installer, not the application, in the installer's version resource.
+ * @param keys - Upstream `VIAddVersionKey` arguments for the installer.
+ * @param productName - Product name.
+ * @returns Keys whose FileDescription reads `<product> Installer`.
+ */
+export function installerVersionKey(keys: readonly string[], productName: string): string[]
+
 /** Install the build-only adapter while retaining signed uninstaller generation. */
 export function installWindowsDirectoryInstaller(): void

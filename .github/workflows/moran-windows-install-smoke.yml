@@ -1,7 +1,7 @@
 # 초안(2026-12-08, t2-smoke). 오케스트레이터가 브랜치 ci/moran-windows-package 의
 # .github/workflows/moran-windows-install-smoke.yml 로 올려 푸시로 돌린다.
 #
-# 이미 만든 MoRanCode Desktop Windows x64 unsigned 설치 파일(같은 저장소의 다른 실행이 남긴 artifact)을
+# 이미 만든 MoRanCode Windows x64 unsigned 설치 파일(같은 저장소의 다른 실행이 남긴 artifact)을
 # GitHub 호스팅 windows-2025 에서 실제로 깔고, 띄우고, 지워 본다. 다시 빌드하지 않는다.
 #
 # 도는 때:
@@ -11,6 +11,8 @@
 #
 # 보는 것: SHA-256, 조용한 설치(/S)의 종료 코드·시간·위치·크기, 실행 파일 VersionInfo, 시작 메뉴 바로가기,
 # 제거 항목 레지스트리, morancode.cmd --version, 앱이 60초 살아 있는지와 창·스크린샷, 조용한 제거 뒤 정리.
+# upgrade_from_url 을 주면 그 설치 파일(이름을 MoRanCode 로 줄이기 전의 판)을 먼저 깔고 그 위에 새 판을 깔아,
+# 옛 이름 폴더·바로가기가 남지 않는지도 본다.
 # 보지 못하는 것: SmartScreen(artifact 로 받은 파일에는 Mark-of-the-Web 이 없다), Smart App Control, 사람 눈으로 본 화면.
 #
 # 앱은 로그인 없이 환영 창까지만 띄운다. MORAN_HOME 은 빈 임시 폴더, MORAN_PUBLIC_URL 은 닿지 않는 로컬 주소라
@@ -29,6 +31,11 @@ on:
         type: string
         default: '47991950145'
         required: true
+      upgrade_from_url:
+        description: '먼저 깔아 둘 옛 판 설치 파일 주소(비우면 새로 깔기만 본다). 예: https://dl.moran.school/releases/desktop/v1.0.104/morancode-desktop-1.0.104-win-x64.exe'
+        type: string
+        default: ''
+        required: false
 
 permissions:
   actions: read
@@ -48,8 +55,11 @@ jobs:
     env:
       # push 에는 inputs 가 없어 빈 문자열이 된다. 그때 기본 실행 번호로 푼다.
       SOURCE_RUN_ID: ${{ inputs.run_id || '47991950145' }}
-      # apps/desktop/scripts/moran-app.mjs 의 MORAN_PRODUCT_NAME, MORAN_PUBLISHER.
-      EXPECTED_PRODUCT: MoRanCode Desktop
+      UPGRADE_FROM_URL: ${{ inputs.upgrade_from_url || '' }}
+      # apps/desktop/scripts/moran-app.mjs 의 MORAN_PRODUCT_NAME, MORAN_INSTALLER_NAME, MORAN_LEGACY_PRODUCT_NAME, MORAN_PUBLISHER.
+      EXPECTED_PRODUCT: MoRanCode
+      EXPECTED_INSTALLER: MoRanCode Installer
+      LEGACY_PRODUCT: MoRanCode Desktop
       EXPECTED_PUBLISHER: MoRan
       # electron-builder 가 appId school.moran.morancode 로 만드는 GUID(UUID v5). 제거 항목 키 이름이다.
       EXPECTED_UNINSTALL_KEY: 2b6766ee-0be5-5ba6-adfc-11590754a2cb
@@ -233,13 +243,13 @@ jobs:
           . $env:SMOKE_LIB
           $files = @(Get-ChildItem -LiteralPath $env:INSTALLER_DIR -File)
           $files | Format-Table Name, Length -AutoSize | Out-String -Width 300 | Write-Output
-          $candidates = @($files | Where-Object { $_.Name -match '^morancode-desktop-\d+\.\d+\.\d+-win-x64-unsigned\.exe$' })
+          $candidates = @($files | Where-Object { $_.Name -match '^MoRanCode-Installer-\d+\.\d+\.\d+-win-x64-unsigned\.exe$' })
           if ($candidates.Count -ne 1) {
             Write-Detail 'verify' "artifact 안의 설치 파일이 $($candidates.Count)개(하나여야 함)"
-            throw "Expected one morancode-desktop-<version>-win-x64-unsigned.exe, found $($candidates.Count)"
+            throw "Expected one MoRanCode-Installer-<version>-win-x64-unsigned.exe, found $($candidates.Count)"
           }
           $installer = $candidates[0]
-          $version = [regex]::Match($installer.Name, '^morancode-desktop-(\d+\.\d+\.\d+)-').Groups[1].Value
+          $version = [regex]::Match($installer.Name, '^MoRanCode-Installer-(\d+\.\d+\.\d+)-').Groups[1].Value
           "INSTALLER=$($installer.FullName)" >> $env:GITHUB_ENV
           "APP_VERSION=$version" >> $env:GITHUB_ENV
           $sumFile = Join-Path $env:INSTALLER_DIR "$($installer.Name).sha256"
@@ -252,15 +262,22 @@ jobs:
           $sumsFile = Join-Path $env:INSTALLER_DIR 'SHA256SUMS'
           $public = if (Test-Path -LiteralPath $sumsFile) { ((Get-Content -LiteralPath $sumsFile -Raw).Trim() -split '\s+')[0].ToLowerInvariant() } else { '' }
           $signature = (Get-AuthenticodeSignature -LiteralPath $installer.FullName).Status.ToString()
+          # 설치 파일이 자기를 밝히는 이름(작업 관리자·파일 속성의 파일 설명).
+          $description = (Get-Item -LiteralPath $installer.FullName).VersionInfo.FileDescription
           $zone = 'unknown'
           try { $zone = @(Get-Item -LiteralPath $installer.FullName -Stream * | Where-Object Stream -eq 'Zone.Identifier').Count -gt 0 } catch { Write-Output "stream check: $($_.Exception.Message)" }
           Save-State 'artifact' ([ordered]@{
             installer = $installer.FullName; version = $version; bytes = $installer.Length; sha256 = $actual
             sha256File = $expected; sha256Sums = $public; signature = $signature; markOfTheWeb = $zone
+            fileDescription = $description
           })
           Write-Output "installer=$($installer.Name) version=$version bytes=$($installer.Length) sha256=$actual .sha256=$expected SHA256SUMS=$public signature=$signature motw=$zone"
           Write-Section '2-artifact' ("### 설치 파일`n`n| | |`n|---|---|`n| 파일 | ``$($installer.Name)`` |`n| 버전 | $version |`n| 크기 | $(Format-Bytes $installer.Length) |`n" +
-            "| SHA-256 | ``$actual`` |`n| .sha256 | ``$expected`` |`n| SHA256SUMS(공개 이름) | ``$public`` |`n| Authenticode | $signature |`n| Mark-of-the-Web | $zone |`n")
+            "| SHA-256 | ``$actual`` |`n| .sha256 | ``$expected`` |`n| SHA256SUMS(공개 이름) | ``$public`` |`n| Authenticode | $signature |`n| Mark-of-the-Web | $zone |`n| 파일 설명 | $description |`n")
+          if ($description -ne $env:EXPECTED_INSTALLER) {
+            Write-Detail 'verify' "설치 파일의 파일 설명이 ``$description``(기대 ``$env:EXPECTED_INSTALLER``)"
+            throw "Installer FileDescription is '$description', expected '$env:EXPECTED_INSTALLER'"
+          }
           if ($actual -ne $expected) {
             Write-Detail 'verify' "SHA-256 불일치: 실제 ``$actual``, .sha256 ``$expected``"
             throw 'SHA-256 does not match the .sha256 file'
@@ -271,16 +288,52 @@ jobs:
           }
           Write-Detail 'verify' "``$actual`` 일치, $(Format-Bytes $installer.Length), 서명 $signature"
 
+      - name: 3b. Install an earlier release first (only with upgrade_from_url)
+        id: legacy
+        if: steps.verify.outcome == 'success' && env.UPGRADE_FROM_URL != ''
+        timeout-minutes: 20
+        run: |
+          . $env:SMOKE_LIB
+          # 이름을 줄이기 전의 판은 %LOCALAPPDATA%\Programs\MoRanCode Desktop 에 깔리고 바로가기도 그 이름이다.
+          $old = Join-Path $env:RUNNER_TEMP 'legacy-installer.exe'
+          Invoke-WebRequest -Uri $env:UPGRADE_FROM_URL -OutFile $old
+          $oldInfo = (Get-Item -LiteralPath $old).VersionInfo
+          $process = Start-Process -FilePath $old -ArgumentList '/S' -PassThru -WindowStyle Hidden
+          $null = $process.Handle
+          $finished = $process.WaitForExit(900000)
+          if (-not $finished) { $process.Kill($true) }
+          $exitCode = if ($finished) { $process.ExitCode } else { $null }
+          $entry = @(Get-UninstallEntries) | Select-Object -First 1
+          $legacyDir = if ($entry -and $entry.InstallLocation) { $entry.InstallLocation.TrimEnd('\') } else { '' }
+          $state = [ordered]@{
+            url = $env:UPGRADE_FROM_URL; bytes = (Get-Item -LiteralPath $old).Length; productVersion = $oldInfo.ProductVersion
+            exitCode = $exitCode; installDir = $legacyDir; displayName = if ($entry) { $entry.DisplayName } else { '' }
+            executableExists = ($legacyDir -ne '' -and (Test-Path -LiteralPath (Join-Path $legacyDir "$env:LEGACY_PRODUCT.exe")))
+            shortcuts = @(Get-AppShortcuts)
+          }
+          Save-State 'legacy' $state
+          $state | ConvertTo-Json -Depth 6 | Write-Output
+          $shortcutText = (@($state.shortcuts | ForEach-Object { "``$($_.path)``" }) -join '<br>')
+          Write-Section '2b-legacy' ("### 먼저 깐 옛 판`n`n| | |`n|---|---|`n| 주소 | $env:UPGRADE_FROM_URL |`n| 버전 | $($oldInfo.ProductVersion) |`n| 종료 코드 | $exitCode |`n" +
+            "| 설치 폴더 | ``$legacyDir`` |`n| 제거 항목 이름 | $($state.displayName) |`n| 바로가기 | $shortcutText |`n")
+          # 옛 이름으로 깔리지 않았다면 이 검사는 덮어 깔기를 보여 주지 못한다.
+          if ($exitCode -ne 0 -or -not $state.executableExists -or (Split-Path -Leaf $legacyDir) -ne $env:LEGACY_PRODUCT) {
+            Write-Detail 'legacy' "옛 판이 ``$env:LEGACY_PRODUCT`` 이름으로 깔리지 않음(종료 코드 $exitCode, 폴더 ``$legacyDir``)"
+            throw "The earlier release did not install as '$env:LEGACY_PRODUCT'"
+          }
+          Write-Detail 'legacy' "$($oldInfo.ProductVersion), ``$legacyDir``, 바로가기 $($state.shortcuts.Count)개"
+
       - name: 4. Install silently (/S) and record location, size and registration
         id: install
-        if: steps.verify.outcome == 'success'
+        if: steps.verify.outcome == 'success' && (steps.legacy.outcome == 'success' || steps.legacy.outcome == 'skipped')
         timeout-minutes: 16
         run: |
           . $env:SMOKE_LIB
+          $legacy = if ($env:UPGRADE_FROM_URL) { Read-State 'legacy' } else { $null }
           # 조용한 설치는 사용자 단위다(perMachine: false). /D 를 주지 않으면 HKCU\Software\<GUID> 의 InstallLocation,
           # 없으면 %LOCALAPPDATA%\Programs\<제품 이름> 에 깔린다(electron-builder multiUser.nsh setInstallModePerUser).
           $defaultDir = Join-Path $env:LOCALAPPDATA "Programs\$env:EXPECTED_PRODUCT"
-          if (@(Get-UninstallEntries).Count -gt 0 -or (Test-Path -LiteralPath $defaultDir)) {
+          if (-not $legacy -and (@(Get-UninstallEntries).Count -gt 0 -or (Test-Path -LiteralPath $defaultDir))) {
             Write-Output "::warning::An earlier installation exists before the smoke: $defaultDir"
           }
           $watch = [Diagnostics.Stopwatch]::StartNew()
@@ -340,6 +393,17 @@ jobs:
           if ($entries.Count -gt 1) { $problems.Add("제거 항목이 $($entries.Count)개") }
           if ($leftovers.Count -gt 0) { $problems.Add("임시 폴더가 남음: $($leftovers -join ', ')") }
           if ($installDir -ne $defaultDir) { Write-Output "::warning::Installed to $installDir instead of the per-user default $defaultDir" }
+          if ($legacy) {
+            # 옛 이름으로 깔린 판 위에 깔면 폴더는 새 이름으로 옮겨 가고, 옛 이름 폴더와 바로가기는 남지 않아야 한다.
+            $stale = @($state.shortcuts | Where-Object { [IO.Path]::GetFileNameWithoutExtension($_.path) -ne $env:EXPECTED_PRODUCT -or $_.target -ne $executable })
+            $legacyLeft = Test-Path -LiteralPath $legacy.installDir
+            Write-Section '3b-upgrade' ("### 옛 판 위에 덮어 깔기`n`n| | |`n|---|---|`n| 옛 폴더 ``$($legacy.installDir)`` 지워짐 | $(-not $legacyLeft) |`n" +
+              "| 새 폴더 | ``$installDir`` |`n| 옛 이름·옛 대상 바로가기 | $($stale.Count)개 |`n| 바로가기 수 | $($state.shortcuts.Count)(옛 판 $($legacy.shortcuts.Count)) |`n")
+            if ($legacyLeft) { $problems.Add("옛 이름 폴더가 남음 ``$($legacy.installDir)``") }
+            if ($installDir -ne $defaultDir) { $problems.Add("새 이름 폴더로 옮기지 않음 ``$installDir``") }
+            if ($stale.Count -gt 0) { $problems.Add("옛 바로가기가 남음: $(@($stale | ForEach-Object { $_.path }) -join ', ')") }
+            if ($state.shortcuts.Count -ne $legacy.shortcuts.Count) { $problems.Add("바로가기가 $($legacy.shortcuts.Count)개에서 $($state.shortcuts.Count)개로 바뀜") }
+          }
           if ($problems.Count -gt 0) {
             Write-Detail 'install' ($problems -join '; ')
             throw "Silent install failed: $($problems -join '; ')"
@@ -545,7 +609,8 @@ jobs:
           . $env:SMOKE_LIB
           $out = Join-Path $env:SMOKE_DIR 'logs'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
-          # Electron userData 는 %APPDATA%\<제품 이름>(main.ts 의 app.setAppLogsPath() → <userData>\logs), 제거기는 패키지 이름 폴더도 지운다.
+          # Electron userData 는 %APPDATA%\<패키지 이름>(main.ts 의 app.setAppLogsPath() → <userData>\logs)이고 제거기가 지운다.
+          # 제품 이름과 같은 %APPDATA%\MoRanCode 는 이 앱이 쓰지 않고 제거기도 건드리지 않는다. 있는지만 적는다.
           $roots = [ordered]@{
             'userdata-product' = Join-Path $env:APPDATA $env:EXPECTED_PRODUCT
             'userdata-package' = Join-Path $env:APPDATA 'morancode-desktop'
@@ -623,7 +688,7 @@ jobs:
           $entryGone = @(Get-UninstallEntries).Count -eq 0
           $installKeyGone = -not (Test-Path -LiteralPath "HKCU:\Software\$key")
           $shortcutsLeft = @(Get-AppShortcuts)
-          $userDataGone = -not (Test-Path -LiteralPath (Join-Path $env:APPDATA $env:EXPECTED_PRODUCT))
+          $userDataGone = -not (Test-Path -LiteralPath (Join-Path $env:APPDATA 'morancode-desktop'))
           $remaining = if ($dirGone) { '' } else { (@(Get-ChildItem -LiteralPath $installDir -Recurse -Force -ErrorAction SilentlyContinue | Select-Object -First 20 | ForEach-Object FullName) -join ', ') }
           Save-State 'uninstall' ([ordered]@{
             command = $entry.QuietUninstallString; launcherExitCode = $launcherExit; seconds = $seconds
@@ -633,7 +698,7 @@ jobs:
           Write-Output "launcherExit=$launcherExit seconds=$seconds dirGone=$dirGone entryGone=$entryGone installKeyGone=$installKeyGone shortcutsLeft=$($shortcutsLeft.Count) userDataGone=$userDataGone"
           Write-Section '7-uninstall' ("### 조용한 제거`n`n| | |`n|---|---|`n| 명령 | ``$($entry.QuietUninstallString)`` |`n| 첫 프로세스 종료 코드 | $launcherExit |`n| 걸린 시간 | $seconds 초 |`n" +
             "| 설치 폴더 지워짐 | $dirGone |`n| 제거 항목 지워짐 | $entryGone |`n| HKCU\Software\<GUID> 지워짐 | $installKeyGone |`n| 남은 바로가기 | $($shortcutsLeft.Count) |`n" +
-            "| %APPDATA%\$env:EXPECTED_PRODUCT 지워짐 | $userDataGone |`n| 남은 파일(앞 20개) | $remaining |`n")
+            "| %APPDATA%\morancode-desktop 지워짐 | $userDataGone |`n| 남은 파일(앞 20개) | $remaining |`n")
           $problems = [System.Collections.Generic.List[string]]::new()
           if ($launcherExit -ne 0) { $problems.Add("제거기 종료 코드 $launcherExit") }
           if (-not $dirGone) { $problems.Add('설치 폴더가 남음') }

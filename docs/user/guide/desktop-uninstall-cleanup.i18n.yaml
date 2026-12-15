@@ -2,18 +2,18 @@
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/user/guide/desktop-uninstall-cleanup.md
-/uninstall-morancode-desktop:
-  en: 2b2537415f4fd88a
-  zh: 2bd94fcf929af7f3
-/uninstall-morancode-desktop/1-uninstall-the-app:
-  en: 17cd3883d5bac35f
-  zh: 1fa39871d3829a24
-/uninstall-morancode-desktop/2-clean-up-local-data:
-  en: a37bcc30963367e5
-  zh: b0f05964d87fd38a
-/uninstall-morancode-desktop/3-remove-the-sign-in-and-working-folders:
-  en: 55485d21ff6f1d18
-  zh: 7361ecf407a8d6c2
-/uninstall-morancode-desktop/4-verify-cleanup:
+/uninstall-morancode:
+  en: f68273698441d15b
+  zh: 6b8e4f79f6b31f04
+/uninstall-morancode/1-uninstall-the-app:
+  en: da5c7ac37663eabe
+  zh: d8632c98df6bd188
+/uninstall-morancode/2-clean-up-local-data:
+  en: dcd445875a632076
+  zh: 63b400b99201a268
+/uninstall-morancode/3-remove-the-sign-in-and-working-folders:
+  en: e567886763711588
+  zh: 01ee8132a7936c85
+/uninstall-morancode/4-verify-cleanup:
   en: 4b397bfb93d21918
   zh: ff439f535a30a682
