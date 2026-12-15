@@ -74,7 +74,5 @@ export async function runCli(options: RunCliOptions = {}): Promise<void> {
 }
 
 if (import.meta.main) {
-  // Run as the `dsh` executable, diagnostics and suggested commands name the command that was typed.
-  process.env.DSH_COMMAND_NAME ||= 'dsh'
   await runCli()
 }

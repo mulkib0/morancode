@@ -3,7 +3,7 @@
 MoRanCode Desktop 대화 입력창의 모델 선택기(41번 '다섯 모두')다. 레이어가 끈 upstream `ui-model-selection` 행 대신 `conversation.input.model` 칸을 맡고, 같은 자식 칸 `.label`·`.options`를 선언하며, `/model` 명령을 등록한다.
 
 - 닫힌 알약: 하프톤 공 + 모델 이름 + 단계 마침표. 열린 판: 폭 304, 머리 92(점 글자 이름·하프톤 구·빛망울), 그 아래 이름 줄(합성어 마디에 가운뎃점, 끝에 단계 마침표).
-- 단계 색(`--moran-tier-1`~`4`, `desktop-theme`이 내보낸다)과 마침표 크기는 카탈로그 목록에서의 자리로 고른다(`src/client/tier.ts`). 모델 개수를 가정하지 않는다. `desktop-models`가 `ultrafast, basic, deep, superdeep` 네 개를 이 순서로 주므로(사용자 결정 2026-11-30) 단계 1~4가 자리마다 하나씩 맞는다. 단계는 MoRan 프로바이더(`moran`)의 모델에만 붙는다.
+- 단계 색(`--moran-tier-1`~`4`, `desktop-theme`이 내보낸다)과 마침표 크기는 카탈로그 목록에서의 자리로 고른다(`src/client/tier.ts`). 모델 개수를 가정하지 않는다. `desktop-models`가 `ultrafast, superfast, basic, deep, superdeep` 가운데 계정이 받은 것을 이 순서로 준다(사용자 결정 2026-11-30, `superfast`는 2026-12-15). 넷이면 단계 1~4가 자리마다 하나씩 맞고, 그 밖의 개수면 양 끝을 1과 4로 두고 사이를 고르게 나눈다. 단계는 MoRan 프로바이더(`moran`)의 모델에만 붙는다.
 - 프로바이더 묶음: 설정의 모델 탭에서 API 키로 더한 프로바이더(`llm-pi-ai`)의 모델은 같은 카탈로그로 와서 MoRan 뒤에 단계 없는 줄로 놓인다. 모델이 있는 프로바이더가 둘 이상이면 묶음마다 프로바이더 이름을 제목으로 달고(MoRan이 맨 앞), 하나뿐이면 제목이 없다. 로그인 없이 연 실행(`MORAN_DESKTOP_LOCAL=1`, `moran-models` 행이 꺼짐)에는 MoRan 묶음이 없다. `/model` 명령 목록도 프로바이더별로 묶인다.
 - 검색: 다른 프로바이더의 모델이 있고 줄이 넷을 넘으면 목록 위에 검색칸이 생긴다. 대소문자와 앞뒤 공백을 무시하고, 묶음 안에서 앞에서부터 맞는 줄·이어진 글자로 맞는 줄·떨어진 글자로 맞는 줄 순서로 놓으며, 줄이 남지 않은 묶음은 숨긴다(`src/client/rows.ts`의 `filterView`). MoRan 모델만 있는 판에는 검색칸이 없다.
 - 모델 제공자 추가(`src/client/provider-settings.ts`): 설정에 모델 탭(`settings.section` id `models`)이 등록돼 있을 때만 보인다. 모델이 하나도 없으면 알약이 '모델 제공자 추가'가 되어 모델 탭을 열고, 모델이 있으면 목록 아래 같은 이름의 줄이 연다. `/model` 목록은 모델이 없을 때 같은 줄 하나를 보인다.

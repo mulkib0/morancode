@@ -68,7 +68,7 @@ profile 导入插件前，MoRanCode 会将其声明的 MoRanCode 版本要求与
 
 插入条目的插件名可以是绝对文件系统路径、文件 URL 或包标识符。patch 加载会把 `insert` 条目及其嵌套分组中的绝对路径以及相对于 patch 文件的 `./` 或 `../` 路径转换为文件 URL；对已有条目名称的断言及替换用的 `config` 值保持原样。
 
-诊断、建议命令、新建的 profile 文件和 Web URL 行把命令称为 `morancode`，把产品称为 MoRanCode。进程可设置 `DSH_COMMAND_NAME` 与 `DSH_PRODUCT_NAME` 使用自己的名称；`dsh` 开发启动器设置 `DSH_COMMAND_NAME=dsh`，只有它的建议插件命令带 `--profile`。包名、清单键和环境变量名保持不变。建议的豁免命令使用 `--runtime-version`，`--dsh-version` 仍然可用。
+诊断、建议命令、新建的 profile 文件和 Web URL 行把命令称为 `morancode`，把产品称为 MoRanCode。进程可设置 `DSH_COMMAND_NAME` 与 `DSH_PRODUCT_NAME` 使用自己的名称。开发启动器不设置 `DSH_COMMAND_NAME` 或将其设为 `dsh`，它的建议插件命令带 `--profile <name>`；把该变量设为其他值的进程（如桌面应用）只管理一个 profile，建议命令不带 profile 选项。包名、清单键和环境变量名保持不变。建议的豁免命令使用 `--runtime-version`，`--dsh-version` 仍然可用。
 
 挂载 profile 条目前，`dsh` launcher 会从安装依赖图与有序 bundle 依赖图计算一份不可变的 runtime resolution。普通 Node、打包可执行文件与 Electron Host 等所有 profile 启动器都使用 runtime 解析，将 runtime resolution 安装到 Node 的 ESM 与 CommonJS 解析器中，不创建 fallback 链接。依赖遍历包含已安装的可选依赖，跳过目标安装中缺席的包。
 

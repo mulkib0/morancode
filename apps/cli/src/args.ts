@@ -92,7 +92,7 @@ const helpExamples = (name: string): string => `
 Examples:
   ${name} web                                   boot the web profile (same as: ${name} --profile web)
   ${name} rescue --from-default-profile web
-                                            recreate rescue from the shipped web template, then boot it
+  ${' '.repeat(name.length)}                                       recreate rescue from the shipped web template, then boot it
   ${name} headless "run the tests"              answer one task, print the result, and exit
   ${name} tui --patch ./extra.yml               boot a custom profile with one extra overlay
   ${name} tui --resume <session>                arguments after the launcher flags reach the app

@@ -9,6 +9,7 @@
 import { Command, CommanderError, Option } from 'commander'
 import { isAbsolute } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
+import { commandName } from '@deepseek-ai/dsh-app-boot'
 import { parseCmdline } from '@deepseek-ai/dsh-cmdline'
 import { APPROVAL_POLICIES, type ApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
 import { boundJsonLine } from './json-stream.ts'
@@ -51,8 +52,10 @@ declare module '@deepseek-ai/cordis' {
  * @returns a fresh program, so one process can parse more than once (tests).
  */
 function headlessCommand(): Command {
+  const name = commandName()
+  const gap = ' '.repeat(name.length)
   return new Command()
-    .name('dsh --profile headless')
+    .name(`${name} --profile headless`)
     .description('Answer one task and exit; the answer goes to stdout and diagnostics to stderr.')
     .helpOption('-h, --help', 'show this help')
     .option('--json', 'write newline-delimited run events to stdout instead of the final message')
@@ -65,13 +68,21 @@ function headlessCommand(): Command {
     .argument('[task...]', 'the task text; multiple words are joined by spaces, and `-` reads stdin')
     .addHelpText('after', `
 Examples:
-  dsh --profile headless "run the tests"          answer one task and exit
-  echo "run the tests" | dsh --profile headless   read the task from stdin
-  dsh --profile headless --json "run the tests"   emit machine-readable run events
-  dsh --profile headless --session-id session-… "continue"   resume an existing Session
-  dsh --profile headless --permission-mode workspace-write --add-dir /repo/.git "commit the fix"
-                                                        grant shared Git metadata for this task
+  ${name} --profile headless "run the tests"          answer one task and exit
+  echo "run the tests" | ${name} --profile headless   read the task from stdin
+  ${name} --profile headless --json "run the tests"   emit machine-readable run events
+  ${name} --profile headless --session-id session-… "continue"   resume an existing Session
+  ${name} --profile headless --permission-mode workspace-write --add-dir /repo/.git "commit the fix"
+  ${gap}                                                   grant shared Git metadata for this task
 `)
+}
+
+/**
+ * The usage error for an invocation that carries no task text.
+ * @returns the message with an example that names this command.
+ */
+function taskRequired(): string {
+  return `a task is required, for example: ${commandName()} --profile headless "run the tests"`
 }
 
 /**
@@ -120,11 +131,11 @@ export function apply(ctx: Context): void {
     }
     const joined = program.args.join(' ')
     if (program.args.length > 0 && joined.trim() === '') {
-      program.error('error: a task is required, for example: dsh --profile headless "run the tests"')
+      program.error(`error: ${taskRequired()}`)
     }
     const task = program.args.length === 0 ? undefined : joined
     if (task === undefined && internals.stdinIsTty()) {
-      program.error('error: a task is required, for example: dsh --profile headless "run the tests"')
+      program.error(`error: ${taskRequired()}`)
     }
     const options = program.opts<{
       json?: boolean

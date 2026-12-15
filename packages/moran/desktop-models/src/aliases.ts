@@ -25,20 +25,22 @@ export interface MoranAlias {
 }
 
 /** 정렬 열쇠(CLI와 같다). 모르는 별칭은 서버 순서대로 뒤에 붙는다. */
-const ALIAS_ORDER: readonly string[] = ['ultrafast', 'fast', 'basic', 'deep', 'superdeep']
+const ALIAS_ORDER: readonly string[] = ['ultrafast', 'superfast', 'fast', 'basic', 'deep', 'superdeep']
 
 /**
- * 선택기에 올리는 별칭과 그 순서(사용자 결정 2026-11-30: 모델 4개). 서버가 주는 `fast`와 모르는 별칭은
- * 목록에서 빼지만 호출(`aliasFor`)은 계속 받는다. 서버가 이 가운데 일부만 주면 준 것만 올린다.
+ * 선택기에 올리는 별칭과 그 순서(사용자 결정 2026-11-30: 모델 4개, 2026-12-15: `superfast`를 `ultrafast` 다음에 더함).
+ * 서버가 주는 `fast`와 모르는 별칭은 목록에서 빼지만 호출(`aliasFor`)은 계속 받는다. 서버가 이 가운데 일부만 주면
+ * 준 것만 올린다. 지금 `superfast`는 연수 코드 계정만 받는다.
  */
-export const PICKER_ALIASES: readonly string[] = ['ultrafast', 'basic', 'deep', 'superdeep']
+export const PICKER_ALIASES: readonly string[] = ['ultrafast', 'superfast', 'basic', 'deep', 'superdeep']
 
 /** CLI `LABEL_OVERRIDES`. */
-const LABEL_OVERRIDES: Readonly<Record<string, string>> = { superdeep: 'SuperDeep' }
+const LABEL_OVERRIDES: Readonly<Record<string, string>> = { superfast: 'SuperFast', superdeep: 'SuperDeep' }
 
-/** 서버 설명이 없을 때 쓰는 문구 정본(copy.md "모델 1~5")의 한국어 설명. */
+/** 서버 설명이 없을 때 쓰는 문구 정본(copy.md "모델 1~5")의 한국어 설명. `superfast`는 2026-12-15에 더했다. */
 const DEFAULT_DESCRIPTIONS: Readonly<Record<string, string>> = {
   ultrafast: '아주 빠르게 답해요. 간단한 정리나 짧은 문장에 알맞아요.',
+  superfast: '빠르면서도 한 번 더 생각해요. 수업 자료 정리와 짧은 글쓰기에 알맞아요.',
   fast: '빠르게 답해요. 일상적인 문서 작성과 질문에 알맞아요.',
   basic: '속도와 깊이의 균형이 좋아요. 대부분의 수업 준비에 알맞아요.',
   deep: '차근차근 깊이 생각해요. 복잡한 자료 분석과 설계에 알맞아요.',
@@ -116,7 +118,7 @@ export function sortAliases(aliases: readonly MoranAlias[]): MoranAlias[] {
 }
 
 /**
- * 화면 이름. 별칭 첫 글자를 대문자로, `superdeep`은 `SuperDeep`.
+ * 화면 이름. 별칭 첫 글자를 대문자로, `superfast`는 `SuperFast`, `superdeep`은 `SuperDeep`.
  * @param alias - 별칭 id.
  * @returns 표시 이름.
  */
@@ -183,7 +185,7 @@ export function aliasModelInfo(provider: string, alias: MoranAlias): LlmModelInf
   }
 }
 
-/** 개발용 fixture 별칭(서버·로그인 없이 화면을 볼 때). 선택기의 네 개. */
+/** 개발용 fixture 별칭(서버·로그인 없이 화면을 볼 때). 선택기의 별칭 전부. */
 export const FIXTURE_ALIASES: readonly MoranAlias[] = PICKER_ALIASES
   .map(alias => ({ alias, label: alias, contextWindow: 200_000 }))
 

@@ -40,6 +40,7 @@
   },
   "dependencies": {
     "@deepseek-ai/dsh-acp": "workspace:*",
+    "@deepseek-ai/dsh-app-boot": "workspace:*",
     "@deepseek-ai/dsh-cmdline": "workspace:*",
     "commander": "^15.0.0"
   },
