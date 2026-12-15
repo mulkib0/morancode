@@ -1,0 +1,35 @@
+# 제품 코드를 바꾼 PR이 앱 버전(1.0.<moran-changes.mjs 줄 수>)을 올렸는지 본다.
+# 의존성을 설치하지 않으므로 ci.yml의 다른 작업이 실패해도 결과가 따로 보인다.
+
+name: MoRan 앱 버전
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  version:
+    name: 앱 버전이 올랐는지
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # 병합한 결과(refs/pull/N/merge)를 base와 견준다. 병합 기준을 찾으려면 이력이 모두 필요하다.
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '24'
+
+      - name: 변경 목록 확인
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/verify-moran-version.ts --base "$BASE_SHA"
