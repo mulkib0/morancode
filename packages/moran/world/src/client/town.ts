@@ -2,15 +2,15 @@
  * 앱 상태에서 광장을 계산한다: 작업 폴더 목록과 대화 목록으로 공방 세 채와 ‘제작 중…’ 간판을, 마을 상태와 등록 건물로
  * 모모의 다음 안내와 ‘장소 이동’ 목록을 낸다. 따로 저장하지 않고 늘 다시 계산한다. 화면과 서비스를 모르는 순수 모듈이다.
  */
-import { DEFAULT_WORKSPACE_DIRECTORY } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
 import { BUILDINGS, SHOP_SLOTS, type BuildingId, type ShopSlot } from './engine/map.ts'
 import type { WorldBuilding } from './service.ts'
 
 /** 공방 계산에 쓰는 작업 폴더 한 줄(앱의 `WorkspaceView`에서 필요한 칸만). */
 export interface TownWorkspace {
   readonly workspaceId: string
-  readonly path: string
   readonly title: string
+  /** 앱이 처음 만든 기본 작업 폴더에만 있다. */
+  readonly isDefault?: true
   readonly sessionIds: readonly string[]
   /** ISO-8601. */
   readonly createdAt: string
@@ -77,26 +77,6 @@ export function workspaceIdOfShop(id: string): string | null {
 }
 
 /**
- * 기본 작업 폴더인지: 경로의 마지막 마디가 `default-workspace`(앱이 처음 만드는 자리)이거나, 제목이 아직 그 자동 이름이다.
- * @param workspace - 작업 폴더.
- * @returns 기본 작업 폴더면 true.
- */
-export function isDefaultWorkspace(workspace: Pick<TownWorkspace, 'path' | 'title'>): boolean {
-  const leaf = workspace.path.replace(/[\\/]+$/, '').split(/[\\/]/).at(-1)
-  return leaf === DEFAULT_WORKSPACE_DIRECTORY || workspace.title === DEFAULT_WORKSPACE_DIRECTORY
-}
-
-/**
- * 작업 폴더 이름: 앱이 처음 붙인 자동 이름이면 그 언어의 ‘기본 작업 폴더’, 아니면 제목 그대로(앱 `workspaceDisplayTitle`).
- * @param title - 저장된 제목.
- * @param defaultName - 그 언어의 기본 작업 폴더 이름.
- * @returns 보일 이름.
- */
-export function folderLabel(title: string, defaultName: string): string {
-  return title === DEFAULT_WORKSPACE_DIRECTORY ? defaultName : title
-}
-
-/**
  * 최근에 쓴 시각: 폴더 안 대화의 마지막 갱신 시각, 대화가 없으면 폴더를 만든 시각(앱 `recentWorkspace()`와 같은 기준).
  * @param workspace - 작업 폴더.
  * @param sessions - 대화 목록(id별).
@@ -125,9 +105,9 @@ export function computeTown(
   if (workspaces.phase !== 'ready' || sessions.phase !== 'ready') return EMPTY_TOWN
   const running = (workspace: TownWorkspace): boolean =>
     workspace.sessionIds.some(id => sessions.byId[id]?.running === true)
-  const base = workspaces.items.find(isDefaultWorkspace) ?? null
+  const base = workspaces.items.find(workspace => workspace.isDefault === true) ?? null
   const others = workspaces.items
-    .filter(workspace => workspace !== base && !isDefaultWorkspace(workspace))
+    .filter(workspace => workspace !== base)
     .map((workspace, order) => ({ workspace, order, recency: workspaceRecency(workspace, sessions.byId) }))
   const recent = [...others].sort((a, b) => b.recency - a.recency || a.order - b.order).slice(0, SHOP_SLOTS.length)
   const placed = [...recent].sort((a, b) =>

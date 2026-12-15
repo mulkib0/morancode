@@ -66,7 +66,7 @@ export const MORAN_EXCLUSION_REASONS = {
     coveredBy: ['apps/desktop/tests/moran-menu-labels.spec.ts'],
   },
   defaultWorkspace: {
-    why: '기본 작업 폴더 이름: <문서>/deepseek-harness/default-workspace → <문서>/MoRanCode/default-workspace',
+    why: '기본 작업 폴더 이름: <문서>/deepseek-harness/default-workspace → <문서>/MoRanCode/my-workspace',
     coveredBy: ['packages/api/workspace-controller/tests/moran-default-directory.host.spec.ts'],
   },
   userInputDesign: {

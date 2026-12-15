@@ -87,7 +87,7 @@ foreach ($path in $targets) {
 此步骤为可选操作，没有脚本，因为这些文件可能在 MoRanCode Desktop 之外也有用。
 
 - **登录信息：** 如果卸载前没有退出登录，请删除 `~/.moran/credentials.json`（Windows 上为 `%USERPROFILE%\.moran\credentials.json`）。本机上使用该文件的其他 MoRan 工具（如 MoRan CLI）也会一并退出登录。删除文件不会在服务器上结束该登录；在应用中退出登录才会。
-- **工作文件夹：** 智能体创建或编辑的文件会留在原处。未选择文件夹的新任务使用“文稿”（Documents）文件夹中的 `MoRanCode/default-workspace`。删除前请打开它并检查内容。为任务选择的文件夹属于你自己，应用和本指南的步骤都不会删除它们。
+- **工作文件夹：** 智能体创建或编辑的文件会留在原处。未选择文件夹的新任务使用“文稿”（Documents）文件夹中的 `MoRanCode/my-workspace`；如果首次使用的是 1.0.107 或更早版本，则为 `MoRanCode/default-workspace`。删除前请打开它并检查内容。为任务选择的文件夹属于你自己，应用和本指南的步骤都不会删除它们。
 
 ## 4. 验证清理结果
 
