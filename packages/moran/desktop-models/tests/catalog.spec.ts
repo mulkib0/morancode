@@ -2,7 +2,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { LlmRuntime } from '@deepseek-ai/dsh-llm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { aliasFor, defaultAlias, listedAliases, parseSessionAliases } from '../src/aliases.ts'
+import { aliasDescription, aliasFor, aliasName, defaultAlias, listedAliases, parseSessionAliases } from '../src/aliases.ts'
 import { MoranAdapter } from '../src/adapter.ts'
 import * as Models from '../src/index.ts'
 import { fixtureModeAllowed } from '../src/fixture-mode.ts'
@@ -20,11 +20,20 @@ describe('alias rules', () => {
     expect(unknown.map(alias => alias.alias)).toEqual(['ultrafast', 'deep', 'zeta', 'alpha'])
   })
 
-  it('lists only ultrafast, basic, deep and superdeep in that order, and still resolves fast and unknown aliases for calls', () => {
+  it('lists only ultrafast, superfast, basic, deep and superdeep in that order, and still resolves fast and unknown aliases for calls', () => {
     const aliases = parseSessionAliases({ aliases: [
-      { alias: 'superdeep' }, { alias: 'zeta' }, { alias: 'fast' }, { alias: 'deep' }, { alias: 'basic' }, { alias: 'ultrafast' },
+      { alias: 'superdeep' }, { alias: 'zeta' }, { alias: 'fast' }, { alias: 'deep' }, { alias: 'basic' }, { alias: 'superfast' },
+      { alias: 'ultrafast' },
     ] }) ?? []
-    expect(listedAliases(aliases).map(alias => alias.alias)).toEqual(['ultrafast', 'basic', 'deep', 'superdeep'])
+    expect(listedAliases(aliases).map(alias => alias.alias)).toEqual(['ultrafast', 'superfast', 'basic', 'deep', 'superdeep'])
+    expect(aliasName('superfast')).toBe('SuperFast')
+    expect(aliasDescription({ alias: 'superfast', label: 'SuperFast' })).toBe('빠르면서도 한 번 더 생각해요. 수업 자료 정리와 짧은 글쓰기에 알맞아요.')
+    // 연수 코드 계정(서버 순서 ultrafast, superfast, deep, fast(aux)): 셋을 올리고 기본은 ultrafast.
+    const training = parseSessionAliases({ aliases: [
+      { alias: 'ultrafast' }, { alias: 'superfast' }, { alias: 'deep' }, { alias: 'fast', purpose: 'aux' },
+    ] }) ?? []
+    expect(listedAliases(training).map(alias => alias.alias)).toEqual(['ultrafast', 'superfast', 'deep'])
+    expect(defaultAlias(listedAliases(training))?.alias).toBe('ultrafast')
     expect(aliasFor(aliases, 'fast')?.alias).toBe('fast')
     expect(aliasFor(aliases, 'zeta')?.alias).toBe('zeta')
     const partial = parseSessionAliases({ aliases: [{ alias: 'fast' }, { alias: 'deep' }] }) ?? []
@@ -174,13 +183,14 @@ describe('listModels', () => {
 })
 
 describe('fixture mode', () => {
-  it('lists the four picker models without credentials or requests when enabled in a checkout', async () => {
+  it('lists every picker model without credentials or requests when enabled in a checkout', async () => {
     const gateway = mockGateway()
     const ctx = await mount({ MORAN_HOME: await moranHome(null), MORAN_MODELS_FIXTURE: '1', NODE_ENV: 'test' })
     await expect(ctx.llm.listModels('moran')).resolves.toMatchObject([
-      { id: 'ultrafast', name: 'Ultrafast' }, { id: 'basic', name: 'Basic' }, { id: 'deep', name: 'Deep' }, { id: 'superdeep', name: 'SuperDeep' },
+      { id: 'ultrafast', name: 'Ultrafast' }, { id: 'superfast', name: 'SuperFast' }, { id: 'basic', name: 'Basic' },
+      { id: 'deep', name: 'Deep' }, { id: 'superdeep', name: 'SuperDeep' },
     ])
-    await expect(ctx.llm.listModels('moran')).resolves.toHaveLength(4)
+    await expect(ctx.llm.listModels('moran')).resolves.toHaveLength(5)
     const failed = await ctx.llm.stream({ provider: 'moran', model: 'basic', messages: [] })[Symbol.asyncIterator]().next()
     expect(failed.value).toMatchObject({ type: 'finish', reason: { kind: 'error', failure: { code: 'MODEL_UNSUPPORTED' } } })
     expect(gateway.seen).toHaveLength(0)

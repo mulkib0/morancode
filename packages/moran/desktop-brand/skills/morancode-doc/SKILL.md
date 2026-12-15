@@ -17,7 +17,7 @@ Screen labels below are the Korean ones, with an English gloss.
 
 ## Models
 
-The model picker offers four MoRan models, in this order: Ultrafast, Basic, Deep, SuperDeep. The server decides which of them an account gets. Until the user picks one, new conversations use Basic, or a middle model when Basic is not offered. Other providers (OpenAI, Anthropic, or a custom compatible API, for example) are added with an API key under 설정 > 모델 (Settings > Models) and appear in the same picker. Without signing in, only those added providers are available.
+The model picker offers MoRan models in this order: Ultrafast, SuperFast, Basic, Deep, SuperDeep. The server decides which of them an account gets (a training-code account gets Ultrafast, SuperFast and Deep). Until the user picks one, new conversations use Basic, or a middle model when Basic is not offered. Other providers (OpenAI, Anthropic, or a custom compatible API, for example) are added with an API key under 설정 > 모델 (Settings > Models) and appear in the same picker. Without signing in, only those added providers are available.
 
 ## Agent modes
 

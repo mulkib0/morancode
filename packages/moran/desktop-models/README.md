@@ -5,13 +5,13 @@ MoRanCode Desktop의 모델 프로바이더(행 `moran-models`, Host 쪽), 계�
 ## 하는 일
 
 - `moran` 라우트에 MoRan 게이트웨이(`<publicUrl>/api/cli`, OpenAI 호환) `LlmAdapter`를 올린다.
-- 모델 목록: `GET /api/cli/session`의 별칭. 아는 별칭은 `ultrafast, fast, basic, deep, superdeep` 순서, 모르는 별칭은 서버 순서로 뒤에 둔다(CLI `sortMoranAliases`와 같다). 선택기에는 `ultrafast, basic, deep, superdeep` 네 개만 이 순서로 올린다(사용자 결정 2026-11-30, `PICKER_ALIASES`). 서버가 그 가운데 일부만 주면 준 것만 올린다. `fast`, 모르는 별칭, `purpose`가 `aux`·`vision`인 별칭과 `vision_alias`는 목록에서 빼고 호출은 받는다.
+- 모델 목록: `GET /api/cli/session`의 별칭. 아는 별칭은 `ultrafast, superfast, fast, basic, deep, superdeep` 순서, 모르는 별칭은 서버 순서로 뒤에 둔다(CLI `sortMoranAliases`와 같은 규칙에 `superfast`를 더했다). 선택기에는 `ultrafast, superfast, basic, deep, superdeep`만 이 순서로 올린다(사용자 결정 2026-11-30, `superfast`는 2026-12-15, `PICKER_ALIASES`). 지금 `superfast`는 연수 코드 계정만 받는다. 서버가 그 가운데 일부만 주면 준 것만 올린다. `fast`, 모르는 별칭, `purpose`가 `aux`·`vision`인 별칭과 `vision_alias`는 목록에서 빼고 호출은 받는다.
 - 가상 모델 id `aux`·`vision`은 서버의 그 `purpose` 별칭으로 바꿔 부른다. 레이어의 `session-title-llm`이 `moran/aux`를 쓴다.
 - 레이어는 플러그인 관리(`plugin-manager`, `ui-plugin-manager`, `ui-settings-plugins`), 설정의 모델 탭(`ui-settings-models`), 다른 모델 제공자(`llm-pi-ai`)를 켜 둔다. 플러그인을 설치하거나 다른 제공자를 더하면 그쪽 주소(npm 레지스트리, 제공자 API)로 나간다.
 - 로그인 없이 연 실행(`MORAN_DESKTOP_LOCAL=1`, Desktop 셸이 정한다)에서는 레이어가 `moran-models` 행을 끄고 `session-title-llm`의 `provider`·`model`을 비운다. 그 실행의 모델은 설정의 모델 탭에서 더한 제공자뿐이다.
 - 레이어의 `workspace-controller` 행은 환경 변수 `MORAN_DOCUMENTS_DIR`가 있으면 그것을 문서 폴더로 쓴다(격리 실행용). 없으면 OS 문서 폴더이고, 기본 작업 폴더는 `<문서>/MoRanCode/default-workspace`다.
 - 호출: `POST /api/cli/chat/completions`(`stream: true`, `stream_options.include_usage`, `session_id`). 글·추론(`reasoning_content`/`reasoning`)·도구 호출 조각·사용량·끝난 까닭을 MoRanCode 청크로 바꾼다.
-- 첫 목록을 받으면 저장된 기본 모델이 `moran`이 아닐 때 `basic`(없으면 `ultrafast`, 없으면 첫 것)으로 한 번 저장하고 `llm/models-updated`를 다시 보낸다. 연수 코드 계정은 `ultrafast`·`deep` 둘만 받으므로 가벼운 `ultrafast`가 기본이다.
+- 첫 목록을 받으면 저장된 기본 모델이 `moran`이 아닐 때 `basic`(없으면 `ultrafast`, 없으면 첫 것)으로 한 번 저장하고 `llm/models-updated`를 다시 보낸다. 연수 코드 계정은 `ultrafast`·`superfast`·`deep`만 받으므로 가벼운 `ultrafast`가 기본이다.
 
 ## 자격 증명
 
@@ -48,7 +48,7 @@ MoRanCode Desktop의 모델 프로바이더(행 `moran-models`, Host 쪽), 계�
 
 ## 개발용 fixture 모드
 
-`MORAN_MODELS_FIXTURE=1`이면 서버·자격 증명 없이 선택기의 네 별칭을 준다. `NODE_ENV=production`이거나, 모듈 경로가 `.asar` 안이거나, 위쪽 폴더에 `.git`이 없으면(설치된 앱) 무시한다. fixture 모드의 호출은 `MODEL_UNSUPPORTED`로 실패한다.
+`MORAN_MODELS_FIXTURE=1`이면 서버·자격 증명 없이 선택기의 별칭 전부를 준다. `NODE_ENV=production`이거나, 모듈 경로가 `.asar` 안이거나, 위쪽 폴더에 `.git`이 없으면(설치된 앱) 무시한다. fixture 모드의 호출은 `MODEL_UNSUPPORTED`로 실패한다.
 
 ## Model Experience
 

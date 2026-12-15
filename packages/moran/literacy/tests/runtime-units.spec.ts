@@ -418,9 +418,9 @@ describe('runtime config', () => {
   it('fills defaults and keeps explicit values', () => {
     expect(resolveRuntimeSpec({}, spec, 'darwin')).toEqual({
       lessonsRoot: '/t', studentLessonsRoot: '/s', scopePlugin: '@morancode/literacy/lesson-scope', modelProvider: 'moran',
-      allowedModels: ['ultrafast', 'basic', 'deep', 'superdeep'], builtinDetector: true, platform: 'darwin',
+      allowedModels: ['ultrafast', 'superfast', 'basic', 'deep', 'superdeep'], builtinDetector: true, platform: 'darwin',
     })
-    expect(resolveRuntimeSpec({ allowedModels: [] }, spec, 'linux').allowedModels).toEqual(['ultrafast', 'basic', 'deep', 'superdeep'])
+    expect(resolveRuntimeSpec({ allowedModels: [] }, spec, 'linux').allowedModels).toEqual(['ultrafast', 'superfast', 'basic', 'deep', 'superdeep'])
     expect(resolveRuntimeSpec({ scopePlugin: 'x', modelProvider: 'p', allowedModels: ['m'], builtinDetector: false }, spec, 'linux')).toMatchObject({
       scopePlugin: 'x', modelProvider: 'p', allowedModels: ['m'], builtinDetector: false,
     })

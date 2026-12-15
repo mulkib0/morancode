@@ -42,7 +42,7 @@ DeepSeek Harness 데스크톱 앱 위에 MoRanCode 패키지(`packages/moran/*`)
 | `@morancode/literacy` | 'AI 리터러시' 칸. 선생님은 수업 파일 묶음(YAML · Markdown · HTML)으로 수업을 만들고 점검 · 배포 · 실시간 보기 · 검토를 하고, 학생은 잠긴 수업 대화에서 활동하고 제출한다 |
 | `@morancode/literacy-moran-school` | moran.school 계정으로 반에 수업을 배포하고 제출을 받는다 |
 | `@morancode/literacy-local` | 서버 없이 한 컴퓨터 안에서 선생님 → 학생 흐름을 돌린다 |
-| `@morancode/desktop-models` | MoRan 게이트웨이 모델(ultrafast · basic · deep · superdeep)과 계정, 앱 설정 레이어 |
+| `@morancode/desktop-models` | MoRan 게이트웨이 모델(ultrafast · superfast · basic · deep · superdeep)과 계정, 앱 설정 레이어 |
 | `@morancode/desktop-model-picker` | 입력창의 모델 선택기 |
 | `@morancode/desktop-ko` | 한국어 화면 |
 | `@morancode/desktop-shell`, `desktop-brand`, `desktop-theme` | 사이드바, 브랜드, 테마와 글꼴 |
