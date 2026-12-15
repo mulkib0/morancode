@@ -55,7 +55,7 @@ AI 리터러시 공식 호스트 플러그인이다. 수업 파일 묶음을 읽
 | `moranHome` | `MORAN_HOME` > `QWEN_HOME` > `~/.moran` | `credentials.json`이 있는 MoRan 홈 |
 | `roleOverride` | 없음 | 개발 · 시험용. 계정 역할 대신 `teacher` 또는 `student`. 출하 레이어에는 두지 않는다 |
 | `runtime.modelProvider` | `moran` | 수업 모델 제공자 id |
-| `runtime.allowedModels` | `ultrafast` · `basic` · `deep` · `superdeep` | 학교가 고른 모델 목록(desktop-models `PICKER_ALIASES`). 빈 목록도 기본값 |
+| `runtime.allowedModels` | `ultrafast` · `superfast` · `basic` · `deep` · `superdeep` | 학교가 고른 모델 목록(desktop-models `PICKER_ALIASES`). 빈 목록도 기본값 |
 | `runtime.scopePlugin` | `@morancode/literacy/lesson-scope` | 수업 프리셋 범위 행의 Loader 이름 |
 | `runtime.builtinDetector` | `true` | 한국어 · 영어 규칙 감지기를 올릴지 |
 | `bridge.retryInitialMs` | `2000` | 중계가 연결 · 서버 실패로 멈췄을 때 처음 기다릴 밀리초. 실패가 이어지면 두 배씩 늘린다 |
