@@ -24,6 +24,8 @@ export interface MoranAccountInfo {
 
 /** The training-code grant of a run opened with one. */
 export interface MoranTrainingInfo {
+  /** 참여자가 직접 입력한 소속. 기존 연수 계정에는 없다. */
+  readonly affiliation?: string
   /** When the grant ends (ISO 8601); null when the sign-in file did not record it. */
   readonly expiresAt: string | null
 }
@@ -47,7 +49,11 @@ export type MoranAccountActionResult = 'cancelled' | 'restarting'
 
 /** Methods of `window.moran`; every call goes through IPC to the main process. */
 export interface MoranDesktopApi {
-  /** Account of this run, fixed at app start; null when the run started without signing in. */
+  /** Edit the current training account locally. */
+  updateProfile?(profile: { name: string; affiliation: string }): Promise<boolean>
+  /** Subscribe to successful edits in the work window. */
+  onAccountChanged?(listener: (account: MoranAccountInfo) => void): () => void
+  /** Account of this run; null when the run started without signing in. */
   account(): Promise<MoranAccountInfo | null>
   /**
    * In a run without an account: confirm, forget the choice to start without signing in, and restart to the welcome
@@ -70,7 +76,7 @@ export interface MoranDesktopApi {
 }
 
 /** Restart actions of the Desktop shell that the account controls call. */
-export type MoranAccountActions = Pick<MoranDesktopApi, 'signIn' | 'signOut' | 'switchAccount'>
+export type MoranAccountActions = Pick<MoranDesktopApi, 'signIn' | 'signOut' | 'switchAccount' | 'updateProfile'>
 
 /** One restart action an account control starts. */
 export type MoranAccountAction = 'signIn' | 'switch' | 'signOut'
@@ -109,13 +115,13 @@ export function runAccountAction(actions: MoranAccountActions, action: MoranAcco
 }
 
 /**
- * The name the account controls show: the display name, falling back to the user id. A training-code run shows the
+ * The name the account controls show: the display name, falling back to the user id. A training-code run falls back to the
  * training's name instead, because its generated user id (`training-<hex>`) means nothing to the teacher.
  * @param account - account to name.
- * @returns the trimmed training name for a training-code run, else the trimmed display name, else the trimmed user id.
+ * @returns the participant name, then the training label or the user id.
  */
 export function accountDisplayName(account: MoranAccountInfo): string {
-  if (account.training !== undefined) return account.organization?.trim() || account.name?.trim() || account.username.trim()
+  if (account.training !== undefined) return account.name?.trim() || account.organization?.trim() || account.username.trim()
   return account.name?.trim() || account.username.trim()
 }
 

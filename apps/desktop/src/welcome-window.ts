@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, ipcMain, type BrowserWindowConstructorOptions, type IpcMainInvokeEvent } from 'electron'
 import type { DesktopLocale } from './locale.ts'
 import { WELCOME_IPC, type WelcomeOperations } from './welcome-api.ts'
+import { trainingProfile } from './moran/training-profile.ts'
 import { moranMessages } from './moran/messages.ts'
 
 /**
@@ -119,11 +120,13 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
     return operations.copySignInLink(id as SignInAttemptId)
   })
   // MoRan: 연수 코드로 시작. 긴 글은 코드가 아니므로 main으로 넘기지 않고 `invalid_code`로 답한다.
-  ipcMain.handle(WELCOME_IPC.redeemTraining, async (event, code: unknown) => {
+  ipcMain.handle(WELCOME_IPC.redeemTraining, async (event, code: unknown, input: unknown) => {
     assertSender(event)
     if (operations.redeemTrainingCode === undefined) throw new Error('desktop welcome: training codes are unavailable')
     if (typeof code !== 'string' || code.length > MAX_TRAINING_INPUT) return { ok: false, error: 'invalid_code' }
-    return operations.redeemTrainingCode(code)
+    const profile = trainingProfile(input)
+    if (!profile) return { ok: false, error: 'invalid_code' }
+    return operations.redeemTrainingCode(code, profile)
   })
   window.once('closed', disposeHandlers)
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

@@ -73,7 +73,7 @@ import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
 // MoRan: Host 앞 MoRan 로그인, 계정 동작, 새 버전 알림, About 표기(src/moran/).
-import { ensureMoranAccount, moranAccountInfo, moranLocalMode } from './moran/startup.ts'
+import { ensureMoranAccount, moranAccountInfo, moranLocalMode, updateMoranTrainingProfile } from './moran/startup.ts'
 import { moranHostEnvironment } from './moran/local-start.ts'
 import { moranHasUpdateFeed } from './moran/auto-update.ts'
 import { moranSkipAccountWatch } from './moran/host-account.ts'
@@ -894,7 +894,8 @@ async function main(): Promise<void> {
   installFileActions(assertMainApplication, () => hostUrl)
   // MoRan: 작업 창의 window.moran(계정 정보·로그아웃·계정 전환, 로컬 모드의 로그인).
   installMoranAccountActions({ assertSender: assertProductSender, show: ordinaryMessageBox, messages: () => moranMessages(locale.id).shell,
-    account: moranAccountInfo, localMode: moranLocalMode, restart: () => { app.relaunch(); quitWithoutConfirmation() },
+    account: moranAccountInfo, updateProfile: updateMoranTrainingProfile, localMode: moranLocalMode,
+    restart: () => { app.relaunch(); quitWithoutConfirmation() },
     appVersion: moranAppVersion })
   ipcMain.on(PLATFORM_IPC.bootstrap, (event) => {
     try { event.returnValue = platformView.bootstrap(event) }

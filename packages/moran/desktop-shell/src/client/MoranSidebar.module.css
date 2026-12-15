@@ -355,3 +355,34 @@
   margin: 0;
   -webkit-app-region: no-drag;
 }
+
+.profile {
+  display: grid;
+  flex: none;
+  gap: 2px;
+  margin: 4px 8px;
+  padding: 8px;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  border: none;
+  border-radius: var(--dsw-radius-md);
+  background: transparent;
+  cursor: pointer;
+}
+
+.profile span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile span + span {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+.profile:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}

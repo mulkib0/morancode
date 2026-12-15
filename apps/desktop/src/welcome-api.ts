@@ -3,6 +3,7 @@
 // MoRan: 환영 창은 DeepSeek 계정 대신 MoRan 기기 로그인 상태를 받는다. 타입은 아래 `WelcomeLoginView`.
 import type { SignInAttemptId, SignInErrorCode } from '@deepseek-ai/dsh-deepseek-account/types'
 import type { ProductEventMap } from '@deepseek-ai/dsh-client-product-analytics/types'
+import type { TrainingProfile } from './moran/training-profile.ts'
 import type { DesktopLocale } from './locale.ts'
 
 /** Private native welcome channels, installed only while its window exists. */
@@ -72,9 +73,10 @@ export interface WelcomeOperations {
    * MoRan: 연수 코드로 시작한다. 코드를 서버에 내고 받은 자격을 `credentials.json`에 쓴 뒤 계정 모드로 연다.
    * 없으면(upstream 테스트의 API 목) 환영 창은 그 단추를 그리지 않는다.
    * @param code - 사용자가 넣은 글(대소문자·하이픈·공백은 main이 지운다).
+   * @param profile - 이 기기에만 저장할 소속과 성명.
    * @returns 성공 또는 화면 문구를 고를 실패 코드.
    */
-  redeemTrainingCode?(code: string): Promise<WelcomeTrainingResult>
+  redeemTrainingCode?(code: string, profile: TrainingProfile): Promise<WelcomeTrainingResult>
 }
 
 /** The renderer receives localized copy, login operations, and safe account snapshots. */
@@ -162,6 +164,14 @@ export interface MoranWelcomeMessages {
   readonly trainingPlaceholder: string
   /** 코드를 내는 단추. */
   readonly trainingSubmit: string
+  readonly profileTitle: string
+  readonly profileHelp: string
+  readonly affiliation: string
+  readonly participant: string
+  readonly profileBack: string
+  readonly profileSave: string
+  readonly teacher: string
+  readonly teacherName: string
   /** 코드를 확인하는 동안의 단추 글. */
   readonly trainingChecking: string
   /** 첫 화면으로 돌아가는 단추(코드 입력 화면, 로그인 실패 화면). */

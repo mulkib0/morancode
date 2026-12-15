@@ -76,6 +76,14 @@ export default defineConfig([
         plugins: [{
           name: 'desktop-shell-assets',
           async generateBundle() {
+            // The welcome renderer is packaged separately from the work window.
+            for (const name of ['square.webp', 'teacher.webp', 'momo-wave.webp']) {
+              this.emitFile({
+                type: 'asset',
+                fileName: name,
+                source: await readFile(new URL(`../../packages/moran/world/src/client/assets/${name}`, import.meta.url)),
+              })
+            }
             for (const name of ['design-platform.css', 'brand-font.css', 'montserrat-regular.woff2', 'montserrat-light.woff2', 'montserrat-medium.woff2', 'Montserrat-OFL.txt']) {
               this.emitFile({
                 type: 'asset',

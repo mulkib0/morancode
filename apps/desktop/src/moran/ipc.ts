@@ -3,6 +3,7 @@
 /** 채널 이름. */
 export const MORAN_IPC = {
   account: 'moran-desktop:account',
+  updateProfile: 'moran-desktop:update-training-profile',
   signOut: 'moran-desktop:sign-out',
   switchAccount: 'moran-desktop:switch-account',
   reauthenticate: 'moran-desktop:reauthenticate',

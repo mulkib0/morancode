@@ -20,6 +20,7 @@ import { moranCredentialsPath, readMoranCredentials } from './credentials.ts'
 import { moranDesktopHomePaths, openMoranDesktopHome } from './desktop-home.ts'
 import { MORAN_LOCAL_ENV, moranLocalStartPath, readMoranLocalStart, writeMoranLocalStart } from './local-start.ts'
 import { MoranLoginController } from './login-controller.ts'
+import { saveTrainingProfile } from './save-training-profile.ts'
 import { MORAN_NAME_ENVIRONMENT } from './product-names.ts'
 
 let activeAccount: MoranActiveAccount | undefined
@@ -28,6 +29,17 @@ let localMode = false
 /** @returns 이 실행이 쓰는 계정. `ensureMoranAccount`가 끝나기 전과 로컬 모드에서는 null. */
 export function moranAccountInfo(): MoranAccountInfo | null {
   return activeAccount?.info ?? null
+}
+
+/**
+ * @param input - 작업 창에서 입력한 프로필.
+ * @returns 디스크에 저장된 경우에만 갱신한 공개 계정 정보.
+ */
+export function updateMoranTrainingProfile(input: unknown): MoranAccountInfo | null {
+  const next = saveTrainingProfile(activeAccount, input, moranCredentialsPath())
+  if (next === undefined) return null
+  activeAccount = next
+  return next.info
 }
 
 /** @returns 이 실행이 로그인 없이 연 로컬 모드인지. `ensureMoranAccount`가 끝나기 전에는 false. */
@@ -105,7 +117,7 @@ async function startThroughWelcome(
       return Promise.resolve()
     },
     // '연수 코드로 시작': 저장까지 끝나면 controller.signedIn이 풀려 계정 모드로 넘어간다.
-    redeemTrainingCode: code => controller.redeemTraining(code),
+    redeemTrainingCode: (code, profile) => controller.redeemTraining(code, profile),
   })
   target.window = welcome
   const focus = (): void => {

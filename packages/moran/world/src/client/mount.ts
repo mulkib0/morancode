@@ -19,6 +19,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
+import type { MoranAccountInfo } from '@morancode/desktop-shell/client'
 import fontFaceCss from 'moran:world-font-face'
 import type {
   ExhibitTailInjected, GreenhouseItemInjected, LibraryRow, QuickPlace, TownItemInjected, WorldAboveInjected, WorldDialogInjected,
@@ -104,7 +105,7 @@ interface DesktopDirectoryPicker {
 }
 
 /** 이 실행의 MoRan 계정: 저장 키와 이름표에 쓴다. 다리가 없거나(브라우저) 답이 없으면 null. */
-async function readAccount(): Promise<{ readonly username: string; readonly name: string | null } | null> {
+async function readAccount(): Promise<MoranAccountInfo | null> {
   const bridge = window.moran
   if (bridge === undefined) return null
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -113,7 +114,7 @@ async function readAccount(): Promise<{ readonly username: string; readonly name
       bridge.account(),
       new Promise<null>((resolve) => { timer = setTimeout(() => { resolve(null) }, ACCOUNT_TIMEOUT) }),
     ])
-    return account === null ? null : { username: account.username, name: account.name }
+    return account
   } catch (error) {
     console.error('moran-world: account bridge failed', error)
     return null
@@ -140,6 +141,7 @@ export async function mountWorld(ctx: Context): Promise<void> {
   const account = await readAccount()
   const store = createWorldStore(worldStorageKey(account?.username ?? null))
   const accountName = createSnapshotStore<string | null>(account?.name ?? null)
+  ctx.effect(() => window.moran?.onAccountChanged?.(value => accountName.set(value.name)), 'moran-world: profile')
   const link = createPlazaLink()
   const speech = createSnapshotStore<WorldSpeech | null>(null)
   const notice = createSnapshotStore<WorldNotice | null>(null)
@@ -750,10 +752,16 @@ export async function mountWorld(ctx: Context): Promise<void> {
       greenhouse: greenhouseOf(standing.getSnapshot()) !== null,
       exhibits: store.getSnapshot().exhibits.length,
     })
-    if (step === 'studio') speak('cat', t('say.cat.studio'), t('cta.buildStudio'), () => { void addFolder() })
-    else if (step === 'greenhouse') speak('cat', t('say.cat.greenhouse'), t('cta.openPlugins'), openPlugins)
-    else if (step === 'exhibit') speak('cat', t('say.cat.exhibit'), t('cta.makeWorksheet'), startWorksheet)
-    else speak('cat', t('say.cat.done'), t('cta.toGallery'), () => { teleport('exhibit') })
+    const name = accountName.getSnapshot()
+    const greet = (message: string): string => {
+      if (!name || account?.training === undefined) return message
+      const teacher = name.endsWith(t('hero.anonymous')) ? name : t('hero.teacher', { name })
+      return t('say.cat.hello', { teacher, message })
+    }
+    if (step === 'studio') speak('cat', greet(t('say.cat.studio')), t('cta.buildStudio'), () => { void addFolder() })
+    else if (step === 'greenhouse') speak('cat', greet(t('say.cat.greenhouse')), t('cta.openPlugins'), openPlugins)
+    else if (step === 'exhibit') speak('cat', greet(t('say.cat.exhibit')), t('cta.makeWorksheet'), startWorksheet)
+    else speak('cat', greet(t('say.cat.done')), t('cta.toGallery'), () => { teleport('exhibit') })
   }
   function interact(id: PlaceId): void {
     link.engine?.stop()

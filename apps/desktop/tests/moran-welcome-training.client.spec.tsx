@@ -42,9 +42,17 @@ function mount(options: {
   const cells = () => [...document.querySelectorAll('.mr-code-cell')].map(cell => cell.textContent)
   const submit = () => document.getElementById('training-submit') as HTMLButtonElement
   const type = (value: string) => { fireEvent.change(input(), { target: { value } }) }
-  const send = async () => { await act(async () => { fireEvent.submit(document.getElementById('training-form')!); await Promise.resolve() }) }
+  const submitForm = async () => { await act(async () => { fireEvent.submit(document.getElementById('training-form')!); await Promise.resolve() }) }
+  const send = async () => {
+    if (visible('training-code')) await submitForm()
+    if (!visible('training-code')) {
+      fireEvent.change(screen.getByLabelText(ko.affiliation), { target: { value: ' 모란초등학교 ' } })
+      fireEvent.change(screen.getByLabelText(ko.participant), { target: { value: ' 김하늘 ' } })
+      await submitForm()
+    }
+  }
   const push = (state: WelcomeLoginView) => { act(() => { publish(state) }) }
-  return { api, redeem, startSignIn, visible, input, cells, submit, type, send, publish: push }
+  return { api, redeem, startSignIn, visible, input, cells, submit, type, send, submitForm, publish: push }
 }
 
 describe('환영 창: 연수 코드로 시작', () => {
@@ -143,6 +151,25 @@ describe('환영 창: 연수 코드로 시작', () => {
     expect(view.redeem).not.toHaveBeenCalled()
   })
 
+  it('코드를 소비하기 전에 두 칸을 확인하고, 이전으로 갔다 와도 입력한 이름을 유지한다', async () => {
+    const view = mount()
+    fireEvent.click(document.getElementById('start-training')!)
+    view.type('ABC123')
+    await view.submitForm()
+    expect(view.redeem).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(screen.getByLabelText(ko.affiliation))
+    fireEvent.change(screen.getByLabelText(ko.participant), { target: { value: '이수진' } })
+    expect(screen.getByText('이수진 선생님')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText(ko.affiliation), { target: { value: '   ' } })
+    expect(view.submit().disabled).toBe(true)
+    await view.submitForm()
+    expect(view.redeem).not.toHaveBeenCalled()
+    fireEvent.click(document.getElementById('training-back')!)
+    expect(view.input().value).toBe('ABC-123')
+    await view.submitForm()
+    expect((screen.getByLabelText(ko.participant) as HTMLInputElement).value).toBe('이수진')
+  })
+
   it('한 번만 내고, 확인하는 동안 단추를 잠근 뒤, 성공하면 여는 중 상태를 보인다', async () => {
     const reply = Promise.withResolvers<WelcomeTrainingResult>()
     const view = mount({ redeem: () => reply.promise })
@@ -150,14 +177,14 @@ describe('환영 창: 연수 코드로 시작', () => {
     view.type('abc123')
     await view.send()
     await view.send()
-    expect(view.redeem).toHaveBeenCalledExactlyOnceWith('ABC-123')
+    expect(view.redeem).toHaveBeenCalledExactlyOnceWith('ABC-123', { affiliation: '모란초등학교', name: '김하늘' })
     expect(view.submit().disabled).toBe(true)
     expect(view.submit().textContent).toBe(ko.trainingChecking)
     expect((document.getElementById('training-back') as HTMLButtonElement).disabled).toBe(true)
     await act(async () => { reply.resolve({ ok: true }); await Promise.resolve() })
     expect(view.visible('training-page')).toBe(true)
     expect(document.getElementById('training-status')?.textContent).toBe(ko.localOpening)
-    expect(view.input().readOnly).toBe(true)
+    expect((screen.getByLabelText(ko.participant) as HTMLInputElement).readOnly).toBe(true)
     expect(view.submit().disabled).toBe(true)
     expect((document.getElementById('training-back') as HTMLButtonElement).disabled).toBe(true)
     // 그 사이 온 로그인 상태가 화면을 되돌리지 않는다.

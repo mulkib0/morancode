@@ -23,6 +23,8 @@ export interface MoranAccountInfo {
 
 /** 연수 코드 자격. */
 export interface MoranTrainingInfo {
+  /** 참여자가 직접 입력한 소속. 기존 연수 계정에는 없다. */
+  readonly affiliation?: string
   /** 자격이 끝나는 때(ISO 8601). 파일에 없거나 읽을 수 없으면 null. */
   readonly expiresAt: string | null
 }
@@ -74,7 +76,10 @@ export function decideMoranStartup(
         username,
         organization: credentials.organization ?? null,
         classroom: credentials.classroom?.name ?? null,
-        ...(training ? { training: { expiresAt: credentials.expiresAt ?? null } } : {}),
+        ...(training ? { training: {
+          expiresAt: credentials.expiresAt ?? null,
+          ...(credentials.trainingAffiliation ? { affiliation: credentials.trainingAffiliation } : {}),
+        } } : {}),
       },
     },
   }

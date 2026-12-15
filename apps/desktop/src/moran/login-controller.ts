@@ -19,6 +19,7 @@ import {
   type MoranDeviceFlowErrorCode,
   type PollDeviceTokenOptions,
 } from './device-flow.ts'
+import type { TrainingProfile } from './training-profile.ts'
 import { normalizeTrainingCode } from './training-code.ts'
 import { MoranTrainingError, redeemTrainingCode, type MoranTrainingGrant } from './training-redeem.ts'
 
@@ -136,20 +137,21 @@ export class MoranLoginController {
    * 연수 코드로 시작한다. 진행 중인 기기 로그인 시도는 멈춘다(두 로그인이 `credentials.json`을 두고 겨루지 않게).
    * 꼴이 맞지 않는 코드는 서버에 내지 않고 `invalid_code`다. 진행 중이면 그 교환의 결과를 같이 받는다.
    * @param input - 사용자가 넣은 글.
+   * @param profile - 입력 화면에서 확인한 참여자 정보. 서버에는 보내지 않는다.
    * @returns 저장까지 끝났으면 `ok`(그 뒤 `signedIn`이 풀린다), 아니면 화면 문구를 고를 실패 코드.
    */
-  redeemTraining(input: string): Promise<WelcomeTrainingResult> {
+  redeemTraining(input: string, profile: TrainingProfile): Promise<WelcomeTrainingResult> {
     if (this.redeeming !== undefined) return this.redeeming.result
     const code = normalizeTrainingCode(input)
     if (code === undefined) return Promise.resolve({ ok: false, error: 'invalid_code' })
     this.attempt?.abort.abort()
     const abort = new AbortController()
-    const result = this.runRedeem(code, abort.signal).finally(() => { this.redeeming = undefined })
+    const result = this.runRedeem(code, profile, abort.signal).finally(() => { this.redeeming = undefined })
     this.redeeming = { result, abort }
     return result
   }
 
-  private async runRedeem(code: string, signal: AbortSignal): Promise<WelcomeTrainingResult> {
+  private async runRedeem(code: string, profile: TrainingProfile, signal: AbortSignal): Promise<WelcomeTrainingResult> {
     const { publicUrl, fetchImpl } = this.options
     const fetchOption = fetchImpl === undefined ? {} : { fetchImpl }
     let grant: MoranTrainingGrant
@@ -166,8 +168,9 @@ export class MoranLoginController {
       token: grant.token, publicUrl,
       username: grant.username,
       role: grant.role,
-      ...(grant.name === null ? {} : { name: grant.name }),
-      // 연수 이름은 /session의 organization과 같은 값이다. 계정 표시가 이름 자리에 쓴다.
+      name: profile.name,
+      trainingAffiliation: profile.affiliation,
+      // 연수 이름은 /session의 organization과 같은 값이다. 직접 적은 소속과 구분한다.
       ...(grant.label === null ? {} : { organization: grant.label }),
       kind: 'training' as const,
       expiresAt: grant.expiresAt,

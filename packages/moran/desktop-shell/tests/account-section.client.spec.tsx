@@ -15,6 +15,7 @@ function t(key: MoranShellKey, params?: Record<string, string>): string {
 
 function setup(state: MoranAccountState) {
   const accountActions = {
+    updateProfile: vi.fn(async () => true),
     signIn: vi.fn(async () => 'cancelled' as const),
     signOut: vi.fn(async () => 'cancelled' as const),
     switchAccount: vi.fn(async () => 'cancelled' as const),
@@ -74,6 +75,28 @@ describe('AccountSection', () => {
       name: null, role: 'teacher', username: 'training-0a1b', organization: '12월 WOW 직무연수', classroom: null, training: { expiresAt: null },
     } })
     expect(screen.getByText('연수 코드')).toBeTruthy()
+  })
+
+  it('shows the participant separately from the course and saves a trimmed edit', async () => {
+    const actions = setup({ kind: 'account', account: {
+      name: '김하늘', role: 'teacher', username: 'training-a', organization: '겨울 연수', classroom: null,
+      training: { expiresAt: null, affiliation: '모란초등학교' },
+    } })
+    expect(screen.getByText('김하늘')).toBeTruthy()
+    expect(screen.getByText('모란초등학교')).toBeTruthy()
+    expect(screen.getByText('참여 연수 · 겨울 연수')).toBeTruthy()
+    fireEvent.click(screen.getByText('프로필 수정'))
+    fireEvent.change(screen.getByLabelText('성명'), { target: { value: ' 이수진 ' } })
+    fireEvent.click(screen.getByText('취소'))
+    expect(actions.updateProfile).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('프로필 수정'))
+    fireEvent.change(screen.getByLabelText('성명'), { target: { value: ' 이수진 ' } })
+    actions.updateProfile.mockResolvedValueOnce(false)
+    fireEvent.click(screen.getByText('저장'))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    fireEvent.click(screen.getByText('저장'))
+    expect(await screen.findByText('프로필 수정')).toBeTruthy()
+    expect(actions.updateProfile).toHaveBeenCalledWith({ name: '이수진', affiliation: '모란초등학교' })
   })
 
   it('starts switch-account and sign-out through the shell', () => {

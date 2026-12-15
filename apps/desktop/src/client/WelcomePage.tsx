@@ -2,7 +2,7 @@
 // MoRan: DeepSeek 로그인·API 키·건너뛰기 대신 MoRan 기기 로그인(기기 코드, 링크 복사, 교사 · 학생이 아닌 계정 거절)을 그린다.
 // MoRan: 두 번째 단추 '연수 코드로 시작'은 코드 입력 화면을 연다(api.redeemTrainingCode). 코드는 `ABC-123` 꼴로 보이고, 한글 자판으로 친 글자도 영문 글쇠로 바꾼다.
 // MoRan: 세 번째 단추 'API 키로 시작'은 로그인 없이 연다(api.skip). 키는 여기서 받지 않고 작업 창의 설정 › 모델 탭에서 넣는다.
-// MoRan: 코드 입력 화면은 왼쪽 띠 없이 창 전체를 쓴다(2026-12-15 사용자가 고른 시안 02 '큰 글자'). 확인 중·실패·여는 중도 이 화면에 머문다.
+// MoRan: 코드 입력 화면은 왼쪽 띠 없이 창 전체를 쓴다(2026-12-15 사용자가 고른 시안 02 '큰 글자'). 다음 화면에서 참여자 정보를 받고 그때 한 번만 코드를 교환한다.
 // 배치(왼쪽 회색 띠 208 + 흰 판 392)는 리브랜딩 시트의 제안이고 모양은 renderer/welcome.css 끝의 MoRan 블록에 모았다.
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Toast } from '@deepseek-ai/dsh-client-ui-primitives/src/Toast.tsx'
@@ -10,6 +10,7 @@ import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives/src/StateDot.tsx
 import type { MoranTrainingErrorCode, WelcomeApi, WelcomeLoginView } from '../welcome-api.ts'
 import { moranMessages } from '../moran/messages.ts'
 import { normalizeTrainingCode, TRAINING_CODE_LENGTH, trainingCodeInput } from '../moran/training-code.ts'
+import { AFFILIATION_LIMIT, NAME_LIMIT, trainingProfile } from '../moran/training-profile.ts'
 
 type Page = 'entry' | 'account' | 'training'
 
@@ -38,6 +39,11 @@ export function Welcome({ api }: { api: WelcomeApi }) {
   const [localFailed, setLocalFailed] = useState(false)
   // MoRan: 연수 코드 입력 화면. 교환 중에는 단추를 잠그고, 성공하면 작업 창이 뜰 때까지 여는 중 상태다.
   const [trainingCode, setTrainingCode] = useState('')
+  const [profileStep, setProfileStep] = useState(false)
+  const [affiliation, setAffiliation] = useState('')
+  const [name, setName] = useState('')
+  const affiliationInput = useRef<HTMLInputElement>(null)
+  const profile = trainingProfile({ affiliation, name })
   const [trainingError, setTrainingError] = useState<MoranTrainingErrorCode | null>(null)
   const [trainingBusy, setTrainingBusy] = useState(false)
   const [trainingStarting, setTrainingStarting] = useState(false)
@@ -86,8 +92,8 @@ export function Welcome({ api }: { api: WelcomeApi }) {
   }, [api, t.windowTitle])
 
   useEffect(() => {
-    if (page === 'training') trainingInput.current?.focus()
-  }, [page])
+    if (page === 'training') (profileStep ? affiliationInput : trainingInput).current?.focus()
+  }, [page, profileStep])
 
   useEffect(() => {
     if (copyState !== 'copied' && copyState !== 'failed') return
@@ -127,7 +133,13 @@ export function Welcome({ api }: { api: WelcomeApi }) {
   }
   // MoRan: 첫 화면으로 돌아간다(코드 입력 화면, 로그인 실패·시간 초과 화면).
   function backToEntry() {
-    if (trainingBusy) return
+    if (trainingBusy || trainingRef.current) return
+    if (profileStep) {
+      setProfileStep(false)
+      return
+    }
+    setName('')
+    setAffiliation('')
     attemptRef.current = null
     setAttempt(null)
     setTrainingError(null)
@@ -150,12 +162,19 @@ export function Welcome({ api }: { api: WelcomeApi }) {
   async function submitTraining(event: FormEvent) {
     event.preventDefault()
     if (api.redeemTrainingCode === undefined || trainingBusy || trainingRef.current) return
-    if (normalizeTrainingCode(trainingCode) === undefined) return
+    if (normalizeTrainingCode(trainingCode) === undefined || composing.current) return
+    if (!profileStep) {
+      setTrainingError(null)
+      setProfileStep(true)
+      return
+    }
+    if (profile === undefined) return
+    trainingRef.current = true
     setTrainingBusy(true)
     setTrainingError(null)
     let error: MoranTrainingErrorCode | null
     try {
-      const result = await api.redeemTrainingCode(trainingCode)
+      const result = await api.redeemTrainingCode(trainingCode, profile)
       error = result.ok ? null : result.error
     } catch {
       error = 'server'
@@ -163,11 +182,11 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     if (!mounted.current) return
     setTrainingBusy(false)
     if (error !== null) {
+      trainingRef.current = false
       setTrainingError(error)
-      trainingInput.current?.focus()
+      setProfileStep(false)
       return
     }
-    trainingRef.current = true
     setTrainingStarting(true)
   }
   async function cancel() {
@@ -206,7 +225,9 @@ export function Welcome({ api }: { api: WelcomeApi }) {
   // 거절 화면은 왼쪽 띠의 로그인 대상 안내(`teacherOnly`: 교사 · 학생 계정)와 겹치므로 배지를 따로 달지 않는다.
   const badge = phase === 'expired' ? t.expiredBadge : ''
   const heading = page === 'entry' ? 'welcome-heading' : page === 'training' ? 'training-heading' : 'auth-status'
-  const trainingReady = normalizeTrainingCode(trainingCode) !== undefined
+  const trainingReady = normalizeTrainingCode(trainingCode) !== undefined && (!profileStep || profile !== undefined)
+  const participant = profileStep ? name.trim() : ''
+  const label = !participant ? t.teacher : api.id === 'ko' && participant.endsWith(t.teacher) ? participant : t.teacherName.replace('{name}', () => participant)
   // 조합 중인 한글도 칸에는 영문 글쇠로 보인다.
   const trainingChars = trainingCodeInput(trainingCode).replace('-', '')
   const trainingCurrent = Math.min(trainingChars.length, TRAINING_CODE_LENGTH - 1)
@@ -224,31 +245,47 @@ export function Welcome({ api }: { api: WelcomeApi }) {
         <p className="mr-band-note">{t.teacherOnly}</p>
       </aside>
       <main className="mr-panel" aria-labelledby={heading}>
-        <div className="titlebar" aria-hidden="true" />
+        <div className="titlebar" aria-hidden="true" hidden={page === 'training'} />
         <section className="mr-page" hidden={page !== 'entry'}>
           <h1 id="welcome-heading" className="mr-title">{t.title}</h1>
           <p className="mr-lead">{t.subtitle}</p>
         </section>
         <section id="training-page" className="mr-focus-page" hidden={page !== 'training'}>
-          <h1 id="training-heading" className="mr-focus-title">{t.trainingTitle}</h1>
+          <div className="mr-village" aria-hidden="true">
+            <div className="mr-hero"><span className="mr-name" title={label}>{label}</span></div>
+            <div className="mr-momo" />
+          </div>
+          <h1 id="training-heading" className="mr-title">{profileStep ? t.profileTitle : t.trainingTitle}</h1>
           {/* 보이는 것은 글자 칸이고, 입력은 그 위에 겹친 투명한 칸 하나가 받는다(붙여넣기·한글 조합·화면 낭독기). */}
-          <form id="training-form" className="mr-code-field" noValidate data-state={trainingState}
+          <form id="training-form" noValidate
             onSubmit={(event) => { void submitTraining(event) }}>
-            <div className="mr-code-cells" aria-hidden="true">
-              {Array.from({ length: TRAINING_CODE_LENGTH }, (_, index) => <span key={index} className="mr-code-cell"
-                data-filled={index < trainingChars.length || undefined}
-                data-current={index === trainingCurrent || undefined}>{trainingChars[index]}</span>)}
-            </div>
-            <input id="training-code" ref={trainingInput} className="mr-code-input" type="text" value={trainingCode}
-              placeholder={t.trainingPlaceholder} autoComplete="off" autoCapitalize="characters" spellCheck={false}
-              aria-labelledby="training-heading"
-              aria-invalid={trainingError === null ? undefined : true}
-              aria-describedby={trainingError === null ? undefined : 'training-error'}
-              readOnly={trainingBusy || trainingStarting}
-              onFocus={caretToEnd} onClick={caretToEnd}
-              onCompositionStart={() => { composing.current = true }}
-              onCompositionEnd={(event) => { composing.current = false; typeTrainingCode(event.currentTarget.value) }}
-              onChange={(event) => { typeTrainingCode(event.currentTarget.value) }} />
+            {profileStep ? <div className="mr-profile">
+              <p className="mr-lead">{t.profileHelp}</p>
+              <label>{t.affiliation}
+                <input ref={affiliationInput} autoComplete="off" maxLength={AFFILIATION_LIMIT} required
+                  value={affiliation} readOnly={trainingBusy || trainingStarting} onChange={event => setAffiliation(event.target.value)} />
+              </label>
+              <label>{t.participant}
+                <input autoComplete="off" maxLength={NAME_LIMIT} required value={name} readOnly={trainingBusy || trainingStarting}
+                  onChange={event => setName(event.target.value)} />
+              </label>
+            </div> : <div className="mr-code-field" data-state={trainingState}>
+              <div className="mr-code-cells" aria-hidden="true">
+                {Array.from({ length: TRAINING_CODE_LENGTH }, (_, index) => <span key={index} className="mr-code-cell"
+                  data-filled={index < trainingChars.length || undefined}
+                  data-current={index === trainingCurrent || undefined}>{trainingChars[index]}</span>)}
+              </div>
+              <input id="training-code" ref={trainingInput} className="mr-code-input" type="text" value={trainingCode}
+                placeholder={t.trainingPlaceholder} autoComplete="off" autoCapitalize="characters" spellCheck={false}
+                aria-labelledby="training-heading"
+                aria-invalid={trainingError === null ? undefined : true}
+                aria-describedby={trainingError === null ? undefined : 'training-error'}
+                readOnly={trainingBusy || trainingStarting}
+                onFocus={caretToEnd} onClick={caretToEnd}
+                onCompositionStart={() => { composing.current = true }}
+                onCompositionEnd={(event) => { composing.current = false; typeTrainingCode(event.currentTarget.value) }}
+                onChange={(event) => { typeTrainingCode(event.currentTarget.value) }} />
+            </div>}
           </form>
           <div className="mr-focus-message">
             {trainingError !== null && <p id="training-error" className="mr-error" role="alert">{t.trainingErrors[trainingError]}</p>}
@@ -290,9 +327,11 @@ export function Welcome({ api }: { api: WelcomeApi }) {
           </div>
           <div id="training-actions" className="mr-focus-actions" hidden={page !== 'training'}>
             <button id="training-back" className="mr-text-button" type="button" disabled={trainingBusy || trainingStarting}
-              onClick={backToEntry}>{t.back}</button>
+              onClick={backToEntry}>{profileStep ? t.profileBack : t.back}</button>
             <button id="training-submit" className="mr-button mr-primary" type="submit" form="training-form"
-              disabled={!trainingReady || trainingBusy || trainingStarting}>{trainingBusy ? t.trainingChecking : t.trainingSubmit}</button>
+              disabled={!trainingReady || trainingBusy || trainingStarting}>
+              {trainingBusy ? t.trainingChecking : profileStep ? t.profileSave : t.trainingSubmit}
+            </button>
           </div>
           <div id="auth-actions" className="mr-action-stack" hidden={page !== 'account'}>
             <button id="auth-retry" className="mr-button mr-primary" type="button" hidden={!failed}
