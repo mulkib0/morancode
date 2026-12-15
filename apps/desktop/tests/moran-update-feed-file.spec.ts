@@ -22,7 +22,7 @@ let installer: string
 let map: string
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'moran-feed-'))
-  installer = join(directory, 'morancode-desktop-1.0.200-win-x64-unsigned.exe')
+  installer = join(directory, 'morancode-desktop-1.0.200-win-x64.exe')
   map = `${installer}.blockmap`
   await writeFile(installer, INSTALLER)
   await writeFile(map, blockmap([20, INSTALLER.length - 20]))
@@ -31,7 +31,7 @@ afterEach(async () => { await rm(directory, { recursive: true, force: true }) })
 
 describe('피드 파일의 자리', () => {
   it('채널 파일은 설치본에 실린 피드 주소 아래에, 설치 파일은 판별 폴더에 둔다', () => {
-    const packaged = resolveMoranUpdateFeed({}, 'win32', 'x64', true)
+    const packaged = resolveMoranUpdateFeed({}, 'win32', 'x64', false)
     for (const channel of MORAN_UPDATE_FEED_CHANNELS) {
       expect(`https://dl.moran.school/${moranWindowsFeedKey(channel)}`).toBe(`${packaged!.publicUrl}${channel}.yml`)
     }
@@ -85,7 +85,7 @@ describe('피드 만들기', () => {
 
 describe('electron-updater가 읽는 채널 파일', () => {
   it('설치본의 피드 주소에서 받은 채널 파일이 판별 폴더의 설치 파일과 두 판의 블록 지도를 가리킨다', async () => {
-    const packaged = resolveMoranUpdateFeed({}, 'win32', 'x64', true)!
+    const packaged = resolveMoranUpdateFeed({}, 'win32', 'x64', false)!
     const document = moranWindowsFeedDocument({ version: '1.0.200', sha512: SHA512, size: INSTALLER.length, releaseDate: new Date('2026-12-15T00:00:00Z') })
     const info = parseUpdateInfo(document, 'stable.yml', new URL('stable.yml', packaged.publicUrl))
     expect(info.version).toBe('1.0.200')

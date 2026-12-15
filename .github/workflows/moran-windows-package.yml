@@ -3,7 +3,6 @@
 #
 # MoRanCode Desktop Windows x64 서명 없는(unsigned) NSIS 설치 파일을 GitHub 호스팅 러너에서 만들어
 # Actions artifact 로 남긴다. R2(dl.moran.school) 올리기는 하지 않는다(올리기-절차.md 를 따로 실행한다).
-# 설치본이 스스로 업데이트할 때 읽는 피드 파일(update-feed/)도 같은 artifact 에 넣는다(apps/desktop/scripts/moran-update-feed-file.mjs).
 #
 # 도는 때:
 # - push: 브랜치 ci/moran-windows-package 에 이 파일이 바뀐 커밋이 오면. inputs 가 비므로 기본값으로 푼다
@@ -256,21 +255,7 @@ jobs:
           $summary -join "`n" >> $env:GITHUB_STEP_SUMMARY
           Write-Output "$env:INSTALLER $mib MiB sha256=$hash"
 
-      - name: 16. Write auto-update feed files (channel yml, public-name blockmap)
-        # 설치본은 dl.moran.school/releases/desktop/feeds/win-x64/<채널>.yml 을 읽어 스스로 업데이트한다(moran-update-feed.mjs).
-        # 그 채널 파일과 공개 이름의 블록 지도를 R2 키와 같은 모양으로 update-feed/ 아래에 쓴다. 올리기는 하지 않는다.
-        env:
-          INSTALLER: ${{ steps.moran.outputs.file }}
-        run: |
-          $installer = Join-Path $env:ARTIFACT_DIR $env:INSTALLER
-          $feed = Join-Path $env:ARTIFACT_DIR 'update-feed'
-          $report = node apps/desktop/scripts/moran-update-feed-file.mjs --installer $installer --blockmap "$installer.blockmap" --out $feed
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $report
-          Get-Content -LiteralPath (Join-Path $feed 'releases/desktop/feeds/win-x64/stable.yml')
-          (@('', '### 자동 업데이트 피드', '', '설치 파일을 올린 뒤 아래 키로 올린다. 채널 파일(yml)은 맨 끝에 올린다.', '', '```') + $report + '```' + '') -join "`n" >> $env:GITHUB_STEP_SUMMARY
-
-      - name: 17. Upload installer artifact (exe, .sha256, SHA256SUMS, blockmap, update feed)
+      - name: 16. Upload installer artifact (exe, .sha256, SHA256SUMS, blockmap)
         uses: actions/upload-artifact@v7.0.1
         with:
           # 이미 압축된 설치기라 다시 압축하지 않는다. 한 artifact 에 설치 파일과 해시 파일을 같이 둬 gh run download -n 한 번으로 받는다.
@@ -281,11 +266,10 @@ jobs:
             ${{ env.ARTIFACT_DIR }}/${{ steps.moran.outputs.file }}.sha256
             ${{ env.ARTIFACT_DIR }}/SHA256SUMS
             ${{ env.ARTIFACT_DIR }}/*.blockmap
-            ${{ env.ARTIFACT_DIR }}/update-feed/
           if-no-files-found: error
           retention-days: 14
 
-      - name: 18. Upload packaging run records
+      - name: 17. Upload packaging run records
         if: success()
         continue-on-error: true
         uses: actions/upload-artifact@v7.0.1

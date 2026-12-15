@@ -16,8 +16,8 @@
 /** 건너뛰는 까닭. 값은 설명과 그 동작을 대신 보는 포크 테스트. */
 export const MORAN_EXCLUSION_REASONS = {
   updates: {
-    why: '업데이트: dl.moran.school 피드가 실린 빌드(Windows 전부, 피드 주소를 준 서명된 macOS)만 electron-updater 흐름을 쓰고 '
-      + '그 밖에는 새 버전 알림(moranUpdateNotice). 강제 정책과 download.deepseek.com 피드·정책 원점은 빌드에서 뺌',
+    why: '업데이트: 피드가 실린 서명된 빌드만 electron-updater 흐름을 쓰고 그 밖에는 새 버전 알림(moranUpdateNotice). '
+      + '강제 정책과 download.deepseek.com 피드·정책 원점은 빌드에서 뺌',
     coveredBy: ['apps/desktop/tests/moran-update-notice.spec.ts', 'apps/desktop/tests/moran-auto-update.spec.ts',
       'apps/desktop/tests/moran-update-feed-file.spec.ts',
       'apps/desktop/tests/moran-build-config.spec.ts', 'apps/desktop/tests/moran-main-wiring.spec.ts'],
@@ -192,13 +192,6 @@ export const MORAN_SKIPPED_TESTS: readonly MoranSkippedTests[] = [
       'desktop locale dictionaries > resolves every shipped language ru without fallback',
       'desktop locale dictionaries > resolves every shipped language pt without fallback',
       'desktop locale dictionaries > prefers an explicit supported choice, then the first supported system language',
-    ],
-  },
-  {
-    file: 'apps/desktop/tests/macos-signature.spec.ts',
-    reason: 'updates',
-    names: [
-      'desktop macOS release signature > isolates unsigned Windows artifacts and omits updater metadata without release credentials',
     ],
   },
   {

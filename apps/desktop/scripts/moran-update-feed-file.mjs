@@ -1,9 +1,10 @@
 /**
- * MoRanCode Desktop Windows 판의 자동 업데이트 피드 파일을 만든다.
+ * MoRanCode Desktop Windows 판의 자동 업데이트 피드 파일을 만든다. 서명한 설치 파일로만 낸다:
+ * 피드를 싣는 설치본은 서명된 판뿐이고, 업데이터가 게시자 서명을 확인하므로 서명 없는 설치 파일은 받아도 설치되지 않는다.
  *
  * 설치본은 `https://dl.moran.school/releases/desktop/feeds/win-x64/<채널>.yml`을 읽어 새 버전을 알고(`moran-update-feed.mjs`),
  * 거기 적힌 주소에서 설치 파일을 받아 SHA-512를 맞춰 본 뒤 설치한다. 이 스크립트는 만든 설치 파일에서 그 채널 파일을 쓴다.
- * electron-builder가 산출물 폴더에 같이 쓰는 `<채널>.yml`은 빌드 이름(`-unsigned` 꼬리)을 상대 주소로 적어 공개 이름과 어긋나므로 쓰지 않는다.
+ * electron-builder가 산출물 폴더에 같이 쓰는 `<채널>.yml`은 설치 파일을 상대 주소로 적어, 판별 폴더에 둔 설치 파일을 가리키지 못하므로 쓰지 않는다.
  *
  * 출력 폴더는 R2 버킷(`morancode-dl` = `dl.moran.school`)의 키와 같은 모양이다:
  *

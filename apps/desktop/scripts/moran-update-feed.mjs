@@ -4,10 +4,10 @@
  * 빌드에 피드가 정해지면 electron-builder가 그 주소를 `app-update.yml`에 적어 싣고, 설치본은 그 파일이 있을 때만
  * 스스로 업데이트를 내려받아 설치한다(`src/moran/auto-update.ts`). 피드가 없는 설치본은 새 버전 알림만 띄운다.
  *
- * - Windows: 서명 여부와 무관하게 늘 피드를 싣는다. 값이 없으면 {@link MORAN_UPDATE_FEED_DEFAULT_URL}을 쓴다.
- *   서명된 빌드는 `app-update.yml`에 게시자 이름도 실려 받은 설치 파일의 서명을 확인하고, 서명 없는 빌드는 피드의 SHA-512만 확인한다.
- * - macOS: 서명된 빌드에 `MORAN_DESKTOP_UPDATE_FEED_URL`을 줄 때만 싣는다. ad-hoc 서명(`DSH_DESKTOP_UNSIGNED=1`)인 앱은
- *   Squirrel.Mac이 설치를 거부하므로 피드 없이 빌드된다.
+ * - 서명 없는 빌드(`DSH_DESKTOP_UNSIGNED=1`): 값이 있어도 싣지 않는다. 자동 업데이트는 서명한 판부터 연다.
+ * - 서명된 Windows: 늘 싣는다. 값이 없으면 {@link MORAN_UPDATE_FEED_DEFAULT_URL}을 쓴다.
+ *   `app-update.yml`에 게시자 이름도 실려, 업데이터가 받은 설치 파일의 서명을 확인한다.
+ * - 서명된 macOS: `MORAN_DESKTOP_UPDATE_FEED_URL`을 줄 때만 싣는다.
  *
  * upstream의 `download.deepseek.com` 피드(`desktop-auto-update-environment.mjs`의 배포 환경)는 쓰지 않는다.
  * 호스트는 `dl.moran.school`만 받는다: 업데이터는 받은 파일을 설치하므로 오타가 다른 호스트를 가리키면 안 된다.
@@ -22,7 +22,7 @@ export const MORAN_UPDATE_FEED_ENV = 'MORAN_DESKTOP_UPDATE_FEED_URL'
 /** 피드를 둘 수 있는 유일한 호스트. */
 export const MORAN_UPDATE_FEED_HOST = 'dl.moran.school'
 
-/** Windows 빌드가 값 없이 쓰는 피드 바탕 주소. 그 아래 `<대상>/<채널>.yml`을 읽는다. */
+/** 서명된 Windows 빌드가 값 없이 쓰는 피드 바탕 주소. 그 아래 `<대상>/<채널>.yml`을 읽는다. */
 export const MORAN_UPDATE_FEED_DEFAULT_URL = `https://${MORAN_UPDATE_FEED_HOST}/releases/desktop/feeds`
 
 /**
@@ -35,9 +35,9 @@ export const MORAN_UPDATE_FEED_DEFAULT_URL = `https://${MORAN_UPDATE_FEED_HOST}/
  */
 export function resolveMoranUpdateFeed(env, platform, arch, unsigned) {
   const configured = env[MORAN_UPDATE_FEED_ENV]?.trim()
-  const windows = platform === 'win32'
-  if (!windows && (unsigned || configured === undefined || configured === '')) return undefined
-  const raw = configured === undefined || configured === '' ? MORAN_UPDATE_FEED_DEFAULT_URL : configured
+  const missing = configured === undefined || configured === ''
+  if (unsigned || (missing && platform !== 'win32')) return undefined
+  const raw = missing ? MORAN_UPDATE_FEED_DEFAULT_URL : configured
   let parsed
   try {
     parsed = new URL(raw)

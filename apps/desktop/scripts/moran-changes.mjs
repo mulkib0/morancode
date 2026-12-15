@@ -116,5 +116,4 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'feature', title: '환영 창: 연수 코드만 크게 넣는 입력 화면' },
   { kind: 'feature', title: '새 작업의 모드 선택 메뉴에 그림과 한 줄 설명을 두 칸씩 배치' },
   { kind: 'feature', title: '플러그인 화면: 플러그인 추가 옆에 플러그인 만들기 버튼' },
-  { kind: 'feature', title: 'Windows 앱이 새 버전을 스스로 내려받아 설치(자동 업데이트)' },
 ])
