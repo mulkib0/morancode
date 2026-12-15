@@ -4,6 +4,8 @@ import { JSDOM } from 'jsdom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installMandatoryUpdateOverlay } from '../src/preload-mandatory-overlay.ts'
 import { syncWindowsAppearance } from '../src/preload-windows.ts'
+import type { MoranDesktopApi } from '../src/moran/preload.ts'
+import { MORAN_IPC } from '../src/moran/ipc.ts'
 import { DESKTOP_IPC, type DshDesktopProductApi } from '../src/ipc.ts'
 
 const electron = vi.hoisted(() => ({
@@ -19,6 +21,27 @@ vi.mock('../src/preload-mandatory-overlay.ts', () => ({ installMandatoryUpdateOv
 
 beforeEach(() => { vi.stubGlobal('process', { ...process, isMainFrame: true }) })
 afterEach(() => { document.body.replaceChildren(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.clearAllMocks(); vi.resetModules() })
+
+it('publishes only saved training profiles and stops notifying disposed views', async () => {
+  vi.stubGlobal('location', new URL('dsh-app://app/'))
+  await import('../src/preload-app.ts')
+  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'moran')?.[1] as MoranDesktopApi
+  const profile = { name: '김하늘', affiliation: '모란초등학교' }
+  const account = { username: 'training-1', name: profile.name, training: { affiliation: profile.affiliation } }
+  const shell = vi.fn()
+  const world = vi.fn()
+  const dispose = api.onAccountChanged(shell)
+  api.onAccountChanged(world)
+  electron.ipcRenderer.invoke.mockResolvedValueOnce(null).mockResolvedValueOnce(account)
+  expect(await api.updateProfile(profile)).toBe(false)
+  expect(shell).not.toHaveBeenCalled()
+  expect(world).not.toHaveBeenCalled()
+  dispose()
+  expect(await api.updateProfile(profile)).toBe(true)
+  expect(electron.ipcRenderer.invoke).toHaveBeenCalledWith(MORAN_IPC.updateProfile, profile)
+  expect(shell).not.toHaveBeenCalled()
+  expect(world).toHaveBeenCalledExactlyOnceWith(account)
+})
 
 it('reads only native login API-key presence through the onboarding bridge', async () => {
   vi.stubGlobal('location', new URL('dsh-app://app/'))
