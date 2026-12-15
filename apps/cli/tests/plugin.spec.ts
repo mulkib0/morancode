@@ -92,7 +92,7 @@ it('names the exact grant command for each package a compatibility check refused
   })
   expect(await runPlugin('test', ['add', '@example/plugin'])).toBe(1)
   expect(stderr.mock.calls.map(call => call[0])).toEqual([
-    'morancode: to accept the risk, run: morancode plugin allow-version @example/plugin@1.2.3 --runtime-version 0.1.0 --accept-risk\n',
+    'morancode: to accept the risk, run: morancode plugin --profile test allow-version @example/plugin@1.2.3 --runtime-version 0.1.0 --accept-risk\n',
     'morancode: plugin command failed; diagnostics: /profile/log\n',
   ])
 })
@@ -142,6 +142,8 @@ it.each([
   ['revoke-version', 'example-plugin@1.2.3', '--dsh-version', 'CURRENT'],
 ])('requires Desktop initialization before %j without creating a profile', async (...arguments_) => {
   const { home, stderr } = fixture()
+  // Desktop's installed carrier names its command before it runs the plugin command.
+  vi.stubEnv('DSH_COMMAND_NAME', 'morancode')
   const args = arguments_.map(value => value === 'CURRENT' ? getDshRuntimeVersion() : value)
   expect(await runPlugin('desktop', args)).toBe(1)
   expect(stderr.mock.calls.map(call => call[0]).join('')).toMatchInlineSnapshot(`

@@ -30,6 +30,9 @@
       "path": "../../core/session"
     },
     {
+      "path": "../../boot/app-boot"
+    },
+    {
       "path": "../../boot/cmdline"
     },
     {
