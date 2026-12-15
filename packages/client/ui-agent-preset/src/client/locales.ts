@@ -14,6 +14,10 @@ export type AgentPresetSettingsKey =
   | 'sectionIntro'
   | 'setDefault'
   | 'view'
+  | 'presetStandardHint'
+  | 'presetPtcHint'
+  | 'presetMinimalHint'
+  | 'presetCordisHint'
   | 'presetStandardName'
   | 'presetStandardDescription'
   | 'presetPtcName'
@@ -49,6 +53,10 @@ export const en: Record<AgentPresetSettingsKey, string> = {
   setDefault: 'Set as new task default',
   view: 'View configuration',
 
+  presetStandardHint: 'Code, files, and search',
+  presetPtcHint: 'Batch tasks and results',
+  presetMinimalHint: 'Terminal-based tasks',
+  presetCordisHint: 'Build plugins and modes',
   presetStandardName: 'Standard mode',
   presetStandardDescription:
     'Work with code, files, and information. Suitable for most tasks, with search, editing, terminal commands, and other tools available as needed.',
@@ -95,6 +103,10 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
   setDefault: '设为新任务默认',
   view: '查看配置',
 
+  presetStandardHint: '编程、文件编辑和搜索',
+  presetPtcHint: '批量处理并整理结果',
+  presetMinimalHint: '以终端操作为主',
+  presetCordisHint: '创建插件和模式',
   presetStandardName: '标准模式',
   presetStandardDescription: '处理代码、文件和资料，适合大多数任务。Agent 会按需使用检索、编辑和终端等工具。',
   presetPtcName: 'PTC 模式',
@@ -141,6 +153,10 @@ export const ja = {
   'nav': 'エージェントプリセット',
   'setDefault': '新しいタスクの既定に設定',
   'view': '設定を表示',
+  presetStandardHint: 'コード・ファイル編集・検索',
+  presetPtcHint: '一括処理と結果の整理',
+  presetMinimalHint: 'ターミナル中心の作業',
+  presetCordisHint: 'プラグインとモードの作成',
   'presetStandardName': '標準モード',
   'presetStandardDescription': 'コード、ファイル、情報を扱います。検索、編集、ターミナルコマンドなどのツールを必要に応じて利用でき、ほとんどのタスクに適しています。',
   'presetPtcName': 'PTC モード',
@@ -177,6 +193,10 @@ export const es = {
   setDefault: 'Establecer como nueva tarea predeterminada',
   view: 'Ver configuración',
 
+  presetStandardHint: 'Código, archivos y búsqueda',
+  presetPtcHint: 'Tareas por lotes y resúmenes',
+  presetMinimalHint: 'Trabajo en la terminal',
+  presetCordisHint: 'Crear plugins y modos',
   presetStandardName: 'Modo estándar',
   presetStandardDescription:
     'Trabaje con código, archivos e información. Adecuado para la mayoría de las tareas, con búsqueda, edición, comandos de terminal y otras herramientas disponibles según sea necesario.',
@@ -223,6 +243,10 @@ export const fr = {
   setDefault: 'Définir comme nouvelle tâche par défaut',
   view: 'Afficher la configuration',
 
+  presetStandardHint: 'Code, fichiers et recherche',
+  presetPtcHint: 'Traitement par lots',
+  presetMinimalHint: 'Travail en terminal',
+  presetCordisHint: 'Créer des plugins et modes',
   presetStandardName: 'Mode standard',
   presetStandardDescription:
     'Travaillez avec du code, des fichiers et des informations. Convient à la plupart des tâches, avec recherche, édition, commandes de terminal et autres outils disponibles selon les besoins.',
@@ -269,6 +293,10 @@ export const de = {
   setDefault: 'Als Standard für neue Aufgabe festlegen',
   view: 'Konfiguration anzeigen',
 
+  presetStandardHint: 'Code, Dateien und Suche',
+  presetPtcHint: 'Stapelverarbeitung',
+  presetMinimalHint: 'Arbeit im Terminal',
+  presetCordisHint: 'Plugins und Modi erstellen',
   presetStandardName: 'Standardmodus',
   presetStandardDescription:
     'Arbeiten Sie mit Code, Dateien und Informationen. Geeignet für die meisten Aufgaben, da bei Bedarf Suche, Bearbeitung, Terminalbefehle und andere Tools verfügbar sind.',
@@ -315,6 +343,10 @@ export const ru = {
   setDefault: 'Установить в качестве новой задачи по умолчанию',
   view: 'Посмотреть конфигурацию',
 
+  presetStandardHint: 'Код, файлы и поиск',
+  presetPtcHint: 'Пакетная обработка',
+  presetMinimalHint: 'Работа в терминале',
+  presetCordisHint: 'Создание плагинов и режимов',
   presetStandardName: 'Стандартный режим',
   presetStandardDescription:
     'Работайте с кодом, файлами и информацией. Подходит для большинства задач, с поиском, редактированием, командами терминала и другими инструментами, доступными по мере необходимости.',
@@ -361,6 +393,10 @@ export const pt = {
   setDefault: 'Definir como nova tarefa padrão',
   view: 'Ver configuração',
 
+  presetStandardHint: 'Código, arquivos e busca',
+  presetPtcHint: 'Tarefas em lote e resumos',
+  presetMinimalHint: 'Trabalho no terminal',
+  presetCordisHint: 'Criar plugins e modos',
   presetStandardName: 'Modo padrão',
   presetStandardDescription:
     'Trabalhe com código, arquivos e informações. Adequado para a maioria das tarefas, com pesquisa, edição, comandos de terminal e outras ferramentas disponíveis conforme necessário.',

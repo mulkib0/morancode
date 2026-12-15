@@ -153,9 +153,11 @@ describe('the new-session chip', () => {
   })
 
   it('keeps a named custom preset that overrides a development preset id', () => {
-    renderSeat({ options: [{ id: 'ptc', name: 'My workflow' }] }, undefined, undefined, false)
+    renderSeat({ options: [{ id: 'ptc', name: 'My workflow', description: 'Team notes' }] }, undefined, undefined, false)
     fireEvent.click(screen.getByRole('button'))
-    expect(screen.getByRole('menuitem', { name: /^My workflow/ })).toBeTruthy()
+    const item = screen.getByRole('menuitem', { name: /^My workflow/ })
+    expect(item.dataset.mode).toBe('custom')
+    expect(item.textContent).toContain('Team notes')
   })
 
   it('keeps the current mode visible without opening a picker when all options are hidden', () => {
@@ -209,22 +211,49 @@ describe('the new-session chip', () => {
 
     fireEvent.click(screen.getByRole('button'))
 
-    // The id alone never said what a preset does; the description is the
-    // whole reason a preset can publish metadata at all.
-    expect(screen.getByText(en.presetStandardDescription)).toBeTruthy()
+    expect(screen.getByTitle(en.presetStandardDescription).getAttribute('aria-current')).toBe('true')
+    expect(screen.getByText(en.presetStandardHint)).toBeTruthy()
     // A preset that published none still reads as a row, with its id standing
     // in for the name.
     expect(screen.getByText(en.noDescription)).toBeTruthy()
     expect(screen.getByText('mine')).toBeTruthy()
   })
 
+  it('moves between illustrated modes by column and row before selecting', async () => {
+    const actions = renderSeat({ options: [
+      { id: 'standard' }, { id: 'ptc' }, { id: 'minimal' }, { id: 'cordis' },
+    ] })
+    const seat = screen.getByRole('button')
+    seat.focus()
+    fireEvent.click(seat)
+    const items = screen.getAllByRole('menuitem')
+    expect(items.map(item => item.dataset.mode)).toEqual(['standard', 'ptc', 'minimal', 'cordis'])
+    for (const item of items) expect(item.querySelector('svg[aria-hidden="true"]')).toBeTruthy()
+    const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key })
+    press('ArrowDown')
+    expect(document.activeElement).toBe(items[0])
+    press('ArrowRight')
+    expect(document.activeElement).toBe(items[1])
+    press('ArrowDown')
+    expect(document.activeElement).toBe(items[3])
+    press('ArrowLeft')
+    expect(document.activeElement).toBe(items[2])
+    press('ArrowUp')
+    expect(document.activeElement).toBe(items[0])
+    press('ArrowDown')
+    press('Tab')
+    expect(actions.select).toHaveBeenCalledWith('minimal')
+    expect(screen.queryByRole('menu')).toBeNull()
+    await waitFor(() => { expect(document.activeElement).toBe(seat) })
+  })
+
   it('closes the picker immediately when developer tools turn off without changing the staged preset', () => {
     const actions = renderSeat()
     fireEvent.click(screen.getByRole('button'))
-    expect(screen.getByText(en.presetStandardDescription)).toBeTruthy()
+    expect(screen.getByText(en.presetStandardHint)).toBeTruthy()
     act(() => { actions.developerTools.set(false) })
     expect(screen.getByRole('button').getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByText(en.presetStandardDescription)).toBeNull()
+    expect(screen.queryByText(en.presetStandardHint)).toBeNull()
     expect(actions.select).not.toHaveBeenCalled()
     act(() => { actions.developerTools.set(true) })
     expect(screen.getByRole('button').getAttribute('aria-expanded')).toBe('false')
