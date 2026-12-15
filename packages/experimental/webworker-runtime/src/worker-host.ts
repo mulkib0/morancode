@@ -238,7 +238,7 @@ export function createWorkerHost(options: WorkerHostOptions): WorkerHost {
 
       const { patches, profile, environment } = prepareProfile(appBoot, mounted, manifest, root, processShim.env)
       const profileConfig = join(profile.dir, 'cordis.yml')
-      const ctx = await appBoot.boot(BIN_NAME, profileConfig, patches, async (hostCtx) => {
+      const ctx = await appBoot.boot(appBoot.commandName(), profileConfig, patches, async (hostCtx) => {
         hostCtx.provide('profileContext', profile)
         hostCtx.provide(DSH_LAUNCH_ENVIRONMENT_KEY, environment)
         installLogSink(hostCtx, require)
@@ -343,11 +343,10 @@ export function installLogSink(ctx: HostContext, require: (specifier: string) =>
   ctx.logger.exporter(exporter)
 }
 
-/** Diagnostic prefix the launcher passes to app-boot; the Worker boots the same profile code. */
-const BIN_NAME = 'dsh'
-
 /** The app-boot members the Worker boots the tree with, as the image's own app-boot exports them. */
 interface AppBootFace {
+  /** Diagnostic prefix the launcher passes to app-boot; the Worker boots the same profile code. */
+  commandName(): string
   boot(
     binName: string,
     configPath: string,
@@ -435,9 +434,10 @@ function prepareProfile(
   }
   const home = join(root, IMAGE_HOME_DIRECTORY)
   const installAnchor = join(root, 'node_modules', manifest.installation, 'package.json')
-  const environment = appBoot.loadLayeredEnv(BIN_NAME, root)
-  const loaded = appBoot.loadProfile(BIN_NAME, manifest.profile, installAnchor, home)
-  appBoot.reportSkippedBundles(BIN_NAME, loaded)
+  const binName = appBoot.commandName()
+  const environment = appBoot.loadLayeredEnv(binName, root)
+  const loaded = appBoot.loadProfile(binName, manifest.profile, installAnchor, home)
+  appBoot.reportSkippedBundles(binName, loaded)
   // The empty root list the include anchors at; the launcher rewrites it on every boot.
   vfs.writeFileSync(join(loaded.dir, 'cordis.yml'), '[]\n')
   const profile: ProfileContext = {
@@ -445,7 +445,7 @@ function prepareProfile(
     startedBundles: loaded.layers.map(layer => layer.packageName),
     overlays: [], telemetryDisabledEnv: env.DSH_TELEMETRY_DISABLED,
   }
-  return { patches: appBoot.readProfilePatches(BIN_NAME, profile, loaded), profile, environment }
+  return { patches: appBoot.readProfilePatches(binName, profile, loaded), profile, environment }
 }
 
 /**

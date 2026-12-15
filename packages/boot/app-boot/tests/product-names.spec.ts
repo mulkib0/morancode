@@ -27,15 +27,20 @@ describe('product names', () => {
   it('names MoRanCode without configured names', () => {
     for (const env of [{}, { DSH_COMMAND_NAME: '', DSH_PRODUCT_NAME: '' }]) {
       expect(commandName(env)).toBe('morancode')
-      expect(pluginCommand('tui', env)).toBe('morancode plugin')
+      expect(pluginCommand('tui', env)).toBe('morancode plugin --profile tui')
       expect(productName(env)).toBe('MoRanCode')
       expect(runtimeName(env)).toBe('MoRanCode runtime')
       expect(runtimeVersionOption()).toBe('--runtime-version')
     }
   })
 
-  it('suggests a profile option only for the development launcher', () => {
+  it('suggests a profile option for the development launcher, which runs unnamed or as dsh', () => {
+    expect(pluginCommand('tui', {})).toBe('morancode plugin --profile tui')
     expect(pluginCommand('tui', { DSH_COMMAND_NAME: 'dsh' })).toBe('dsh plugin --profile tui')
+  })
+
+  it('suggests no profile option for a command that names itself, even as morancode', () => {
+    expect(pluginCommand('desktop', { DSH_COMMAND_NAME: 'morancode' })).toBe('morancode plugin')
   })
 
   it('reads the configured names', () => {

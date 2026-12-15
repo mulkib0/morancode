@@ -9,6 +9,7 @@
 
 import { Command } from 'commander'
 import type { Context } from '@deepseek-ai/cordis'
+import { commandName } from '@deepseek-ai/dsh-app-boot'
 import { parseCmdline } from '@deepseek-ai/dsh-cmdline'
 import { isWildcardHost, type TlsConfig } from '@deepseek-ai/dsh-host-webserver'
 import { parsePublicUrl } from './public-url.ts'
@@ -57,8 +58,10 @@ interface WebOptions {
  * @returns a fresh program, so one process can parse more than once (tests).
  */
 function webCommand(): Command {
+  const name = commandName()
+  const gap = ' '.repeat(name.length)
   return new Command()
-    .name('dsh --profile web')
+    .name(`${name} --profile web`)
     .description('Serve the MoRanCode browser UI.')
     .helpOption('-h, --help', 'show this help')
     .option('--host <host>', 'bind address: one concrete IPv4 or IPv6 literal of a local interface; wildcard addresses are rejected')
@@ -70,14 +73,14 @@ function webCommand(): Command {
     .option('--tls-key <file>', 'unencrypted PEM private key; requires --tls-cert')
     .addHelpText('after', `
 Examples:
-  dsh --profile web                          serve on the composed host and port
-  dsh --profile web --no-open                serve without opening a browser
-  dsh --profile web --port 8080              serve on another port
-  dsh --profile web --host 10.0.0.7          bind one local interface address
-  dsh --profile web --public-url https://app.example/ui/ --trusted-host app.example
-                                             advertise a prefix-stripping HTTPS proxy entry and admit its authority
-  dsh --profile web --tls-cert ./server-chain.pem --tls-key ./server-key.pem
-                                             serve HTTPS with an existing certificate and key
+  ${name} --profile web                          serve on the composed host and port
+  ${name} --profile web --no-open                serve without opening a browser
+  ${name} --profile web --port 8080              serve on another port
+  ${name} --profile web --host 10.0.0.7          bind one local interface address
+  ${name} --profile web --public-url https://app.example/ui/ --trusted-host app.example
+  ${gap}                                        advertise a prefix-stripping HTTPS proxy entry and admit its authority
+  ${name} --profile web --tls-cert ./server-chain.pem --tls-key ./server-key.pem
+  ${gap}                                        serve HTTPS with an existing certificate and key
 `)
 }
 

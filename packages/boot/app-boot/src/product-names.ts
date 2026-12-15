@@ -6,7 +6,7 @@
 
 type Environment = Readonly<Record<string, string | undefined>>
 
-/** Command name of the development launcher, the only command that manages several profiles. */
+/** Former command name of the development launcher; setting it still selects the launcher's plugin grammar. */
 const LAUNCHER_COMMAND = 'dsh'
 
 /**
@@ -28,15 +28,19 @@ export function productName(env: Environment = process.env): string {
 }
 
 /**
- * Command that manages one profile's plugins, as suggested in diagnostics. Only the development launcher
- * selects a profile; any other command manages its own profile and accepts no profile option.
+ * Command that manages one profile's plugins, as suggested in diagnostics. The development launcher selects
+ * among several profiles and requires `--profile`; it runs with `DSH_COMMAND_NAME` unset, empty, or `dsh`.
+ * A process that sets any other `DSH_COMMAND_NAME` is an installed command bound to one profile, such as the
+ * desktop application's `morancode`, and its plugin command accepts no profile option.
  * @param profile - Profile whose plugins the command manages.
  * @param env - Environment that may carry `DSH_COMMAND_NAME`.
- * @returns `dsh plugin --profile <profile>` for the launcher, otherwise `<command> plugin`.
+ * @returns `<command> plugin --profile <profile>` for the development launcher, otherwise `<command> plugin`.
  */
 export function pluginCommand(profile: string, env: Environment = process.env): string {
+  const configured = env.DSH_COMMAND_NAME
+  const selectsProfile = !configured || configured === LAUNCHER_COMMAND
   const command = commandName(env)
-  return command === LAUNCHER_COMMAND ? `${command} plugin --profile ${profile}` : `${command} plugin`
+  return selectsProfile ? `${command} plugin --profile ${profile}` : `${command} plugin`
 }
 
 /**
