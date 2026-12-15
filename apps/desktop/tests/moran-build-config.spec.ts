@@ -30,9 +30,10 @@ describe('MoRanCode Desktop 빌더 설정', () => {
     expect(config.extraMetadata).toMatchObject({ version: MORAN_APP_VERSION, name: MORAN_PACKAGE_NAME, dshDesktopAppId: MORAN_APP_ID })
   })
 
-  it.each(['darwin', 'win32'] as const)('%s unsigned 빌드는 정책 환경 변수 없이 만들어지고 업데이트 피드·정책을 싣지 않는다', (platform) => {
+  it.each(['darwin', 'win32'] as const)('%s unsigned 빌드는 정책 환경 변수 없이 만들어지고 정책을 싣지 않는다. 피드는 Windows만 dl.moran.school 것을 싣는다', (platform) => {
     const config = unsignedConfig(platform)
-    expect(config.publish).toBeNull()
+    if (platform === 'darwin') expect(config.publish).toBeNull()
+    else expect(config.publish).toEqual([{ provider: 'generic', url: 'https://dl.moran.school/releases/desktop/feeds/win-x64/', channel: 'nightly' }])
     expect(config.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
     expect(JSON.stringify(config)).not.toContain('deepseek.com')
   })

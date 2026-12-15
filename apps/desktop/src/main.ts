@@ -501,7 +501,7 @@ async function main(): Promise<void> {
       detail: moranAboutDetail(about, moranAppVersion),
       buttons: [about.ok, about.aboutNotices], cancelId: 0, keepOpenAction: { index: 1, run: openMoranNotices } })
   }
-  // MoRan: 업데이트 피드가 실린 서명된 빌드만 upstream 업데이트 흐름을 쓴다(src/moran/auto-update.ts). 그 밖에는 새 버전 알림(src/moran/update-notice.ts).
+  // MoRan: 업데이트 피드가 실린 빌드만 upstream 업데이트 흐름을 쓴다(src/moran/auto-update.ts). 그 밖에는 새 버전 알림(src/moran/update-notice.ts).
   const moranAutoUpdate = moranHasUpdateFeed(app.isPackaged, process.resourcesPath)
   const moranUpdateNotice = createMoranUpdateNotice({ currentVersion: moranAppVersion, show: ordinaryMessageBox,
     messages: () => moranMessages(locale.id).shell, openExternal: url => shell.openExternal(url),
