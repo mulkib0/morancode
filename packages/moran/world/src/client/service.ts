@@ -48,7 +48,7 @@ export interface WorldSpeech {
   readonly text: string
   /** 입장 안내에서 주민 뒤에 보이는 실내 그림. */
   readonly scene?: string
-  /** 노란 단추. 없으면 닫기만 있다. */
+  /** 다음 행동을 안내하는 단추. 없으면 닫기만 있다. */
   readonly action?: WorldSpeechAction
   /** 띄운 차례. 같은 말을 다시 띄워도 새 말풍선으로 본다. */
   readonly seq: number
@@ -72,7 +72,7 @@ export interface WorldService {
    * 주민이 말풍선으로 말한다. 광장이 안 보이면 함께 보기로 바꿔 보인다. 걷기 시작하거나 닫기·Esc를 누르면 닫힌다.
    * @param speaker - 말하는 주민.
    * @param text - 대사.
-   * @param label - 노란 단추 문구. 없으면 단추가 없다.
+   * @param label - 말풍선의 행동 단추 문구. 없으면 단추가 없다.
    * @param run - 단추를 눌렀을 때(Space·Enter로도 누른다). 누르면 말풍선이 먼저 닫힌다.
    * @param scene - 주민 뒤에 보일 실내 그림 URL.
    */

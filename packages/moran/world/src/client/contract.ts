@@ -72,7 +72,7 @@ export interface WorldAboveInjected {
   readonly use: (id: PlaceId) => void
   /** 말풍선을 닫는다(닫기 단추, 걷기 시작). */
   readonly closeSpeech: () => void
-  /** 열린 말풍선의 단추를 누른다(Space·Enter, 노란 단추). 말풍선이 없으면 false. */
+  /** 열린 말풍선의 단추를 누른다(Space·Enter). 말풍선이 없으면 false. */
   readonly confirm: () => boolean
   /** 곁에 대상이 없는데 Space를 눌렀을 때. */
   readonly nothingNear: () => void

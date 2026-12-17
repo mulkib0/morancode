@@ -560,7 +560,7 @@ export async function mountWorld(ctx: Context): Promise<void> {
     closeDialog()
     if (inWorld()) chooseView('split')
     moveTo('exhibit')
-    burstAt(410, 160)
+    burstAt(540, 154)
     say(hungNotice(result.exhibit.title))
     speak('cat', t('say.cat.hung'), t('cta.openGallery'), () => { openDialog('exhibit') })
   }
@@ -758,10 +758,11 @@ export async function mountWorld(ctx: Context): Promise<void> {
   function interact(id: PlaceId): void {
     link.engine?.stop()
     switch (id) {
+      case 'closed-greenhouse': openPlugins(); say(t('notice.turnOnGreenhouse')); return
       case 'cat': greetMomo(); return
       case 'school': speak('mage', t('say.school'), t('cta.firstSteps'), () => { teleport('cat') }); return
       case 'library': case 'guide': openDialog('library'); return
-      case 'bench': void openBench(); return
+      case 'bench': speak('cat', t('say.cat.bench'), t('cta.writeTogether'), () => { void openBench() }); return
       case 'exhibit': openDialog('exhibit'); return
       case 'bard': speak('bard', t('say.bard'), t('cta.toGallery'), () => { teleport('exhibit') }); return
       case 'market': case 'trader': speak('trader', t('say.trader'), t('cta.openShop'), openPlugins); return

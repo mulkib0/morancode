@@ -1,6 +1,6 @@
 /** 작업 폴더·대화 → 공방 계산, 모모의 다음 안내, 장소 이동 목록, 가짜 건물 등록. */
 import { describe, expect, it } from 'vitest'
-import { blocked, bothLawnsBuilt, LOTS, SHOP_SLOTS, warpSpotOf } from '../src/client/engine/map.ts'
+import { blocked, FOUNTAIN_SPOT, LOTS, SHOP_SLOTS, warpSpotOf } from '../src/client/engine/map.ts'
 import { createWorldRegistry, standingBuildings, type WorldBuilding } from '../src/client/service.ts'
 import { DEFAULT_WORLD_STATE, withQuest, type WorldState } from '../src/client/state.ts'
 import {
@@ -73,8 +73,7 @@ describe('computeTown', () => {
 describe('shop sites', () => {
   it('keeps the first shop on the preview spot and the others off the paths and the greenhouse lot', () => {
     expect(LOTS['shop-1']).toMatchObject({
-      x: 400, bottom: 792, width: 284, spot: { x: 404, y: 847 }, badge: { x: 400, y: 619 }, door: [400, 678, 223, 230],
-      solid: { x: 400, half: 127, top: 627, bottom: 790 },
+      x: 344, bottom: 204, width: 132, spot: { x: 344, y: 228 }, badge: { x: 344, y: 135 },
     })
     const span = (id: keyof typeof LOTS): [number, number] => [LOTS[id].x - LOTS[id].width / 2, LOTS[id].x + LOTS[id].width / 2]
     const spans = [...SHOP_SLOTS, 'east-lawn' as const].map(span).sort((a, b) => a[0] - b[0])
@@ -83,13 +82,10 @@ describe('shop sites', () => {
       const { spot } = LOTS[slot]
       expect(blocked(spot.x, spot.y, [...SHOP_SLOTS, 'east-lawn'])).toBe(false)
     }
-    expect(bothLawnsBuilt(['shop-1'])).toBe(false)
-    expect(bothLawnsBuilt(['shop-1', 'east-lawn'])).toBe(true)
-    expect(bothLawnsBuilt(['shop-2', 'shop-3'])).toBe(true)
   })
 
   it('warps to the fountain-front middle for Momo and to the door for a shop', () => {
-    expect(warpSpotOf('cat', [])).toEqual({ x: 836, y: 571 })
+    expect(warpSpotOf('cat', [])).toEqual(FOUNTAIN_SPOT)
     expect(warpSpotOf('shop:a', [{ id: 'shop:a', lot: 'shop-2' }])).toEqual(LOTS['shop-2'].spot)
     expect(warpSpotOf('nowhere', [])).toBeNull()
   })

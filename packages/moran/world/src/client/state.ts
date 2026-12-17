@@ -3,10 +3,10 @@
  * 기기 로컬(localStorage)에 통째로 남는다. 읽은 값이 깨졌거나 판이 다르면 기본값으로 시작한다.
  */
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { FOUNTAIN_SPOT } from './engine/map.ts'
+import { blocked, FOUNTAIN_SPOT } from './engine/map.ts'
 
-/** 저장 형식 판. 모양을 바꾸면 올리고 {@link normalizeWorldState}가 옛 판을 버린다. */
-export const WORLD_STATE_VERSION = 1
+/** 저장 형식 판. 1판의 진행과 작품은 유지하고 선착장 좌표로 옮긴다. */
+export const WORLD_STATE_VERSION = 2
 
 /** 상단 전환 줄의 세 칸. */
 export type WorldView = 'work' | 'split' | 'world'
@@ -96,7 +96,7 @@ function readExhibit(value: unknown): WorldExhibit | null {
 }
 
 /**
- * 저장소에서 읽은 값을 지금 판의 상태로 고른다. 판이 다르거나 모양이 깨졌으면 기본값을 돌려주고,
+ * 저장소에서 읽은 값을 지금 판의 상태로 고른다. 알 수 없는 판이거나 모양이 깨졌으면 기본값을 돌려주고,
  * 칸 하나만 이상하면 그 칸만 기본값으로 채운다.
  * @param raw - localStorage에서 되살린 값.
  * @returns 쓸 수 있는 상태.
@@ -104,15 +104,17 @@ function readExhibit(value: unknown): WorldExhibit | null {
 export function normalizeWorldState(raw: unknown): WorldState {
   if (typeof raw !== 'object' || raw === null) return DEFAULT_WORLD_STATE
   const v = raw as Record<string, unknown>
-  if (v.version !== WORLD_STATE_VERSION) return DEFAULT_WORLD_STATE
+  // 예전 지도에서 쓰던 위치와 배율만 버리고 첫걸음·작품·화면 설정은 이어받는다.
+  const legacyMap = v.version === 1
+  if (!legacyMap && v.version !== WORLD_STATE_VERSION) return DEFAULT_WORLD_STATE
   const d = DEFAULT_WORLD_STATE
   const view: WorldView = v.view === 'work' || v.view === 'split' || v.view === 'world' ? v.view : d.view
   const lastWorkView: WorkView = v.lastWorkView === 'work' || v.lastWorkView === 'split' ? v.lastWorkView : d.lastWorkView
   const splitSize = finite(v.splitSize) && v.splitSize > 0 ? v.splitSize : null
   const chatSplitSize = finite(v.chatSplitSize) && v.chatSplitSize > 0 ? v.chatSplitSize : null
-  const zoom = finite(v.zoom) ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, v.zoom)) : d.zoom
+  const zoom = !legacyMap && finite(v.zoom) ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, v.zoom)) : d.zoom
   const h = typeof v.hero === 'object' && v.hero !== null ? v.hero as Record<string, unknown> : {}
-  const hero: HeroPlace = finite(h.x) && finite(h.y)
+  const hero: HeroPlace = !legacyMap && finite(h.x) && finite(h.y) && !blocked(h.x, h.y)
     ? { x: h.x, y: h.y, dir: h.dir === 1 || h.dir === 2 || h.dir === 3 ? h.dir : 0 }
     : d.hero
   const q = typeof v.quests === 'object' && v.quests !== null ? v.quests as Record<string, unknown> : {}

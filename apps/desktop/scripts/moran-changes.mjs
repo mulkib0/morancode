@@ -113,4 +113,6 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'feature', title: '모란 마을: 작품 완성 알림과 전시관(걸기·다시 열기)' },
   { kind: 'feature', title: '모란 마을: 장소 이동·대화 서재·이용 안내 창' },
   { kind: 'feature', title: '모란 마을: 플러그인 화면에서 마을 끄기·켜기' },
+  { kind: 'feature', title: '모란월드에 물빛축제 선착장 마을과 작아진 주인공·주민, 풍등 띄우기 적용' },
+  { kind: 'feature', title: '모란월드 주민 대화에 캐릭터 옆 밝은 말풍선과 장밋빛 행동 버튼 적용' },
 ])

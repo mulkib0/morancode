@@ -1,11 +1,11 @@
 /** 광장 지도: 막힌 곳, 걸음(대각선 속도), BFS 길 찾기. */
 import { describe, expect, it } from 'vitest'
-import { blocked, findPath, FOUNTAIN_SPOT, LOTS, RESIDENTS, SHOP_SLOTS, stepToward } from '../src/client/engine/map.ts'
+import { blocked, BUILDINGS, LAKE_SPOTS, findPath, FOUNTAIN_SPOT, LOTS, RESIDENTS, SHOP_SLOTS, stepToward } from '../src/client/engine/map.ts'
 
 describe('blocked', () => {
   it('lets the hero stand at the fountain front and blocks the basin, the map edge, and the residents', () => {
     expect(blocked(FOUNTAIN_SPOT.x, FOUNTAIN_SPOT.y)).toBe(false)
-    expect(blocked(837, 406)).toBe(true)
+    expect(blocked(720, 294)).toBe(true)
     expect(blocked(50, 500)).toBe(true)
     expect(blocked(800, 900)).toBe(true)
     const cat = RESIDENTS.find(resident => resident.id === 'cat')!
@@ -49,21 +49,37 @@ describe('findPath', () => {
     }
   })
 
+  it('keeps every pier destination connected, including with all three workshops', () => {
+    for (const lots of [['east-lawn'], [...SHOP_SLOTS, 'east-lawn']] as const) {
+      const solid = (x: number, y: number): boolean => blocked(x, y, lots)
+      for (const { id, spot } of [...BUILDINGS, ...RESIDENTS, ...LAKE_SPOTS]) {
+        expect(solid(spot.x, spot.y), id).toBe(false)
+        if (spot === FOUNTAIN_SPOT) continue
+        const path = findPath(FOUNTAIN_SPOT, spot, solid)
+        const [x, y] = path.at(-1)!
+        expect(Math.hypot(x - spot.x, y - spot.y), id).toBeLessThan(9)
+      }
+    }
+    expect(blocked(720, 550)).toBe(false)
+    expect(blocked(640, 550)).toBe(true)
+    expect(blocked(795, 550)).toBe(true)
+  })
+
   it('walks around the fountain to the far side without entering a blocked cell', () => {
     const isBlocked = (x: number, y: number): boolean => blocked(x, y)
-    const path = findPath({ x: 836, y: 590 }, { x: 836, y: 290 }, isBlocked)
+    const path = findPath(FOUNTAIN_SPOT, { x: 720, y: 220 }, isBlocked)
     expect(path.length).toBeGreaterThan(10)
     for (const [x, y] of path) expect(isBlocked(x, y)).toBe(false)
     const [x, y] = path.at(-1)!
-    expect(Math.hypot(x - 836, y - 290)).toBeLessThan(12)
+    expect(Math.hypot(x - 720, y - 220)).toBeLessThan(12)
   })
 
   it('stops at the reachable cell nearest a blocked target', () => {
     const isBlocked = (x: number, y: number): boolean => blocked(x, y)
-    const path = findPath({ x: 836, y: 590 }, { x: 837, y: 406 }, isBlocked)
+    const path = findPath(FOUNTAIN_SPOT, { x: 720, y: 294 }, isBlocked)
     const [x, y] = path.at(-1)!
     expect(isBlocked(x, y)).toBe(false)
-    expect(Math.hypot(x - 837, y - 406)).toBeLessThan(130)
+    expect(Math.hypot(x - 720, y - 294)).toBeLessThan(130)
   })
 
   it('returns no steps when already there', () => {
