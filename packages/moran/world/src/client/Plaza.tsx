@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, MouseEvent, ReactNode } from 'react'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
-import { PlazaEngine, type PlazaMode } from './engine/engine.ts'
+import { PlazaEngine, type PlazaFrame, type PlazaMode } from './engine/engine.ts'
 import { BUILDINGS, CHARACTER_SCALE, LAKE_SPOTS, LOTS, MAP_HEIGHT, MAP_WIDTH, RESIDENTS, type PlaceId, type Resident, type SiteId } from './engine/map.ts'
 import { WORLD_FONT_FAMILY } from './font-family.ts'
 import { LineIcon, PixelIcon } from './icons.tsx'
@@ -14,6 +14,8 @@ import type { WorldBuilding, WorldNotice, WorldSpeech } from './service.ts'
 import type { HeroPlace } from './state.ts'
 import { ZOOM_MAX, ZOOM_MIN } from './state.ts'
 import type { TownShop } from './town.ts'
+import type { PlazaQuest, PlazaQuestActions } from './tutorial/quest.ts'
+import { QuestHud, QuestMe, QuestPin, QuestRoute, type QuestEngine } from './tutorial/TownGuide.tsx'
 import bardUrl from './assets/bard-lute.webp'
 import easelUrl from './assets/easel.webp'
 import facesUrl from './assets/friends.webp'
@@ -25,6 +27,7 @@ import shopUrl from './assets/shop.webp'
 import squareUrl from './assets/square.webp'
 import teacherUrl from './assets/teacher.webp'
 import css from './Plaza.module.css'
+import questCss from './tutorial/TownGuide.module.css'
 
 type Translate = PropsLocale<'moran-world'>['t']
 
@@ -74,6 +77,12 @@ export interface PlazaProps {
   readonly onTab: () => void
   /** 광장 틀 요소를 바깥(초점 옮기기)에 빌려준다. */
   readonly fieldRef?: (element: HTMLDivElement | null) => void
+  /** 튜토리얼의 길 안내(금빛 길, 목적지 간판과 핀, 현재 위치, 모모의 안내창). 없으면 평소 광장이다. */
+  readonly quest?: PlazaQuest | null
+  /** 길 안내의 문구와 동작. `quest`와 함께 준다. */
+  readonly questActions?: PlazaQuestActions
+  /** 걷기 시작했을 때: 대상에게 걸어가면 그 id, 바닥이나 방향키면 빈 문자열. */
+  readonly onWalk?: (toward: PlaceId | '') => void
 }
 
 /**
@@ -110,13 +119,15 @@ function faceStyle({ id, face, size }: Resident, width: number | string = size *
 }
 
 /** 자리에 선 건물의 출입 영역과 간판. */
-function SiteBadge({ id, lot, label, icon, working, t }: {
+function SiteBadge({ id, lot, label, icon, working, t, quest }: {
   id: string
   lot: SiteId
   label: string
   icon: WorldBuilding['icon']
   working: boolean
   t: Translate
+  /** 튜토리얼의 목적지인지: 가는 중이면 금색 간판과 핀, 도착했으면 초록빛 간판. */
+  quest?: 'go' | 'arrived' | undefined
 }): ReactNode {
   const site = LOTS[lot]
   const [x, y, w, h] = site.door
@@ -125,8 +136,9 @@ function SiteBadge({ id, lot, label, icon, working, t }: {
       <button type="button" className={css.interact} data-walk={id} tabIndex={-1}
         style={{ left: x, top: y, width: w, height: h }} aria-label={t('place.enter', { name: label })} />
       <button type="button" className={css.badge} data-walk={id} data-label="" data-working={working || undefined}
-        style={{ left: site.badge.x, top: site.badge.y }} title={label}>
+        data-quest-target={quest} style={{ left: site.badge.x, top: site.badge.y }} title={label}>
         {lot !== 'east-lawn' && <PixelIcon name={icon} size={16} />}<span>{working ? t('badge.working') : label}</span>
+        {quest === 'go' && <QuestPin />}
       </button>
     </span>
   )
@@ -140,8 +152,9 @@ function SiteBadge({ id, lot, label, icon, working, t }: {
 export function Plaza(props: PlazaProps): ReactNode {
   const {
     t, mode, height, hero, zoom, heroName, met, buildings, shops, benchRunning, exhibitCount, speech, notice, link,
-    onUse, onRest, onZoom, onCloseSpeech, onConfirm, onNothingNear, onEscape, onTab, fieldRef,
+    onUse, onRest, onZoom, onCloseSpeech, onConfirm, onNothingNear, onEscape, onTab, fieldRef, questActions, onWalk,
   } = props
+  const quest = questActions === undefined ? null : props.quest ?? null
   const [festival, setFestival] = useState(false)
   const [lantern, setLantern] = useState(0)
   const handleUse = (id: PlaceId): void => {
@@ -156,8 +169,18 @@ export function Plaza(props: PlazaProps): ReactNode {
   const destination = useRef<HTMLDivElement>(null)
   const engine = useRef<PlazaEngine | null>(null)
   const [nearest, setNearest] = useState<PlaceId | ''>('')
-  const callbacks = useRef({ onUse: handleUse, onRest, onCloseSpeech, onConfirm, onNothingNear, onEscape, onTab })
-  callbacks.current = { onUse: handleUse, onRest, onCloseSpeech, onConfirm, onNothingNear, onEscape, onTab }
+  const callbacks = useRef({ onUse: handleUse, onRest, onCloseSpeech, onConfirm, onNothingNear, onEscape, onTab, onWalk })
+  callbacks.current = { onUse: handleUse, onRest, onCloseSpeech, onConfirm, onNothingNear, onEscape, onTab, onWalk }
+  // 길 안내 조각이 카메라 움직임을 듣는 자리. 엔진이 매 프레임 부르므로 React 상태를 거치지 않는다.
+  const frames = useRef(new Set<(frame: PlazaFrame) => void>())
+  const questEngine = useMemo<QuestEngine>(() => ({
+    subscribe: (listener) => {
+      frames.current.add(listener)
+      return () => { frames.current.delete(listener) }
+    },
+    refresh: () => { engine.current?.camera(true) },
+    pathTo: id => engine.current?.pathTo(id) ?? null,
+  }), [])
   const lotBuildings = useMemo(() => [
     ...shops.map(({ id, lot }) => ({ id, lot })),
     ...(buildings.length === 0
@@ -171,7 +194,8 @@ export function Plaza(props: PlazaProps): ReactNode {
     onNearest: setNearest,
     onUse: (id: PlaceId) => { callbacks.current.onUse(id) },
     onRest: (place: HeroPlace) => { callbacks.current.onRest(place) },
-    onWalk: () => { callbacks.current.onCloseSpeech() },
+    onWalk: (toward: PlaceId | '') => { callbacks.current.onCloseSpeech(); callbacks.current.onWalk?.(toward) },
+    onFrame: (frame: PlazaFrame) => { for (const listener of frames.current) listener(frame) },
     onConfirm: () => callbacks.current.onConfirm(),
     onNothingNear: () => { callbacks.current.onNothingNear() },
     onEscape: () => { callbacks.current.onEscape() },
@@ -184,6 +208,8 @@ export function Plaza(props: PlazaProps): ReactNode {
     if (f === null || s === null || w === null || sp === null || d === null) return
     const created = new PlazaEngine({ field: f, surface: s, walker: w, sprite: sp, destination: d }, { ...options, hero, zoom })
     engine.current = created
+    // 엔진이 만들어지며 낸 첫 배치 알림 때는 길 안내 조각이 엔진에 길을 물을 수 없었다. 붙은 뒤 한 번 더 알린다.
+    created.camera(true)
     const detach = link.attach(created)
     return () => { detach(); created.destroy(); engine.current = null }
   }, [])
@@ -193,7 +219,7 @@ export function Plaza(props: PlazaProps): ReactNode {
 
   const onClick = (event: MouseEvent<HTMLDivElement>): void => {
     const target = event.target as Element
-    if (target.closest(`.${css.tools}, .${css.moves}, .${css.prompt}, .${css.balloon}`) !== null) return
+    if (target.closest(`.${css.tools}, .${css.moves}, .${css.prompt}, .${css.balloon}, [data-quest-ui]`) !== null) return
     field.current?.focus({ preventScroll: true })
     const walkTo = target.closest<HTMLElement>('[data-walk]')?.dataset.walk
     if (walkTo !== undefined) engine.current?.walkTo(walkTo)
@@ -209,11 +235,17 @@ export function Plaza(props: PlazaProps): ReactNode {
     '--moran-world-font': `'${WORLD_FONT_FAMILY}', sans-serif`,
   } as CSSProperties
   const speaker = speech === null ? undefined : RESIDENTS.find(resident => resident.id === speech.speaker)
+  const momo = RESIDENTS.find(resident => resident.id === 'cat')
+  /** 목적지 간판의 표시: 가는 중(`go`), 도착(`arrived`), 목적지가 아니면 undefined. */
+  const questMark = (id: string): 'go' | 'arrived' | undefined =>
+    quest?.target?.id !== id ? undefined : quest.arrived ? 'arrived' : 'go'
+  // 주민의 말풍선이 열려 있으면 그것을 먼저 보이고, 닫히면 모모의 길 안내가 돌아온다.
+  const questTalk = quest !== null && speech === null ? quest.talk : null
   const speechPlace = speech === null ? undefined : speechLocation(t, nearest, buildings)
   return (
     <div
       ref={(element) => { field.current = element; fieldRef?.(element) }}
-      className={css.field}
+      className={quest?.target ? `${css.field} ${questCss.quest}` : css.field}
       style={fieldStyle}
       role="region"
       tabIndex={0}
@@ -233,6 +265,7 @@ export function Plaza(props: PlazaProps): ReactNode {
             <PixelIcon name="spark" size={size} />
           </i>
         ))}
+        {quest?.target && <QuestRoute target={quest.target} arrived={quest.arrived} engine={questEngine} />}
         <div className={css.layer}>
           {shops.map(shop => (
             <img key={shop.id} className={css.estate} draggable={false} alt="" src={SHOP_IMAGES[shop.lot]} data-world-shop={shop.workspaceId}
@@ -255,6 +288,7 @@ export function Plaza(props: PlazaProps): ReactNode {
           })}
           <div ref={walker} className={`${css.person} ${css.walker}`} data-person="" data-world-hero="" role="img" aria-label={heroName}>
             <div ref={sprite} className={css.sprite} style={{ backgroundImage: `url("${teacherUrl}")`, width: 104 * CHARACTER_SCALE, height: 104 * CHARACTER_SCALE }} />
+            {quest?.target && questActions && <QuestMe label={questActions.meLabel} />}
           </div>
         </div>
         <div className={css.layer}>
@@ -270,8 +304,9 @@ export function Plaza(props: PlazaProps): ReactNode {
                 <button type="button" className={css.interact} data-walk={building.id} tabIndex={-1}
                   style={{ left: x, top: y, width: w, height: h }} aria-label={t('place.enter', { name: plain })} />
                 <button type="button" className={css.badge} data-walk={building.id} data-label="" data-working={working || undefined}
-                  style={{ left: building.badge.x, top: building.badge.y }}>
+                  data-quest-target={questMark(building.id)} style={{ left: building.badge.x, top: building.badge.y }}>
                   <span>{working ? t('badge.working') : name}</span>
+                  {questMark(building.id) === 'go' && <QuestPin />}
                 </button>
               </span>
             )
@@ -283,7 +318,8 @@ export function Plaza(props: PlazaProps): ReactNode {
               style={{ left: x, top: y, width, height }} />
           ))}
           {buildings.length === 0 && (
-            <SiteBadge id="closed-greenhouse" lot="east-lawn" label={t('greenhouse.name')} icon="leaf" working={false} t={t} />
+            <SiteBadge id="closed-greenhouse" lot="east-lawn" label={t('greenhouse.name')} icon="leaf" working={false} t={t}
+              quest={questMark('closed-greenhouse')} />
           )}
           {exhibitCount > 0 && (
             <button type="button" className={css.poster} data-walk="exhibit" data-world-poster="" aria-label={t('place.poster')}
@@ -296,7 +332,7 @@ export function Plaza(props: PlazaProps): ReactNode {
           ))}
           {buildings.map(building => (
             <SiteBadge key={building.id} id={building.id} lot={building.lot} label={building.label()} icon={building.icon}
-              working={false} t={t} />
+              working={false} t={t} quest={questMark(building.id)} />
           ))}
         </div>
         <div ref={destination} className={css.destination} />
@@ -313,7 +349,7 @@ export function Plaza(props: PlazaProps): ReactNode {
         <b>{t('moves.arrows')}</b> {t('moves.move')} <i /><b>{t('moves.shift')}</b> {t('moves.run')} <i /><b>{t('moves.space')}</b> {t('moves.talk')}
       </div>
       <div className={css.prompt}>
-        {nearest !== '' && speech === null && (
+        {nearest !== '' && speech === null && (questTalk === null || questTalk.folded) && (
           <button type="button" className={css.use} onClick={() => { engine.current?.useNearest() }}>
             <kbd>{t('moves.space')}</kbd><span>{promptText(t, nearest, buildings, shops)}</span>
           </button>
@@ -342,6 +378,49 @@ export function Plaza(props: PlazaProps): ReactNode {
             )}
             <button type="button" className={css.speechClose} aria-label={t('speech.close')} title={t('speech.close')}
               onClick={() => { onCloseSpeech(); field.current?.focus({ preventScroll: true }) }}>
+              <PixelIcon name="cross" size={13} />
+            </button>
+          </div>
+        </div>
+      )}
+      {quest !== null && questActions !== undefined && (
+        <QuestHud quest={quest} engine={questEngine} infoLabel={questActions.infoLabel} edgeLabel={questActions.edgeLabel}
+          onInfo={questActions.onInfo} onGo={questActions.onGo} />
+      )}
+      {questTalk !== null && questActions !== undefined && questTalk.folded && (
+        <button type="button" className={questCss.unfold} data-quest-ui="" onClick={() => { questActions.onFold(false) }}>
+          {momo !== undefined && <span className={css.face} data-resident="cat" style={faceStyle(momo, 36)} />}
+          <span>{questActions.unfoldLabel}</span><LineIcon name="right" size={15} />
+        </button>
+      )}
+      {questTalk !== null && questActions !== undefined && !questTalk.folded && (
+        <div className={css.balloon} data-world-balloon="" data-quest-ui="" data-quest-talk={questTalk.action} aria-live="polite">
+          {momo !== undefined && (
+            <span className={css.portrait}>
+              <span className={css.face} data-resident="cat" style={faceStyle(momo, 'var(--portrait-size)')} />
+            </span>
+          )}
+          <div className={css.speechBubble}>
+            <div className={css.speechBody}>
+              <div className={css.speechHeading}>
+                <strong>{t('resident.cat')}</strong>
+                <span className={questCss.where} data-arrived={questTalk.arrived || undefined}>
+                  <LineIcon name={questTalk.arrived ? 'check' : 'map'} size={17} />{questTalk.where}
+                </span>
+              </div>
+              <p>{questTalk.text}</p>
+            </div>
+            <div className={questCss.actions}>
+              <button type="button" className={questTalk.action === 'moving' ? `${css.pixelButton} ${questCss.moving}` : css.pixelButton}
+                disabled={questTalk.action === 'moving'} onClick={questActions.onAction}>
+                {questTalk.label}<PixelIcon name="next" size={13} />
+              </button>
+              {questTalk.later && (
+                <button type="button" className={questCss.later} onClick={questActions.onLater}>{questActions.laterLabel}</button>
+              )}
+            </div>
+            <button type="button" className={css.speechClose} aria-label={questActions.foldLabel} title={questActions.foldLabel}
+              onClick={() => { questActions.onFold(true) }}>
               <PixelIcon name="cross" size={13} />
             </button>
           </div>

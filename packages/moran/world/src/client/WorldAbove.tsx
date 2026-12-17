@@ -8,7 +8,9 @@ import type { WorldAboveProps } from './contract.ts'
 import { LineIcon, type LineIconName } from './icons.tsx'
 import { PLUGINS_PANEL_ID, WORLD_PANEL_ID } from './panels.ts'
 import { Plaza } from './Plaza.tsx'
+import { STEPS } from './tutorial/course.ts'
 import type { WorldView } from './state.ts'
+import { questOf, type PlazaQuestActions } from './tutorial/quest.ts'
 import css from './WorldAbove.module.css'
 
 /** 전환 줄 높이(px). */
@@ -63,6 +65,7 @@ export function WorldAbove(props: WorldAboveProps): ReactNode {
   const {
     t, usePanelInfo, useWorld, useBuildings, useTown, useSpeech, useNotice, useAccountName, useChatOpen, link,
     chooseView, setSplitSize, setZoom, saveHero, use, closeSpeech, confirm, nothingNear, escape, tab, openPlaces, openHelp,
+    useTutorial, useLive, tutorial, walk,
   } = props
   const active = usePanelInfo(info => info.activePanelId)
   const stored = useWorld(state => state.view)
@@ -85,8 +88,13 @@ export function WorldAbove(props: WorldAboveProps): ReactNode {
   const [column, setColumn] = useState(0)
   const [drag, setDrag] = useState<{ readonly pointer: number; readonly size: number } | null>(null)
 
+  const progress = useTutorial(state => state)
+  const live = useLive(now => now)
+  // 튜토리얼을 하는 동안에는 전환 줄이 두 칸이다: 마을 탐험(마을 화면)과 나란히 실습(광장 없이 대화와 미리보기).
+  const touring = progress.status === 'active'
+
   const shown = active === null || active === PLUGINS_PANEL_ID || active === WORLD_PANEL_ID
-  const view: WorldView = active === WORLD_PANEL_ID ? 'world' : stored === 'world' ? lastWork : stored
+  const view: WorldView = active === WORLD_PANEL_ID ? 'world' : touring ? 'work' : stored === 'world' ? lastWork : stored
 
   useLayoutEffect(() => {
     const element = root.current
@@ -105,6 +113,28 @@ export function WorldAbove(props: WorldAboveProps): ReactNode {
   const fieldHeight = view === 'world'
     ? Math.max(0, column - TOP_HEIGHT)
     : splitFieldHeight(column, drag?.size ?? (chat ? chatSplitSize : splitSize), chat)
+
+  // 길 안내는 마을 화면에서만 그린다(함께 보기의 낮은 광장에는 올리지 않는다).
+  const quest = view === 'world' ? questOf(t, progress, live, buildings) : null
+  const questActions: PlazaQuestActions = {
+    meLabel: t('tutorial.me'),
+    infoLabel: t('tutorial.info.open'),
+    edgeLabel: t('tutorial.edge', { place: quest?.place ?? '' }),
+    foldLabel: t('tutorial.talk.fold'),
+    unfoldLabel: t('tutorial.talk.unfold'),
+    laterLabel: t('tutorial.welcome.later'),
+    onInfo: () => { tutorial.openDialog('journey') },
+    onGo: tutorial.goToSite,
+    onAction: () => {
+      const action = quest?.talk.action
+      if (action === 'start') tutorial.start()
+      else if (action === 'go') tutorial.goToSite()
+      else if (action === 'enter') tutorial.enterStudio()
+      else if (action === 'result') tutorial.openDialog('end')
+    },
+    onLater: tutorial.skip,
+    onFold: tutorial.foldTalk,
+  }
 
   const onChoose = (next: WorldView): void => {
     chooseView(next)
@@ -135,15 +165,36 @@ export function WorldAbove(props: WorldAboveProps): ReactNode {
             <LineIcon name="map" /><span>{t('top.square')}</span><LineIcon name="down" size={14} />
           </button>
         </div>
-        <div className={css.modes} role="group" aria-label={t('top.views')}>
-          {VIEWS.map(({ id, icon }) => (
-            <button key={id} type="button" className={`${css.button} ${css.mode}`} aria-pressed={view === id}
-              onClick={() => { onChoose(id) }}>
-              <LineIcon name={icon} size={16} /><span>{t(`view.${id}`)}</span>
-            </button>
-          ))}
-        </div>
+        {touring
+          ? (
+            <div className={css.modes} role="group" aria-label={t('tutorial.modes')} data-tutorial-modes="">
+              <button type="button" className={`${css.button} ${css.mode}`} aria-pressed={view === 'world'}
+                onClick={() => { tutorial.setMode('town') }}>
+                <LineIcon name="village" size={16} /><span>{t('tutorial.mode.town')}</span>
+              </button>
+              <button type="button" className={`${css.button} ${css.mode}`} aria-pressed={view !== 'world'}
+                onClick={() => { tutorial.setMode('studio') }}>
+                <LineIcon name="split" size={16} /><span>{t('tutorial.mode.studio')}</span>
+              </button>
+            </div>
+          )
+          : (
+            <div className={css.modes} role="group" aria-label={t('top.views')}>
+              {VIEWS.map(({ id, icon }) => (
+                <button key={id} type="button" className={`${css.button} ${css.mode}`} aria-pressed={view === id}
+                  onClick={() => { onChoose(id) }}>
+                  <LineIcon name={icon} size={16} /><span>{t(`view.${id}`)}</span>
+                </button>
+              ))}
+            </div>
+          )}
         <div className={css.barRight}>
+          {touring && (
+            <button type="button" className={`${css.button} ${css.jump}`} title={t('tutorial.journey.label', { total: STEPS.length })}
+              aria-label={t('tutorial.journey.label', { total: STEPS.length })} onClick={() => { tutorial.openDialog('journey') }}>
+              <LineIcon name="list" size={17} /><span>{t('tutorial.journey')}</span>
+            </button>
+          )}
           <button type="button" className={`${css.button} ${css.single}`} aria-label={t('top.help')} title={t('top.help')}
             onClick={openHelp}>
             <LineIcon name="hint" size={18} />
@@ -175,6 +226,9 @@ export function WorldAbove(props: WorldAboveProps): ReactNode {
           onEscape={escape}
           onTab={tab}
           fieldRef={(element) => { fieldElement.current = element }}
+          quest={quest}
+          questActions={questActions}
+          onWalk={walk}
         />
       )}
       {view === 'split' && (

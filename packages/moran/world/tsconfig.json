@@ -1,72 +1,11 @@
 {
-  "extends": "../../../tsconfig.base.client.json",
-  "compilerOptions": {
-    "rootDir": "src",
-    "outDir": "lib/types"
-  },
-  "include": [
-    "src"
-  ],
+  "files": [],
   "references": [
     {
-      "path": "../../../vendor/cordis"
+      "path": "./tsconfig.host.json"
     },
     {
-      "path": "../../client/ui-renderer"
-    },
-    {
-      "path": "../../client/ui-slots"
-    },
-    {
-      "path": "../../client/ui-layout"
-    },
-    {
-      "path": "../../client/ui-sidebar"
-    },
-    {
-      "path": "../../client/store"
-    },
-    {
-      "path": "../../client/locale/tsconfig.client.json"
-    },
-    {
-      "path": "../desktop-shell"
-    },
-    {
-      "path": "../../api/session-controller/tsconfig.client.json"
-    },
-    {
-      "path": "../../api/workspace-controller/tsconfig.client.json"
-    },
-    {
-      "path": "../../client/ui-workspace"
-    },
-    {
-      "path": "../../client/ui-conversation/tsconfig.client.json"
-    },
-    {
-      "path": "../../client/ui-primitives"
-    },
-    {
-      "path": "../../api/remotes/tsconfig.client.json"
-    },
-    {
-      "path": "../../api/workspace-files/tsconfig.client.json"
-    },
-    {
-      "path": "../../client/ui-sidebar-right"
-    },
-    {
-      "path": "../../client/ui-chat/tsconfig.client.json"
-    },
-    {
-      "path": "../../client/ui-plugin-manager/tsconfig.client.json"
-    },
-    {
-      "path": "../../util/workspace-path"
-    },
-    {
-      "path": "../../core/session"
+      "path": "./tsconfig.client.json"
     }
   ]
 }

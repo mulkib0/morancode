@@ -17,6 +17,7 @@ import type {} from '@deepseek-ai/dsh-api-workspace-files/remote'
 import type {} from '@deepseek-ai/dsh-api-session-controller/remote'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 import fontFaceCss from 'moran:world-font-face'
@@ -44,6 +45,13 @@ import {
 } from './town.ts'
 import { WorldAbove, WorldPanel } from './WorldAbove.tsx'
 import { WorldDialog } from './WorldDialog.tsx'
+import { Coach } from './tutorial/Coach.tsx'
+import { EXAMPLE_TAB_ID, EXAMPLE_TAB_KIND, mountTutorial } from './tutorial/controller.ts'
+import { ExamplePane } from './tutorial/ExamplePane.tsx'
+import { LessonHead, LessonStart } from './tutorial/LessonHead.tsx'
+import { TUTORIAL_DICTS } from './tutorial/locales/index.ts'
+import { TutorialDialog } from './tutorial/TutorialDialog.tsx'
+import { TutorialGuide } from './tutorial/TutorialGuide.tsx'
 
 /** 레일 칸 순서: 플러그인(0) 바로 앞. */
 const RAIL_ORDER = -10
@@ -125,9 +133,15 @@ async function readAccount(): Promise<{ readonly username: string; readonly name
 /**
  * 마을을 붙인다.
  * @param ctx - Client 플러그인 수명.
+ * @param remote - 생성된 Remote 정의(`worldTutorial`). 튜토리얼이 Host에 지금 걸음을 알리는 데 쓴다.
  */
-export async function mountWorld(ctx: Context): Promise<void> {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en, ko, ja, es, fr, de, ru, pt }), 'moran-world: dictionaries')
+export async function mountWorld(ctx: Context, remote: TypertRemoteContribution): Promise<void> {
+  // 튜토리얼 문구는 언어마다 따로 두고(`tutorial/locales/`) 마을 사전에 합쳐 등록한다.
+  const tour = TUTORIAL_DICTS
+  ctx.effect(() => ctx.locale.register(NS, {
+    zh: { ...zh, ...tour.zh }, en: { ...en, ...tour.en }, ko: { ...ko, ...tour.ko }, ja: { ...ja, ...tour.ja },
+    es: { ...es, ...tour.es }, fr: { ...fr, ...tour.fr }, de: { ...de, ...tour.de }, ru: { ...ru, ...tour.ru }, pt: { ...pt, ...tour.pt },
+  }), 'moran-world: dictionaries')
   ctx.effect(() => {
     const style = document.createElement('style')
     style.setAttribute('data-plugin-css', '@morancode/world/galmuri-font-face')
@@ -757,6 +771,8 @@ export async function mountWorld(ctx: Context): Promise<void> {
   }
   function interact(id: PlaceId): void {
     link.engine?.stop()
+    // 튜토리얼의 이번 목적지에 닿았으면 도착 안내가 먼저다(그 건물의 평소 동작은 하지 않는다).
+    if (tutorial.intercept(id)) return
     switch (id) {
       case 'closed-greenhouse': openPlugins(); say(t('notice.turnOnGreenhouse')); return
       case 'cat': greetMomo(); return
@@ -800,6 +816,7 @@ export async function mountWorld(ctx: Context): Promise<void> {
   // ---- 키 (Esc, Tab, Space) ----
   const escape = (): void => {
     if (speech.getSnapshot() !== null) { closeSpeech(); return }
+    if (tutorial.escapeKey()) return
     const active = activePanel()
     if (active === WORLD_PANEL_ID || active === PLUGINS_PANEL_ID) {
       chooseView('split')
@@ -847,8 +864,47 @@ export async function mountWorld(ctx: Context): Promise<void> {
     if (chatOpen.getSnapshot() !== open) chatOpen.set(open)
   }), 'moran-world: an open chat keeps room above the composer')
 
+  // ---- 튜토리얼(바이브코딩 첫걸음): 마을 탐험과 나란히 실습이 같이 쓰는 진행 상태와 동작 ----
+  const tutorial = mountTutorial(ctx, {
+    remote,
+    username: account?.username ?? null,
+    t,
+    link,
+    world: store,
+    town,
+    standing,
+    say,
+    closeSpeech,
+    chooseView,
+    inWorld,
+    mainSessionId,
+    workspaceOf,
+    focusComposer,
+    readTurns,
+    existingFiles,
+    candidatePaths,
+    showFile,
+    openWithSystem,
+    openGallery: () => { openDialog('exhibit') },
+    burstAt,
+    saveNow,
+    exhibitId,
+  })
+  ctx.inject(['sidebarRightTabs'], (scope) => {
+    scope.effect(() => scope.sidebarRightTabs.register({
+      id: EXAMPLE_TAB_ID, kind: EXAMPLE_TAB_KIND, priority: 'builtin', title: () => t('tutorial.pane.tab'),
+    }), 'moran-world: tutorial example tab')
+    scope.slots.inject('sidebar.right.pane.tab', () => scope.slots.register({
+      name: 'sidebar.right.pane.tab', key: EXAMPLE_TAB_ID, locale: NS, inject: () => tutorial.injected,
+    }, ExamplePane))
+  })
+
   const above: WorldAboveInjected = {
-    hooks: { world: store, buildings: standing, town, speech, notice, accountName, chatOpen },
+    hooks: {
+      world: store, buildings: standing, town, speech, notice, accountName, chatOpen, tutorial: tutorial.store, live: tutorial.live,
+    },
+    tutorial: tutorial.injected,
+    walk: tutorial.onWalk,
     link,
     chooseView,
     setSplitSize: (size, chat) => {
@@ -857,12 +913,12 @@ export async function mountWorld(ctx: Context): Promise<void> {
     setZoom: (zoom) => { store.update((draft) => { draft.zoom = zoom }) },
     saveHero: (hero) => {
       const current = store.getSnapshot().hero
-      if (current.x === hero.x && current.y === hero.y && current.dir === hero.dir) return
-      store.update((draft) => { draft.hero = hero })
+      if (current.x !== hero.x || current.y !== hero.y || current.dir !== hero.dir) store.update((draft) => { draft.hero = hero })
+      tutorial.onRest(hero)
     },
     use: interact,
     closeSpeech,
-    confirm: confirmSpeech,
+    confirm: () => confirmSpeech() || tutorial.confirmKey(),
     nothingNear: () => { say(t('notice.spaceHint')) },
     escape,
     tab,
@@ -870,7 +926,7 @@ export async function mountWorld(ctx: Context): Promise<void> {
     openHelp: () => { openDialog('help') },
   }
   const guide: WorldGuideInjected = {
-    hooks: { world: store },
+    hooks: { world: store, tutorial: tutorial.store },
     openQuest,
     openQuick,
     toggleGuide: () => { store.update((draft) => { draft.guideExpanded = !draft.guideExpanded }) },
@@ -940,6 +996,23 @@ export async function mountWorld(ctx: Context): Promise<void> {
       ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
         name: 'conversation.chat.turnTail', id: 'moran-world-exhibit', locale: NS, inject: () => tail,
       }, ExhibitTail)),
+      // 튜토리얼: 사이드바 여섯 장(마을 첫걸음 위), 대화상자, 실습 대화의 장 머리줄·장소 그림·입력창 위 안내 카드.
+      ctx.slots.inject('sidebar.extra', () => ctx.slots.register({
+        name: 'sidebar.extra', id: 'moran-world-tutorial', order: -10, locale: NS, inject: () => tutorial.injected,
+      }, TutorialGuide)),
+      ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+        name: 'shell.overlay', id: 'moran-world-tutorial-dialog', locale: NS, inject: () => tutorial.dialogs,
+      }, TutorialDialog)),
+      ctx.slots.inject('conversation.session.header.below', () => ctx.slots.register({
+        name: 'conversation.session.header.below', id: 'moran-world-tutorial', locale: NS, inject: () => tutorial.injected,
+      }, LessonHead)),
+      ctx.slots.inject('conversation.start.body', () => ctx.slots.register({
+        name: 'conversation.start.body', id: 'moran-world-tutorial', locale: NS, inject: () => tutorial.injected,
+      }, LessonStart)),
+      ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
+        // 할 일·목표 띠보다 위, 입력창에서 가장 먼 쪽에 둔다.
+        name: 'conversation.input.dock', id: 'moran-world-tutorial', order: -20, locale: NS, inject: () => tutorial.injected,
+      }, Coach)),
     ]
     return () => { for (const off of offs) off() }
   }

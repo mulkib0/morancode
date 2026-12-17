@@ -44,8 +44,8 @@ export interface PlazaOptions {
   readonly onUse: (id: PlaceId) => void
   /** 걷기를 멈췄을 때의 자리. 걸음마다 부르지 않는다. */
   readonly onRest: (hero: HeroPlace) => void
-  /** 방향키나 클릭으로 걷기 시작했을 때(말풍선을 닫는다). */
-  readonly onWalk: () => void
+  /** 방향키나 클릭으로 걷기 시작했을 때(말풍선을 닫는다). 대상에게 걸어가면 그 id, 바닥이나 방향키면 빈 문자열. */
+  readonly onWalk: (toward: PlaceId | '') => void
   /** 광장에서 Space·Enter를 눌렀을 때 먼저 묻는다. true면 엔진은 아무것도 하지 않는다(열린 말풍선의 단추). */
   readonly onConfirm: () => boolean
   /** 곁에 대상이 없는데 Space·Enter를 눌렀을 때. */
@@ -54,6 +54,24 @@ export interface PlazaOptions {
   readonly onEscape: () => void
   /** 광장 바닥에 초점이 있을 때 Tab을 눌렀을 때. */
   readonly onTab: () => void
+  /** 카메라를 옮길 때마다(걷는 매 프레임, 크기·배율이 바뀔 때). 길 안내가 금빛 길과 가장자리 표시를 맞춘다. */
+  readonly onFrame?: (frame: PlazaFrame) => void
+}
+
+/** 카메라를 옮긴 직후의 광장: 캐릭터 자리와 지도 판의 화면 배치. */
+export interface PlazaFrame {
+  /** 캐릭터 자리(지도 좌표). */
+  readonly hero: { readonly x: number; readonly y: number }
+  /** 지도 판의 왼쪽 위가 광장 틀에서 놓인 자리(px). */
+  readonly camX: number
+  readonly camY: number
+  /** 지도 1px이 화면에서 차지하는 크기. */
+  readonly scale: number
+  /** 광장 틀 크기(px). */
+  readonly width: number
+  readonly height: number
+  /** 걷는 중인지. */
+  readonly walking: boolean
 }
 
 type Direction = 'up' | 'down' | 'left' | 'right'
@@ -88,6 +106,8 @@ export class PlazaEngine {
   private scale = 1
   private zoom: number
   private nearest: PlaceId | '' = ''
+  /** 이번 프레임에 걷고 있는지(길 안내에 알린다). */
+  private walking = false
   private readonly detach: (() => void)[] = []
   /** 떠 있는 반짝임. 엔진을 거둘 때 같이 걷는다. */
   private readonly sparks = new Set<HTMLElement>()
@@ -178,6 +198,16 @@ export class PlazaEngine {
     this.route((clientX - bounds.left) / this.scale, (clientY - bounds.top) / this.scale, '')
   }
 
+  /**
+   * 지금 자리에서 대상 앞까지 걸어갈 길(걷기와 같은 길 찾기). 건물·화단·울타리·호수를 지나지 않는다.
+   * @param id - 건물·주민·등록 건물 id.
+   * @returns 거쳐 갈 점들(출발점 제외). 모르는 대상이거나 이미 닿아 있으면 빈 배열.
+   */
+  pathTo(id: PlaceId): [number, number][] {
+    const target = this.spotOf(id)
+    return target === null ? [] : findPath(this.hero, target, this.isBlocked)
+  }
+
   /** 듣던 것을 거두고 멈춘 자리를 알린다. */
   destroy(): void {
     const moving = this.raf !== 0
@@ -235,7 +265,7 @@ export class PlazaEngine {
         this.path = []
         this.arrive = ''
         this.el.destination.style.display = 'none'
-        if (!this.held.has(direction)) this.options.onWalk()
+        if (!this.held.has(direction)) this.options.onWalk('')
       }
       this.held.add(direction ?? 'run')
       if (direction !== undefined) this.move()
@@ -271,7 +301,7 @@ export class PlazaEngine {
 
   private route(x: number, y: number, action: PlaceId | ''): void {
     this.halt()
-    this.options.onWalk()
+    this.options.onWalk(action)
     this.path = findPath(this.hero, { x, y }, this.isBlocked)
     this.arrive = action
     const end = this.path.at(-1)
@@ -353,6 +383,7 @@ export class PlazaEngine {
     this.held.clear()
     this.arrive = ''
     this.hero.step = 1
+    this.walking = false
     this.el.destination.style.display = 'none'
     this.el.walker.removeAttribute('data-walking')
     if (this.raf !== 0) cancelAnimationFrame(this.raf)
@@ -398,6 +429,7 @@ export class PlazaEngine {
       this.hero.step = STEP_CYCLE[Math.floor(this.animTime / 110) % STEP_CYCLE.length] ?? 1
     }
     const walking = dx !== 0 || dy !== 0 || this.path.length > 0
+    this.walking = walking
     if (walking) this.el.walker.setAttribute('data-walking', '')
     else {
       this.el.walker.removeAttribute('data-walking')
@@ -450,6 +482,9 @@ export class PlazaEngine {
       const hidden = sx < 56 || sx > w - 56 || sy < 20 || sy > h - 22 || nearPlayer || underTools
       if (label.hidden !== hidden) label.hidden = hidden
     }
+    this.options.onFrame?.({
+      hero: { x: hero.x, y: hero.y }, camX: this.camX, camY: this.camY, scale, width: w, height: h, walking: this.walking,
+    })
     this.refreshNearest()
   }
 }

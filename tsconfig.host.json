@@ -611,6 +611,7 @@
     { "path": "./packages/moran/desktop-models" },
     { "path": "./packages/moran/literacy/tsconfig.host.json" },
     { "path": "./packages/moran/literacy-local" },
-    { "path": "./packages/moran/literacy-moran-school" }
+    { "path": "./packages/moran/literacy-moran-school" },
+    { "path": "./packages/moran/world/tsconfig.host.json" }
   ]
 }

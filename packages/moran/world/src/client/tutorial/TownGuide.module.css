@@ -1,0 +1,397 @@
+/* 마을 탐험의 길 안내(프리뷰 bridge.css의 금빛 길·목적지·현재 위치). 지도 판 안의 조각은 지도 px 좌표다. */
+
+/* 광장 틀에 붙는 표시: 이 아래에서만 목적지 간판과 내 표시가 길 안내 모습이 된다. */
+.quest {
+  overflow: clip;
+}
+
+/* ---- 지도 판 위 ---- */
+.shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 190px 151px at var(--x) var(--y), transparent 60%, #180d3326 140%);
+}
+
+.doorLight {
+  position: absolute;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, #ffcc4228, transparent 80%);
+  box-shadow: 0 0 40px 4px #ffdc5d52, inset 0 0 34px 5px #ffdb4755;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+}
+
+.path {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 2px 2px #49251175);
+}
+
+.roadShade {
+  stroke: #70411ede;
+  stroke-width: 16;
+}
+
+.roadGold {
+  stroke: #ffbe20;
+  stroke-width: 11;
+}
+
+.roadLight {
+  stroke: #fff8ac;
+  stroke-width: 7;
+  stroke-dasharray: 4 14;
+}
+
+.chevron {
+  stroke: #693118;
+  stroke-width: 4.5;
+  filter: drop-shadow(0 0 2px #fffdc7);
+}
+
+.landing {
+  position: absolute;
+  z-index: 1;
+  width: 58px;
+  height: 24px;
+  padding: 0;
+  border: 3px solid #fff8b6;
+  border-radius: 50%;
+  background: #ffcf4c7a;
+  box-shadow: 0 0 0 3px #ab5a0f, 0 0 20px 7px #ffdf5c;
+  translate: -50% -50%;
+  cursor: pointer;
+}
+
+.landing::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border: 2px solid #fff4a1;
+  border-radius: 50%;
+}
+
+/* 내 캐릭터: 발밑의 청록색 원과 ‘나’ 이름표. */
+.quest [data-world-hero]::before {
+  bottom: -6px;
+  width: 52px;
+  height: 17px;
+  border: 3px solid #bffff3;
+  box-sizing: border-box;
+  background: #0aa795a8;
+  box-shadow: 0 0 0 2px #194540, 0 0 10px #93ffe7;
+}
+
+.me {
+  position: absolute;
+  top: calc(100% + 14px);
+  left: 50%;
+  padding: 1px 9px 3px;
+  border: 2px solid #c8ffe6;
+  border-radius: 7px;
+  background: #164b49;
+  box-shadow: 0 2px 0 #19203880;
+  color: #e4fff3;
+  font-family: var(--moran-world-font);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  transform: translateX(-50%) scale(var(--fix));
+  transform-origin: top center;
+}
+
+.me::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: calc(50% - 4px);
+  width: 7px;
+  height: 7px;
+  border-top: 2px solid #c8ffe6;
+  border-left: 2px solid #c8ffe6;
+  background: #164b49;
+  rotate: 45deg;
+}
+
+.quest [data-world-hero][data-walking] .me {
+  display: none;
+}
+
+/* 목적지 간판: 금색, 위에 위치 핀. 도착하면 초록빛으로 바뀌고 핀을 내린다. */
+.quest [data-quest-target] {
+  z-index: 7;
+  max-width: none;
+  padding: 6px 15px;
+  overflow: visible;
+  border: 3px solid #fff9c7;
+  background: linear-gradient(#fff1a9, #ffc951);
+  box-shadow: 0 0 0 3px #5b3418, 0 4px 0 3px #8f4c23, 0 0 27px 10px #ffef65a8;
+  color: #472819;
+  font-size: 19px;
+}
+
+.quest [data-quest-target='arrived'] {
+  border-color: #ffffcf;
+  background: #d4ffda;
+  box-shadow: 0 0 0 3px #275c43, 0 0 16px 6px #a0f565;
+  color: #1d4a35;
+}
+
+@media (hover: hover) {
+  .quest [data-quest-target='go']:hover {
+    background: linear-gradient(#fff6c4, #ffd166);
+    color: #472819;
+    filter: none;
+  }
+
+  .quest [data-quest-target='arrived']:hover {
+    background: #e4ffe8;
+    color: #1d4a35;
+    filter: none;
+  }
+}
+
+.pin {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  left: 50%;
+  display: block;
+  margin-left: -26px;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 0 #35112648) drop-shadow(0 0 12px #ffff7499);
+  translate: 0 -4px;
+}
+
+.pin svg {
+  display: block;
+}
+
+/* ---- 광장 틀 위 ---- */
+.info {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 67px;
+  max-width: min(330px, calc(100% - 180px));
+  padding: 11px 15px;
+  border: 1px solid #ffdb8e;
+  border-radius: 10px;
+  background: #17223ef5;
+  box-shadow: 0 0 0 2px #271d33b5, 0 4px 9px #171c3242;
+  color: #ffda86;
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.info svg {
+  flex: none;
+}
+
+.infoText {
+  display: grid;
+  min-width: 0;
+}
+
+.infoText span,
+.infoText strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.infoText strong {
+  margin-top: 2px;
+  color: #fff6dc;
+  font-size: 15px;
+}
+
+.infoGoal {
+  margin-top: 2px;
+  color: #a8f0dc;
+  font-size: 13px;
+}
+
+@media (hover: hover) {
+  .info:hover {
+    background: #1f2e52;
+  }
+}
+
+.edge {
+  position: absolute;
+  right: 12px;
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 2px solid #fffbcd;
+  border-radius: 8px;
+  background: #ffdc75;
+  box-shadow: 0 0 0 2px #38242d, 0 2px 6px #19112388;
+  color: #4d2b17;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  translate: 0 -50%;
+}
+
+.edge[data-left] {
+  right: auto;
+  left: 12px;
+  flex-direction: row-reverse;
+}
+
+.edgeArrow {
+  display: inline-flex;
+}
+
+.info:focus-visible,
+.edge:focus-visible,
+.later:focus-visible,
+.unfold:focus-visible {
+  outline: 2px solid #ffe08a;
+  outline-offset: 3px;
+}
+
+/* 모모의 안내창(생김새는 광장 말풍선을 그대로 쓴다)에 더하는 것. */
+.where.where {
+  color: #7a5a2c;
+}
+
+.where.where[data-arrived] {
+  color: #14765f;
+}
+
+.actions {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin-left: 23px;
+}
+
+.actions > button:first-child {
+  margin-left: 0;
+}
+
+.later {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: #5d5468;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.moving {
+  opacity: 0.72;
+  cursor: default !important;
+}
+
+.unfold {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 8px;
+  border: 2px solid #f7d589;
+  border-radius: 8px;
+  background: #1e3054;
+  box-shadow: 0 0 0 2px #38242d, 0 2px 6px #19112388;
+  color: #ffefc3;
+  font-size: 14px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .doorLight {
+    animation: glimmer 2s ease-in-out infinite;
+  }
+
+  .roadLight {
+    animation: runway 1.15s linear infinite;
+  }
+
+  .landing::after {
+    animation: waveOut 1.6s ease-out infinite;
+  }
+
+  .pin {
+    animation: floatPin 1.55s ease-in-out infinite;
+  }
+}
+
+@keyframes glimmer {
+  50% { filter: brightness(1.45); }
+}
+
+@keyframes runway {
+  to { stroke-dashoffset: -36; }
+}
+
+@keyframes waveOut {
+  0% { scale: 0.72; opacity: 0.9; }
+  100% { scale: 1.38; opacity: 0; }
+}
+
+@keyframes floatPin {
+  0%, 100% { translate: 0 -4px; }
+  50% { translate: 0 -13px; }
+}
+
+@container (max-width: 740px) {
+  .info {
+    top: 9px;
+    left: 9px;
+    gap: 7px;
+    min-height: 52px;
+    max-width: calc(100% - 150px);
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+
+  .infoText strong {
+    font-size: 13px;
+  }
+
+  .infoGoal {
+    font-size: 11px;
+  }
+
+  .actions {
+    margin-left: 0;
+    justify-items: end;
+  }
+
+  .unfold {
+    right: 9px;
+    bottom: 9px;
+    padding: 3px 6px;
+    font-size: 12px;
+  }
+
+  .quest [data-quest-target] {
+    padding: 4px 8px;
+    font-size: 16px;
+  }
+}
