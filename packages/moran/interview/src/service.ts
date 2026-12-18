@@ -47,6 +47,14 @@ export interface InterviewServiceConfig {
   readonly stateRoot?: string
 }
 
+// Starting from the banner and typing /interview must agree. Observing or
+// joining an ongoing review or implementation must not restart its interview.
+function activationPhase(record: StoredTargetRecord, extendApproved = false): StoredTargetRecord['phase'] {
+  if (extendApproved) return 'drafting'
+  if (record.phase !== 'idle' && record.phase !== 'done') return record.phase
+  return record.latestApproval ? 'drafting' : 'interviewing'
+}
+
 interface ParsedBundledSkill {
   readonly description: string
   readonly whenToUse?: string
@@ -203,13 +211,10 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
               ? resolvePrdTarget(existing.workspaceRoot, existing.prdRelativePath, existing.mode)
               : resolvePrdTarget(workspaceRoot, 'PRD.md', 'general')
             const record = this.store.ensureTarget(sessionId, target, existing?.mode ?? 'general', existing?.chapterScope)
-            const hasApproved = record.latestApproval !== null
             this.store.saveTarget({
               ...record,
               sessionId,
-              phase: record.phase === 'idle' || record.phase === 'done'
-                ? (hasApproved ? 'drafting' : 'interviewing')
-                : record.phase,
+              phase: activationPhase(record),
               shadowedBy: shadow,
             })
           }
@@ -377,9 +382,9 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
     const mode: InterviewMode = req.mode ?? 'general'
     const workspaceRoot = this.resolveWorkspaceRoot(req.sessionId, req.workspaceRoot)
     const target = resolvePrdTarget(workspaceRoot, req.prdRelativePath, mode)
-    const base = this.store.ensureTarget(req.sessionId, target, mode, req.chapterScope)
     const shadowedBy = await this.detectShadowing(target.workspaceRoot)
-    const nextPhase = req.extendApproved || base.latestApproval !== null ? 'drafting' : 'interviewing'
+    const base = this.store.ensureTarget(req.sessionId, target, mode, req.chapterScope)
+    const nextPhase = activationPhase(base, req.extendApproved)
     const updated = this.store.saveTarget({
       ...base,
       sessionId: req.sessionId,
@@ -390,7 +395,7 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
       forceBuiltinSkill: req.forceBuiltinSkill ?? true,
     })
 
-    if (req.startTurn) {
+    if (req.startTurn && (nextPhase === 'interviewing' || nextPhase === 'drafting')) {
       const controller = this.ctx.get('sessionController')
       if (controller) {
         const opening = req.initialGoal && req.initialGoal.trim() !== ''
@@ -405,7 +410,7 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
       }
     }
 
-    const { state, prdMarkdown, diff } = this.store.reconcileWithDisk(updated)
+    const { state, prdMarkdown, diff } = this.store.reconcileWithDisk(this.store.getByKey(target.targetKey) ?? updated)
     return { state, prdMarkdown, diff }
   }
 
@@ -742,10 +747,9 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
   @Remote
   reset(req: InterviewResetRequest): Promise<InterviewReadSnapshot> {
     return promiseTry(() => {
-      const record = this.resolveBoundOrExplicitTarget(req)
-      this.store.reset(req.sessionId, record.targetKey, req.clearState === true)
-      const nextRecord = this.resolveBoundOrExplicitTarget(req)
-      const after = this.store.reconcileWithDisk(nextRecord)
+      const { target, mode } = this.resolveTarget(req)
+      this.store.reset(req.sessionId, target.targetKey, req.clearState === true)
+      const after = this.store.observeSession(req.sessionId ?? '', target, mode)
       return { state: after.state, prdMarkdown: after.prdMarkdown, diff: after.diff }
     })
   }

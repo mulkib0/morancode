@@ -356,13 +356,17 @@ export class InterviewStore {
       Reflect.deleteProperty(this.data.sessionToTarget, sessionId)
     }
     if (targetKey && clearState) {
+      for (const [id, key] of Object.entries(this.data.sessionToTarget)) {
+        if (key === targetKey) Reflect.deleteProperty(this.data.sessionToTarget, id)
+      }
       Reflect.deleteProperty(this.data.targets, targetKey)
     } else if (targetKey && this.data.targets[targetKey]) {
       const prev = this.data.targets[targetKey]
+      const remaining = Object.keys(this.data.sessionToTarget).find(id => this.data.sessionToTarget[id] === targetKey)
       this.data.targets[targetKey] = {
         ...prev,
-        sessionId: prev.sessionId === sessionId ? '' : prev.sessionId,
-        phase: prev.latestApproval ? 'done' : 'idle',
+        sessionId: remaining ?? '',
+        phase: remaining ? prev.phase : prev.latestApproval ? 'done' : 'idle',
         updatedAt: Date.now(),
       }
     }
