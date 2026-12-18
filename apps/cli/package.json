@@ -102,6 +102,7 @@
     "@morancode/desktop-models": "workspace:*",
     "@morancode/desktop-shell": "workspace:*",
     "@morancode/desktop-theme": "workspace:*",
+    "@morancode/interview": "workspace:*",
     "@morancode/literacy": "workspace:*",
     "@morancode/literacy-local": "workspace:*",
     "@morancode/literacy-moran-school": "workspace:*",

@@ -476,6 +476,9 @@ export const InputBar = memo(function InputBar({
           {sessionId !== undefined && (
             <div className={css.overlayAnchor} data-composer-overlay>{renderSlot('conversation.input.overlay', {})}</div>
           )}
+          {sessionId !== undefined && renderSlot('conversation.input.banner', {
+            variant, locked: locked || promptDenied || machineBusy || uploadsPending,
+          })}
           {accessory !== undefined && <div className={css.accessory}>{accessory}</div>}
           {renderSlot('conversation.input.attachments', {
             attachments,

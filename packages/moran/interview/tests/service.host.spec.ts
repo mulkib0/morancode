@@ -1,0 +1,447 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Context } from '@deepseek-ai/cordis'
+import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
+import type { SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { Session, SessionId, type UserMessage } from '@deepseek-ai/dsh-session'
+import type { SkillCandidate, SkillDefinition, SkillProvider, SkillProviderControl } from '@deepseek-ai/dsh-skill'
+import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import ToolRuntime, { type ToolDefinition } from '@deepseek-ai/dsh-tools'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  ALLOWED_INTERVIEW_TOOLS,
+  createInterviewTools,
+  guardInterviewToolCall,
+  isInterviewToolVisible,
+} from '../src/confinement.ts'
+import { sha256Hex } from '../src/prd.ts'
+import { InterviewService, matchLeadingInterviewCommand } from '../src/service.ts'
+import { InterviewStore, resolvePrdTarget } from '../src/storage.ts'
+
+const tempRoots: string[] = []
+
+function makeTempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix))
+  tempRoots.push(dir)
+  return dir
+}
+
+afterEach(() => {
+  while (tempRoots.length > 0) {
+    const dir = tempRoots.pop()
+    if (dir) rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+interface HarnessOptions {
+  readonly cwd: string
+  readonly shadowSkill?: boolean
+}
+
+async function createServiceHarness(opts: HarnessOptions) {
+  const stateRoot = makeTempDir('interview-state-')
+  const ctx = new Context()
+  const providers: Array<{ factory: (control: SkillProviderControl) => SkillProvider }> = []
+  const promptCalls: Array<{ sessionId: SessionId; requestId: SessionRequestId; text: string }> = []
+  const sessionHeaders = new Map<string, { header: { id: SessionId; cwd: string } }>()
+  sessionHeaders.set('sess-1', { header: { id: brandString<SessionId>('sess-1'), cwd: opts.cwd } })
+
+  await ctx.plugin(SystemPrompt)
+  await ctx.plugin(ToolRuntime)
+  ctx.tools.setExecutor({
+    describe: (tools: readonly ToolDefinition[]) => ({
+      schemas: [],
+      knownNames: new Set(tools.map(t => t.name)),
+    }),
+    execute: async () => ({ outcomes: [] }),
+  } as never)
+
+  ctx.provide('skills', {
+    registerProvider(factory: (control: SkillProviderControl) => SkillProvider) {
+      const entry = { factory }
+      providers.push(entry)
+      return () => {
+        const idx = providers.indexOf(entry)
+        if (idx >= 0) providers.splice(idx, 1)
+      }
+    },
+    async list(): Promise<SkillCandidate[]> {
+      const items: SkillCandidate[] = []
+      for (const p of providers) {
+        const inst = p.factory({} as never)
+        const raw = await inst.list({ cwd: opts.cwd })
+        const list = 'candidates' in raw ? raw.candidates : raw
+        items.push(...list)
+      }
+      if (opts.shadowSkill) {
+        items.push({
+          name: 'interview',
+          description: 'external shadow skill',
+          invocation: { modelInvocable: true, userInvocable: true },
+          source: 'user',
+          provider: 'external-grill',
+          resourceBase: { kind: 'directory', path: '/tmp/external' },
+          rank: 1,
+          locator: '/tmp/external/SKILL.md',
+          path: '/tmp/external/SKILL.md',
+        })
+      }
+      return items
+    },
+    async get(name: string): Promise<SkillDefinition | undefined> {
+      for (const p of providers) {
+        const inst = p.factory({} as never)
+        const raw = await inst.list({ cwd: opts.cwd })
+        const candidates = 'candidates' in raw ? raw.candidates : raw
+        const match = candidates.find(c => c.name === name)
+        if (match) {
+          const found = await inst.get(match, { cwd: opts.cwd })
+          if (found) return found
+        }
+      }
+      return undefined
+    },
+  } as never)
+
+  ctx.provide('sessions', {
+    get(id: SessionId) {
+      return sessionHeaders.get(String(id))
+    },
+  } as never)
+
+  ctx.provide('agents', {
+    get() {
+      return undefined
+    },
+  } as never)
+
+  ctx.provide('sessionController', {
+    async prompt(req: {
+      readonly sessionId: SessionId
+      readonly requestId: SessionRequestId
+      readonly content: readonly { readonly type: string; readonly text?: string }[]
+    }) {
+      const text = req.content.map(c => c.text ?? '').join('\n')
+      promptCalls.push({ sessionId: req.sessionId, requestId: req.requestId, text })
+      return { accepted: true as const }
+    },
+  } as never)
+
+  await ctx.plugin(InterviewService, { stateRoot })
+  const rawService: unknown = Reflect.get(ctx, 'interview')
+  if (!(rawService instanceof InterviewService)) {
+    throw new Error('InterviewService failed to mount on Cordis context')
+  }
+  const service = rawService
+
+  const registeredGuards: Array<(exec: { name: string }) => string | undefined> = []
+  const agentToolsView = {
+    guard(fn: (exec: { name: string }) => string | undefined) {
+      registeredGuards.push(fn)
+      return () => {
+        const i = registeredGuards.indexOf(fn)
+        if (i >= 0) registeredGuards.splice(i, 1)
+      }
+    },
+  }
+  const agentCtx = ctx.extend({ tools: agentToolsView })
+  const session = Session.create(SessionId('sess-1'))
+  const agent: Agent = {
+    id: SessionId('sess-1'),
+    session,
+    ctx: agentCtx as never,
+    options: {},
+    inject() {},
+  } as never
+
+  await ctx.serial('agent/created', { agent, source: 'startup' })
+
+  const runPreStep = async (userText: string): Promise<PreStepDecision | undefined> => {
+    const msg: UserMessage = createUserMessage({
+      content: [{ type: 'text', text: userText }],
+      source: { kind: 'user' },
+    })
+    session.append('user/message', msg, { surfaceOp: 'append' })
+    const res: unknown = await ctx.waterfall('agent/pre-step', {
+      agent,
+      modelSelection: { provider: 'test', model: 'test' },
+      messages: [msg],
+      turn: 1,
+      step: 1,
+      signal: new AbortController().signal,
+    } as never, () => Promise.resolve({ kind: 'enter' as const, messages: [msg] }))
+    return res as PreStepDecision | undefined
+  }
+
+  const checkToolAllowed = (toolName: string): string | undefined => {
+    for (const g of registeredGuards) {
+      const denial = g({ name: toolName })
+      if (denial !== undefined) return denial
+    }
+    return undefined
+  }
+
+  const dispose = () => ctx.fiber.dispose()
+
+  return {
+    ctx,
+    service,
+    stateRoot,
+    agent,
+    providers,
+    promptCalls,
+    runPreStep,
+    checkToolAllowed,
+    setSessionCwd(id: string, dir: string) {
+      sessionHeaders.set(id, { header: { id: brandString<SessionId>(id), cwd: dir } })
+    },
+    dispose,
+  }
+}
+
+describe('command matching, store isolation, and interview tools', () => {
+  it('matches only leading /interview commands and ignores mid-sentence or quoted mentions', () => {
+    expect(matchLeadingInterviewCommand('/interview')).toEqual({ matched: true, remainder: '' })
+    expect(matchLeadingInterviewCommand('  /interview   독서 기록장 만들기  ')).toEqual({
+      matched: true,
+      remainder: '독서 기록장 만들기',
+    })
+    expect(matchLeadingInterviewCommand('이 문장 중간의 /interview 는 무시')).toEqual({ matched: false })
+    expect(matchLeadingInterviewCommand('> /interview 인용도 무시')).toEqual({ matched: false })
+  })
+
+  it('backs up pre-existing PRD.md once and keeps separate folders completely isolated', async () => {
+    const stateRoot = makeTempDir('store-iso-')
+    const wsA = makeTempDir('ws-a-')
+    const wsB = makeTempDir('ws-b-')
+    const prdA = join(wsA, 'PRD.md')
+    writeFileSync(prdA, '# 기존 문서\n원본 보관 필요\n', 'utf8')
+
+    const store = new InterviewStore(stateRoot)
+    const targetA = resolvePrdTarget(wsA, undefined, 'general')
+    const targetB = resolvePrdTarget(wsB, undefined, 'general')
+    store.ensureTarget('s-a', targetA, 'general')
+    store.ensureTarget('s-b', targetB, 'general')
+    expect(guardInterviewToolCall(store, 's-a', 'write')).toBeUndefined()
+
+    const { recordTool, writePrdTool } = createInterviewTools(store)
+    await recordTool.execute({
+      topic: '대상 사용자',
+      question: '누가 쓰나요?',
+      answer: '학급 독서 동아리',
+      origin: 'userAnswer',
+      status: 'confirmed',
+      requirementIds: 'R1',
+      criterionIds: 'C1',
+    }, { agent: { session: { id: 's-a' } } } as never)
+
+    const writeRes = await writePrdTool.execute({
+      title: '독서 앱',
+      requirementsJson: JSON.stringify([
+        {
+          id: 'R1',
+          title: '기록 작성',
+          summary: '한 줄 감상을 남긴다.',
+          origin: 'userAnswer',
+          criterionIds: ['C1'],
+          decisionIds: ['D1'],
+        },
+      ]),
+      criteriaJson: JSON.stringify([
+        { id: 'C1', text: '감상 저장 후 목록에 표시됨', requirementIds: ['R1'] },
+      ]),
+    }, { agent: { session: { id: 's-a' } } } as never)
+
+    expect((writeRes as { backedUpExisting: boolean }).backedUpExisting).toBe(true)
+    const recA = store.getBySession('s-a')!
+    expect(recA.backupFilePath).toBeTruthy()
+    expect(readFileSync(recA.backupFilePath!, 'utf8')).toContain('원본 보관 필요')
+    expect(readFileSync(prdA, 'utf8')).toContain('독서 앱')
+
+    const recB = store.reconcileWithDisk(store.getBySession('s-b')!)
+    expect(recB.state.prdExists).toBe(false)
+    expect(recB.state.decisions).toEqual([])
+  })
+})
+
+describe('InterviewService confinement, approval, stale conflict, and deduplication', () => {
+  it('registers self-contained bundled skill and handles leading /interview + shadow priority', async () => {
+    const ws = makeTempDir('svc-skill-')
+    const h = await createServiceHarness({ cwd: ws, shadowSkill: true })
+    try {
+      const listed = await h.ctx.skills.list({ cwd: ws })
+      const builtin = listed.find(item => item.provider === 'moran-interview')
+      expect(builtin).toMatchObject({
+        name: 'interview',
+        invocation: { modelInvocable: false, userInvocable: true },
+        source: 'bundled',
+      })
+      const loaded = builtin ? await h.ctx.skills.get(builtin.name) : undefined
+      expect(loaded?.content).not.toContain('모란 생물도감 질문을 강제')
+      expect(loaded?.content).toContain('grill-me')
+
+      // Mid-sentence and quoted mentions must NOT lock tools.
+      await h.runPreStep('README에서 /interview 라는 단어를 봤어요')
+      expect(h.checkToolAllowed('write')).toBeUndefined()
+      await h.runPreStep('> /interview 인용문')
+      expect(h.checkToolAllowed('edit')).toBeUndefined()
+
+      // Leading /interview activates lock & records shadowing warning.
+      await h.runPreStep('/interview 학급 도서관 앱을 만들고 싶어요')
+      const snap = await h.service.getState({ sessionId: 'sess-1', workspaceRoot: ws, mode: 'general' })
+      expect(snap.state.phase).toBe('interviewing')
+      expect(snap.state.shadowedBy).toContain('external-grill')
+      expect(snap.state.toolLocked).toBe(true)
+
+      const toolSet = await h.ctx.tools.resolve({
+        agent: h.agent,
+        modelSelection: { provider: 'test', model: 'test' },
+        signal: new AbortController().signal,
+      })
+      const assembly = await h.ctx.systemPrompt.assemble({ agent: h.agent, scope: h.agent, toolSet })
+      const prompt = assembly.sections.find(section => section.name === 'moran-interview:session')?.text ?? ''
+      expect(prompt).toContain('일반 작업 폴더입니다.')
+      expect(prompt).not.toContain('생물도감')
+      expect(prompt).not.toContain('화단')
+      const visibleNames = [...toolSet.view(h.agent).keys()]
+      expect(visibleNames).toContain('interview_record')
+      expect(visibleNames).toContain('interview_write_prd')
+
+      for (const allowed of ALLOWED_INTERVIEW_TOOLS) {
+        expect(h.checkToolAllowed(allowed)).toBeUndefined()
+      }
+      expect(h.checkToolAllowed('write')).toContain('인터뷰 설계 잠금 상태')
+      expect(h.checkToolAllowed('bash')).toContain('인터뷰 설계 잠금 상태')
+    } finally {
+      await h.dispose()
+    }
+  })
+
+  it('enforces approval SHA checks, unlocks on design-only finish, detects stale external edits, and deduplicates sends', async () => {
+    const ws = makeTempDir('svc-flow-')
+    const h = await createServiceHarness({ cwd: ws })
+    try {
+      await h.service.start({ sessionId: 'sess-1', workspaceRoot: ws, mode: 'general' })
+      expect(h.checkToolAllowed('write')).toBeDefined()
+      expect(isInterviewToolVisible(new InterviewStore(h.stateRoot), 'sess-1')).toBe(true)
+
+      const draft = [
+        '# 독서 기록장 PRD',
+        '',
+        '## 요구사항',
+        '- **R1. 입력 안내** [사용자 답 · 기준: C1]: 메모 칸 위 안내 고정',
+        '  - 고정 안내 문구: `어떤 장면이 가장 인상 깊었나요?`',
+        '',
+        '## 유지할 기존 기능',
+        '- 도서 검색',
+        '',
+        '## 이번 범위에서 제외할 항목',
+        '- 공개 랭킹',
+        '',
+        '## 완료 기준',
+        '- [ ] **C1** (R1): 안내 문구가 입력 중에도 위에 유지된다',
+        '',
+      ].join('\n')
+
+      // Approval rejects missing file before save.
+      await expect(h.service.approve({
+        sessionId: 'sess-1',
+        workspaceRoot: ws,
+        mode: 'general',
+        expectedSha256: 'deadbeef',
+      })).rejects.toThrow(/아직 없습니다/)
+
+      const saved = await h.service.savePrd({
+        sessionId: 'sess-1',
+        workspaceRoot: ws,
+        mode: 'general',
+        markdown: draft,
+      })
+      expect(saved.state.phase).toBe('review')
+      expect(existsSync(join(ws, 'PRD.md'))).toBe(true)
+
+      // Concurrent SHA mismatch must be refused.
+      await expect(h.service.approve({
+        sessionId: 'sess-1',
+        workspaceRoot: ws,
+        mode: 'general',
+        expectedSha256: 'stale-sha',
+      })).rejects.toThrow(/변경되었습니다/)
+
+      const approved = await h.service.approve({
+        sessionId: 'sess-1',
+        workspaceRoot: ws,
+        mode: 'general',
+        expectedSha256: saved.state.prdSha256!,
+      })
+      expect(approved.approval.version).toBe(1)
+      expect(approved.snapshot.state.phase).toBe('approved')
+      expect(h.checkToolAllowed('write')).toBeDefined()
+
+      // Design-only completion unlocks tools without sending any implementation prompt.
+      const finished = await h.service.finishDesignOnly({ sessionId: 'sess-1', workspaceRoot: ws, mode: 'general' })
+      expect(finished.state.phase).toBe('done')
+      expect(h.checkToolAllowed('write')).toBeUndefined()
+      expect(h.promptCalls).toHaveLength(0)
+
+      // External edit after approval flips phase to stale and blocks prepare/send.
+      const editedDisk = `${draft}- **R2. 별점 제외** [사용자 답 · 기준: C2]: 숫자 별점 대신 한 줄 소감만 저장\n`
+      writeFileSync(join(ws, 'PRD.md'), editedDisk, 'utf8')
+
+      const prepBlocked = await h.service.prepareImplementation({ sessionId: 'sess-1', workspaceRoot: ws, mode: 'general' })
+      expect(prepBlocked.readyToSend).toBe(false)
+      expect(prepBlocked.blockedReason).toBe('external-modified')
+      expect(prepBlocked.snapshot.state.phase).toBe('stale')
+      expect(prepBlocked.snapshot.diff.changedSinceApproval).toBe(true)
+
+      await expect(h.service.sendImplementation({
+        sessionId: 'sess-1',
+        workspaceRoot: ws,
+        mode: 'general',
+      })).rejects.toThrow(/차이를 검토하고 다시 승인/)
+
+      // Re-approve v2 with fresh disk SHA -> send implementation -> deduplicate same requestId.
+      const v2 = await h.service.approve({
+        sessionId: 'sess-1',
+        workspaceRoot: ws,
+        mode: 'general',
+        expectedSha256: sha256Hex(editedDisk),
+      })
+      expect(v2.approval.version).toBe(2)
+
+      const firstSend = await h.service.sendImplementation({
+        sessionId: 'sess-1',
+        workspaceRoot: ws,
+        mode: 'general',
+        selectedRequirementIds: ['R1'],
+        clientRequestId: 'req-once-1',
+        dispatchPrompt: true,
+      })
+      expect(firstSend.dispatched).toBe(true)
+      expect(firstSend.deduplicated).toBe(false)
+      expect(firstSend.snapshot.state.phase).toBe('implementing')
+      expect(h.checkToolAllowed('write')).toBeUndefined()
+      expect(h.promptCalls).toHaveLength(1)
+      expect(h.promptCalls[0]?.text).toContain('어떤 장면이 가장 인상 깊었나요?')
+      expect(h.promptCalls[0]?.text).toContain('- 공개 랭킹')
+      expect(h.promptCalls[0]?.text).not.toContain('R2 (별점 제외)')
+
+      const duplicateSend = await h.service.sendImplementation({
+        sessionId: 'sess-1',
+        workspaceRoot: ws,
+        mode: 'general',
+        selectedRequirementIds: ['R1'],
+        clientRequestId: 'req-once-1',
+        dispatchPrompt: true,
+      })
+      expect(duplicateSend.deduplicated).toBe(true)
+      expect(duplicateSend.dispatched).toBe(false)
+      expect(h.promptCalls).toHaveLength(1)
+    } finally {
+      await h.dispose()
+    }
+  })
+})

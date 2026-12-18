@@ -463,6 +463,7 @@ describe('ConversationRoot resident composer', () => {
     const b = mount(sessionSnapshotOf())
     const childKeys = new Set([
       'conversation.input.overlay',
+      'conversation.input.banner',
       'conversation.input.left',
       'conversation.input.right',
       'conversation.composer.dock',
