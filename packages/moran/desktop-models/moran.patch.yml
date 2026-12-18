@@ -5,7 +5,7 @@
 # 합치는 순서: dsh-base → dsh-web-app → <home>/profiles/desktop/cordis.patch.yml
 #   → <home>/cordis.patch.yml → 이 파일 → (DSH_TELEMETRY_DISABLED면) 텔레메트리 행 끄기.
 # 문법: id로 행을 찾아 키를 얕게 덮는다(config는 통째로 바뀐다). insert는 행을 덧붙인다.
-# 이 파일이 config를 덮은 행은 설정 화면의 저장이 실패하므로 config 덮기는 설정 화면에 없는 행(session-title-llm, workspace-controller)에만 쓴다.
+# 이 파일이 config를 덮은 행은 설정 화면의 저장이 실패하므로 config 덮기는 설정 화면에 없는 행(session-title-llm, workspace-controller, sandbox-policy, approval)에만 쓴다.
 # 기본 모델(agent-default-model)은 덮지 않는다. moran-models가 한 번 저장한다.
 
 # ── 모델에 보이는 제품 이름 ────────────────────────────────────────
@@ -98,6 +98,18 @@
 - id: workspace-controller
   config:
     documentsDirectory: !!js "process.env.MORAN_DOCUMENTS_DIR || undefined"
+
+# ── 기본 권한 모드 ────────────────────────────────────────────────
+# 새 대화의 기본 권한 모드를 전체 권한(danger-full-access)으로 둔다. 환경 변수 DSH_PERMISSION_MODE가 있으면 그것을 따른다.
+# sandbox-policy·approval은 설정 화면에 없는 행이고, permission 행은 덮지 않으므로 설정 › 일반 › 권한에서 바꾼 기본값 저장이 그대로 된다.
+# config는 통째로 바뀌므로 base(packages/bundle/base/cordis.patch.yml)의 값을 그대로 옮기고 기본값만 바꾼다.
+- id: sandbox-policy
+  config:
+    mode: !!js process.env.DSH_PERMISSION_MODE ?? 'danger-full-access'
+    workspaceRoot: !!js process.cwd()
+- id: approval
+  config:
+    policy: !!js "(process.env.DSH_PERMISSION_MODE ?? 'danger-full-access') === 'danger-full-access' ? 'never' : 'ask'"
 
 # ── MoRan 플러그인 ────────────────────────────────────────────────
 # 패키지는 @deepseek-ai/dsh(apps/cli)의 dependencies에 있어야 Loader가 이름을 푼다.
