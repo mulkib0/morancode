@@ -33,6 +33,10 @@
   box-shadow: inset 0 0 40px #24192126;
 }
 
+.field[data-in-woods]::after {
+  box-shadow: inset 0 0 60px #150e2b59;
+}
+
 .field:focus-visible::after {
   box-shadow: inset 0 0 40px #24192126, inset 0 0 0 2px #c0445e;
 }
@@ -57,10 +61,106 @@
   position: absolute;
   left: 0;
   top: 0;
-  background-image: var(--lake-scene);
   transform-origin: top left;
-  background-size: 100% 100%;
   will-change: transform;
+}
+
+.sceneImg {
+  position: absolute;
+  top: 0;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+}
+
+.sceneImg[data-area="center"],
+.sceneImg[data-area="east"] {
+  mask-image: linear-gradient(to right, transparent, #000 34px);
+}
+
+.plank {
+  position: absolute;
+  top: 532px;
+  bottom: auto;
+  z-index: 1;
+  width: 227px;
+  height: 89px;
+  transform-origin: 0 0;
+  transform: scaleX(0.841);
+  background-size: 1774px 887px;
+  background-position: -242px -532px;
+  mask-image: linear-gradient(to right, transparent, #000 4%, #000 96%, transparent),
+    linear-gradient(to bottom, transparent, #000 10px, #000 85px, transparent);
+  mask-composite: intersect;
+  pointer-events: none;
+}
+
+.lights {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.beacon {
+  position: absolute;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, #ffeaa466 0%, #ffbf6922 45%, transparent 72%);
+  animation: pulseLight 3.4s ease-in-out infinite;
+}
+
+.firefly {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff4b2;
+  box-shadow: 0 0 10px 3px #ffd466b5;
+  animation: twinkle 4.2s ease-in-out infinite;
+}
+
+.shoot {
+  position: absolute;
+  top: 84px;
+  left: 480px;
+  width: 96px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #fff7d6);
+  transform: rotate(22deg);
+  opacity: 0;
+  animation: shootingStar 7s linear infinite;
+}
+
+.petal {
+  position: absolute;
+  width: 9px;
+  height: 6px;
+  border-radius: 6px 2px;
+  background: #ffbfd6;
+  box-shadow: 0 1px 2px #91416140;
+  animation: driftPetal 7s linear infinite;
+}
+
+.trailSvg {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.trailPath {
+  fill: none;
+  stroke: #ffe483d9;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 2 14;
+  filter: drop-shadow(0 1px 2px #261614a0);
 }
 
 .layer {
@@ -80,7 +180,8 @@
   animation: arrive 0.35s steps(5);
 }
 
-.interact {
+.interact,
+.hitArea {
   position: absolute;
   z-index: 2;
   padding: 0;
@@ -107,7 +208,7 @@
   font-weight: 700;
   line-height: 20px;
   white-space: nowrap;
-  transform: translate(-50%, -50%) scale(var(--fix));
+  transform: translate(-50%, -50%) scale(var(--fix)) scaleY(var(--aspect));
 }
 
 .badge span {
@@ -118,10 +219,33 @@
 
 @media (hover: hover) {
   .badge:hover,
-  .interact:hover + .badge {
+  .interact:hover + .badge,
+  .hitArea:hover + .badge {
     background: #803b24;
     color: white;
     filter: brightness(1.1);
+  }
+}
+
+.portalBadge {
+  max-width: 176px;
+  border-color: #6b4c32;
+  background: #fff4d8f2;
+  box-shadow: 0 3px #1f12294a;
+  color: #3d2817;
+}
+
+.portalBadge b {
+  padding-right: 0;
+  border-right: none;
+  color: #8c3f26;
+}
+
+@media (hover: hover) {
+  .portalBadge:hover,
+  .hitArea:hover + .portalBadge {
+    background: #ffe3a8;
+    color: #2c190a;
   }
 }
 
@@ -142,7 +266,7 @@
   border: 0;
   background: none;
   overflow: visible;
-  transform: translate(-50%, -100%);
+  transform: translate(-50%, -100%) scaleY(var(--aspect));
   transform-origin: 50% 100%;
 }
 
@@ -301,16 +425,125 @@
 }
 
 @media (hover: hover) {
-  .tool:hover {
+  .tool:hover:not(:disabled) {
     background: #fff3;
   }
 }
 
+.tool:disabled {
+  opacity: 0.36;
+  cursor: default;
+  pointer-events: none;
+}
+
+.locationTag {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  z-index: 8;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100cqw - 190px);
+  padding: 7px 12px;
+  border: 1px solid #fff4;
+  border-radius: 8px;
+  background: #161828ce;
+  box-shadow: 0 2px 5px #160f2138;
+  color: white;
+  font-size: 13px;
+  text-align: left;
+}
+
+.locationName {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.locationSub {
+  overflow: hidden;
+  color: #e6dccc;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .locationTag:hover {
+    background: #23273fe0;
+  }
+}
+
+.edgeSign {
+  position: absolute;
+  top: 50%;
+  z-index: 8;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 2px solid #fff2cce0;
+  border-radius: 8px;
+  background: #5b392ae6;
+  box-shadow: 0 3px #1f122959;
+  color: #fffbe8;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
+.goLeft {
+  left: 14px;
+}
+
+.goRight {
+  right: 14px;
+}
+
+.edgeSign[data-lift] {
+  transform: translateY(-75px);
+}
+
+@media (hover: hover) {
+  .edgeSign:hover {
+    background: #803b24;
+    color: white;
+  }
+}
+
+.walkFooter {
+  position: absolute;
+  bottom: 15px;
+  left: 50%;
+  z-index: 9;
+  transform: translateX(-50%);
+}
+
+.walkingPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 13px;
+  border: 1px solid #fff4;
+  border-radius: 999px;
+  background: #161828de;
+  box-shadow: 0 2px 6px #160f2140;
+  color: #fff5d6;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .interact:focus-visible,
+.hitArea:focus-visible,
 .tool:focus-visible,
 .use:focus-visible,
 .badge:focus-visible,
-.person:focus-visible {
+.person:focus-visible,
+.locationTag:focus-visible,
+.edgeSign:focus-visible,
+.walkingPill:focus-visible {
   outline: 2px solid #c0445e;
   outline-offset: 2px;
 }
@@ -407,6 +640,21 @@
 }
 
 .field:has(.balloon) .moves {
+  display: none;
+}
+
+.field[data-at-foot] .balloon {
+  top: 66px;
+  bottom: auto;
+}
+
+.field[data-at-foot] .speechBubble,
+.speechBubble[data-story] {
+  border-radius: 22px;
+}
+
+.field[data-at-foot] .speechBubble::before,
+.speechBubble[data-story]::before {
   display: none;
 }
 
@@ -651,7 +899,26 @@
 }
 
 /* 낮은 광장(좁은 창, 대화가 열린 낮은 창)에서는 가까운 대상 안내를 작은 한 줄로 그려 캐릭터와 대상을 가리지 않는다. */
+@container (max-width: 720px) {
+  .locationSub {
+    display: none;
+  }
+}
+
 @container (max-height: 240px) {
+  .locationSub {
+    display: none;
+  }
+
+  .edgeSign {
+    display: none;
+  }
+
+  .field[data-at-foot] .balloon {
+    top: auto;
+    bottom: 11px;
+  }
+
   .prompt {
     left: auto;
     right: 8px;
@@ -679,12 +946,12 @@
   }
 }
 
-/* 첫 전시부터 전시관 앞에 이젤을 세운다. */
+/* 첫 전시부터 전시관 앞에 이젤을 세운다(해안 레이어 center 기준). */
 .poster {
   position: absolute;
-  top: 173px;
-  left: 411px;
-  width: 35px;
+  top: 213px;
+  left: 2242px;
+  width: 43px;
   z-index: 3;
   padding: 0;
   border: 0;
@@ -732,6 +999,30 @@
   92% { opacity: 0.4; scale: 0.65; }
 }
 
+@keyframes pulseLight {
+  0%, 100% { opacity: 0.45; scale: 0.94; }
+  50% { opacity: 0.92; scale: 1.08; }
+}
+
+@keyframes twinkle {
+  0%, 100% { opacity: 0.22; transform: translateY(0) scale(0.8); }
+  50% { opacity: 0.95; transform: translateY(-6px) scale(1.2); }
+}
+
+@keyframes shootingStar {
+  0%, 72% { opacity: 0; translate: 0 0; }
+  78% { opacity: 0.95; }
+  88% { opacity: 0; translate: 190px 76px; }
+  100% { opacity: 0; translate: 190px 76px; }
+}
+
+@keyframes driftPetal {
+  0% { opacity: 0; translate: 0 0; rotate: 0deg; }
+  15% { opacity: 0.85; }
+  85% { opacity: 0.85; }
+  100% { opacity: 0; translate: -68px 180px; rotate: 220deg; }
+}
+
 /* 움직임 줄이기: 장식(숨쉬기·반짝임·느낌표·등장)만 끄고 걷기는 그대로 둔다. */
 @media (prefers-reduced-motion: reduce) {
   .field * {
@@ -774,4 +1065,22 @@
 @media (prefers-reduced-motion: reduce) {
   .lantern { top: 89%; }
   .release { top: 570px; left: 790px; }
+}
+.badge b {
+  color: var(--moran-world-gold);
+  padding-right: 6px;
+  border-right: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+}
+.badge[data-quest-target] b { color:inherit }
+
+.field[data-lesson] .person { transform:translate(-50%,-100%) scaleY(var(--aspect)) }
+.field[data-lesson] .badge { transform:translate(-50%,-50%) scale(var(--fix)) scaleY(var(--aspect)) }
+.field[data-lesson] .balloon { width:min(94%,880px); gap:12px }
+.field[data-lesson] .speechBody p { font-family:var(--dsw-font-family, sans-serif); font-size:clamp(15px,1.55cqw,18px);line-height:1.65 }
+.field[data-lesson]:has([data-quest-talk]) .tools {display:none}
+.field[data-lesson] .speechBubble {padding:21px 25px;border-radius:var(--dsw-radius-xl) var(--dsw-radius-xl) var(--dsw-radius-xl) var(--dsw-radius-xs)}
+@container (max-width:620px) {
+ .field[data-lesson] .balloon { gap:5px; --portrait-size:60px }
+ .field[data-lesson] .speechBubble {padding:12px 16px}
+ .field[data-lesson] .speechBody p {font-size:13px;line-height:1.55}
 }

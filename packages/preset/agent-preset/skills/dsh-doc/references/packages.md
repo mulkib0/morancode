@@ -352,7 +352,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@morancode/desktop-theme` | no | MoRanCode Desktop: theme token overrides and the KoPub and Fredoka font faces |
 | `@morancode/literacy-local` | yes | MoRanCode Desktop: file-backed AI literacy classroom provider for development, tests, and serverless teacher-to-student runs on one computer |
 | `@morancode/literacy-moran-school` | yes | MoRanCode Desktop: moran.school HTTP provider of the AI literacy classroom service |
-| `@morancode/world` | no | MoRanCode Desktop: the fountain square above the work area, its view switch, and the sidebar first-steps section |
+| `@morancode/world` | no | MoRanCode Desktop: the fountain square above the work area, its view switch, the sidebar first-steps section, and the vibe-coding tutorial |
 | `@morancode/world-greenhouse` | no | MoRanCode Desktop: the plant greenhouse village building, switched on and off from the Plugins page |
 
 ## plan

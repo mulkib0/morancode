@@ -7,54 +7,28 @@
 export type ChapterIcon = 'quill' | 'leaf' | 'chest' | 'star' | 'gem' | 'book'
 
 /** 장 id(순서대로). */
-export type ChapterId = 'first' | 'graph' | 'github' | 'vercel' | 'supabase' | 'own'
+export type ChapterId = 'first' | 'catalog' | 'github' | 'vercel' | 'supabase' | 'own'
 
 /** 장이 열리는 마을의 곳. `greenhouse`는 식물 온실 자리(플러그인이 꺼져 있어도 초가집은 지도에 있다). */
 export type TutorialSite = 'bench' | 'greenhouse' | 'library' | 'exhibit' | 'market' | 'school'
 
 /** 걸음 id. */
 export type StepKey =
-  | 'ask' | 'open' | 'count' | 'edit' | 'exhibit'
-  | 'feature' | 'bug' | 'graph'
-  | 'prep' | 'github' | 'pair' | 'push' | 'file' | 'commit' | 'undo'
-  | 'vercel' | 'import' | 'deploy' | 'mobile'
-  | 'need' | 'supabase' | 'project' | 'table' | 'connect' | 'collect'
-  | 'own' | 'try' | 'save'
+  | 'ask' | 'open' | 'edit' | 'exhibit'
+  | 'feature' | 'test' | 'bug' | 'verify'
+  | 'prep' | 'commit' | 'memo' | 'second' | 'compare'
+  | 'deploy' | 'garden' | 'pond' | 'devices'
+  | 'table' | 'permission' | 'submit' | 'approve' | 'student' | 'publish'
+  | 'own' | 'explore' | 'interpret' | 'question' | 'save'
 
-/**
- * 걸음의 종류.
- * - `write`: 입력창에 부탁을 써서 AI에게 보낸다. 그 턴이 끝나야 끝난다.
- * - `open`: AI가 만든 파일을 미리보기로 연다.
- * - `try`: 연 앱을 직접 눌러 보고 본 것을 확인해 준다.
- * - `confirm`: 앱 밖에서(서비스 화면 등) 직접 한 일을 확인해 준다.
- * - `exhibit`: 작품을 내 전시관에 건다.
- */
-export type StepKind = 'write' | 'open' | 'try' | 'confirm' | 'exhibit'
+/** 문장에 더할 내용. */
+export type ChipId = 'photo' | 'name' | 'place' | 'list' | 'category'
 
-/** 눌러서 문장에 덧붙이는 도움 칩. */
-export type ChipId =
-  | 'timer' | 'plus' | 'bigger' | 'undo' | 'light' | 'bars'
-  | 'group' | 'level' | 'bubbles' | 'mitosis' | 'genetics' | 'ecosystem'
-
-/**
- * `write` 걸음이 끝났다고 볼 근거.
- * - `file`: 그 턴에 AI가 웹앱 파일을 만들거나 고쳤고 그 파일이 디스크에 있다.
- * - `reply`: 그 턴이 오류 없이 끝났다(준비 확인·질문처럼 파일이 안 생기는 걸음).
- */
-export type WriteProof = 'file' | 'reply'
-
-/** 걸음 하나. */
+/** 실습은 AI에게 파일 변경 부탁, 도감 직접 조작, 전시로 나뉜다. */
 export interface TutorialStep {
   readonly key: StepKey
-  readonly kind: StepKind
-  /** `write` 걸음의 완료 근거. */
-  readonly proof?: WriteProof
-  /** 입력창 위에 놓는 도움 칩. */
+  readonly kind: 'write' | 'practice' | 'exhibit'
   readonly chips?: readonly ChipId[]
-  /** 예시 문장이 있는지(`tutorial.step.<key>.sample`). */
-  readonly sample?: true
-  /** 이 걸음이 만드는 새 파일을 다음 걸음들의 실습 앱으로 삼는지. */
-  readonly makesApp?: true
 }
 
 /** 장 하나. */
@@ -65,69 +39,35 @@ export interface TutorialChapter {
   readonly steps: readonly TutorialStep[]
 }
 
-const write = (key: StepKey, proof: WriteProof, more: Partial<TutorialStep> = {}): TutorialStep =>
-  ({ key, kind: 'write', proof, sample: true, ...more })
-const step = (key: StepKey, kind: Exclude<StepKind, 'write'>): TutorialStep => ({ key, kind })
+const write = (key: StepKey, ...chips: ChipId[]): TutorialStep => ({ key, kind: 'write', chips })
+const step = (key: StepKey): TutorialStep => ({ key, kind: 'practice' })
+const exhibit = (key: StepKey): TutorialStep => ({ key, kind: 'exhibit' })
 
-/** 여섯 장(프리뷰의 6장 28걸음). */
+/** 첫 관찰부터 학급 생태 지도까지 같은 앱을 고쳐 가는 여섯 장. */
 export const CHAPTERS: readonly TutorialChapter[] = [
   {
     id: 'first', site: 'bench', icon: 'quill',
-    steps: [
-      write('ask', 'file', { chips: ['timer', 'plus'], makesApp: true }),
-      step('open', 'open'),
-      step('count', 'try'),
-      write('edit', 'file', { chips: ['bigger', 'undo'] }),
-      step('exhibit', 'exhibit'),
-    ],
+    steps: [write('ask', 'photo', 'name'), step('open'), write('edit', 'photo', 'name', 'place'), exhibit('exhibit')],
   },
   {
-    id: 'graph', site: 'greenhouse', icon: 'leaf',
-    steps: [
-      write('feature', 'file', { chips: ['light', 'bars'] }),
-      write('bug', 'file'),
-      step('graph', 'try'),
-    ],
+    id: 'catalog', site: 'greenhouse', icon: 'leaf',
+    steps: [write('feature', 'list', 'category'), step('test'), write('bug'), step('verify')],
   },
   {
     id: 'github', site: 'library', icon: 'chest',
-    steps: [
-      write('prep', 'reply'),
-      step('github', 'confirm'),
-      write('pair', 'reply'),
-      write('push', 'reply'),
-      step('file', 'confirm'),
-      write('commit', 'reply'),
-      write('undo', 'reply'),
-    ],
+    steps: [step('prep'), step('commit'), write('memo'), step('second'), step('compare')],
   },
   {
     id: 'vercel', site: 'exhibit', icon: 'star',
-    steps: [
-      step('vercel', 'confirm'),
-      step('import', 'confirm'),
-      write('deploy', 'reply'),
-      step('mobile', 'confirm'),
-    ],
+    steps: [step('deploy'), step('garden'), step('pond'), step('devices')],
   },
   {
     id: 'supabase', site: 'market', icon: 'gem',
-    steps: [
-      write('need', 'reply'),
-      step('supabase', 'confirm'),
-      step('project', 'confirm'),
-      write('table', 'reply', { chips: ['group', 'level', 'bubbles'] }),
-      write('connect', 'file'),
-      step('collect', 'confirm'),
-    ],
+    steps: [step('table'), step('permission'), step('submit'), step('approve'), step('student'), step('publish')],
   },
   {
     id: 'own', site: 'school', icon: 'book',
-    steps: [
-      write('own', 'file', { chips: ['mitosis', 'genetics', 'ecosystem'], makesApp: true }),
-      step('try', 'try'),
-      step('save', 'exhibit'),
-    ],
+    steps: [write('own'), step('explore'), step('interpret'), step('question'), exhibit('save')],
   },
 ]
 
@@ -148,6 +88,15 @@ export const STEPS: readonly CourseStep[] = CHAPTERS.flatMap((chapter, c) =>
 
 /** 걸음 id 목록(저장값을 고를 때 쓴다). */
 export const STEP_KEYS: readonly StepKey[] = STEPS.map(item => item.key)
+
+/**
+ * 값이 유효한 튜토리얼 걸음 id인지 확인한다.
+ * @param value - 확인할 값.
+ * @returns 유효한 StepKey이면 true.
+ */
+export function isStepKey(value: unknown): value is StepKey {
+  return typeof value === 'string' && STEP_KEYS.some(key => key === value)
+}
 
 /** 장 id 목록. */
 export const CHAPTER_IDS: readonly ChapterId[] = CHAPTERS.map(item => item.id)

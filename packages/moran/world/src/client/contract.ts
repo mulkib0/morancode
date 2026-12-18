@@ -21,7 +21,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { PlazaLink } from './link.ts'
-import type { PlaceId } from './engine/map.ts'
+import type { AreaId, PlaceId } from './engine/map.ts'
 import type { WorldKey } from './locales.ts'
 import type { WorldBuilding, WorldNotice, WorldSpeech } from './service.ts'
 import type { ExhibitInput, HeroPlace, QuestId, WorldState, WorldView } from './state.ts'
@@ -41,8 +41,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 /** 사이드바 빠른 이동의 두 곳. */
 export type QuickPlace = 'library' | 'exhibit'
 
-/** 마을 대화상자 네 가지: 장소 이동, 대화 서재, 전시관, 이용 안내. */
-export type WorldDialogKind = 'places' | 'library' | 'exhibit' | 'help'
+/** 마을 대화상자 다섯 가지: 마을 지도, 선착장 배 타기, 대화 서재, 전시관, 이용 안내. */
+export type WorldDialogKind = 'places' | 'pier' | 'library' | 'exhibit' | 'help'
 
 /** 광장과 전환 줄이 받는 값과 동작. */
 export interface WorldAboveInjected {
@@ -98,6 +98,10 @@ export interface WorldAboveInjected {
   readonly openPlaces: () => void
   /** ‘?’(이용 안내). */
   readonly openHelp: () => void
+  /** ‘마을 지도’(M). */
+  readonly openMap?: (() => void) | undefined
+  /** 서 있는 구역이 바뀌었을 때 상태·방문 기록을 갱신한다. */
+  readonly onArea?: ((area: AreaId) => void) | undefined
 }
 
 /** `main.above` 자리 컴포넌트의 props. */
@@ -116,6 +120,7 @@ export interface WorldGuideInjected {
   /** 첫걸음 한 줄을 눌렀을 때. */
   readonly openQuest: (id: QuestId) => void
   /** 빠른 이동 한 줄을 눌렀을 때. */
+  readonly openDemo: () => void
   readonly openQuick: (place: QuickPlace) => void
   /** 다 끝낸 첫걸음 목록을 펼치거나 접는다. */
   readonly toggleGuide: () => void
@@ -125,6 +130,23 @@ export interface WorldGuideInjected {
 export type WorldGuideProps =
   PropsRuntime<'sidebar.extra'>
   & InjectFace<WorldGuideInjected>
+  & PropsLocale<'moran-world'>
+
+/** 사이드바 ‘마을 탐험’ 섹션이 받는 값과 동작. */
+export interface ExploreGuideInjected {
+  readonly hooks: {
+    readonly world: ObservableSnapshot<WorldState>
+  }
+  /** 구역을 눌렀을 때 해당 구역으로 걸어가거나 건너간다. */
+  readonly goToArea: (area: AreaId) => void
+  /** 머리말을 눌렀을 때 마을 지도를 연다. */
+  readonly openMap: () => void
+}
+
+/** `sidebar.extra` 마을 탐험 섹션의 props. */
+export type ExploreGuideProps =
+  PropsRuntime<'sidebar.extra'>
+  & InjectFace<ExploreGuideInjected>
   & PropsLocale<'moran-world'>
 
 /** 대화 서재 한 줄. */
@@ -154,6 +176,12 @@ export interface WorldDialogInjected {
   readonly close: () => void
   /** ‘장소 이동’에서 고른 곳: 그 앞으로 옮기고 그 대상의 동작을 한다. */
   readonly goTo: (id: PlaceId) => void
+  /** 지도에서 구역을 눌러 걸어갈 때. */
+  readonly walkToArea: (area: AreaId) => void
+  /** 지도에서 명소·건물을 눌러 걸어갈 때. */
+  readonly walkToSite: (id: PlaceId) => void
+  /** 배를 타고 목적지 구역 선착장으로 건너갈 때. */
+  readonly sailTo: (area: AreaId) => void
   /** 대화 서재에서 고른 대화를 연다. */
   readonly openSession: (sessionId: string) => void
   /** 대화 서재의 ‘새 대화’. */

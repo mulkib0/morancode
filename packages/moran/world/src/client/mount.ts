@@ -23,15 +23,19 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 import fontFaceCss from 'moran:world-font-face'
 import type {
-  ExhibitTailInjected, GreenhouseItemInjected, LibraryRow, QuickPlace, TownItemInjected, WorldAboveInjected, WorldDialogInjected,
-  WorldDialogKind, WorldGuideInjected, WorldRailInjected,
+  ExhibitTailInjected, ExploreGuideInjected, GreenhouseItemInjected, LibraryRow, QuickPlace, TownItemInjected,
+  WorldAboveInjected, WorldDialogInjected, WorldDialogKind, WorldGuideInjected, WorldRailInjected,
 } from './contract.ts'
 import { ExhibitTail, GreenhouseItem, TownItem } from './Exhibit.tsx'
+import { ExploreGuide } from './ExploreGuide.tsx'
 import greenhouseUrl from './assets/greenhouse.webp'
-import { LOTS, warpSpotOf, type PlaceId, type ResidentId, type SiteId } from './engine/map.ts'
+import {
+  areaOfPlace, BUILDINGS, exploreSiteById, LOTS, warpSpotOf, type AreaId, type PlaceId, type ResidentId,
+  type SiteFx, type SiteId,
+} from './engine/map.ts'
 import { Guide } from './Guide.tsx'
 import { createPlazaLink } from './link.ts'
-import { de, en, es, fr, ja, ko, NS, pt, ru, zh } from './locales.ts'
+import { de, en, es, fr, ja, ko, NS, pt, ru, zh, type WorldKey } from './locales.ts'
 import { ModeBanner } from './ModeBanner.tsx'
 import { PLUGINS_PANEL_ID, WORLD_PANEL_ID } from './panels.ts'
 import plazaCss from './Plaza.module.css'
@@ -39,7 +43,7 @@ import { WorldRailIcon } from './RailIcon.tsx'
 import { absolutePath, byDocumentFirst, insideWorkspace, isFinishedWork, objectParticle, turnResults, workCandidates, workTitle, type TurnResult } from './results.ts'
 import { createWorldRegistry, standingBuildings, type WorldNotice, type WorldSpeech } from './service.ts'
 import {
-  createWorldStore, withExhibit, withoutExhibit, withQuest, worldStorageKey,
+  createWorldStore, withExhibit, withoutExhibit, withQuest, withVisitedArea, worldStorageKey,
   type ExhibitInput, type QuestId, type WorldView,
 } from './state.ts'
 import {
@@ -47,11 +51,9 @@ import {
 } from './town.ts'
 import { WorldAbove, WorldPanel } from './WorldAbove.tsx'
 import { WorldDialog } from './WorldDialog.tsx'
-import { Coach } from './tutorial/Coach.tsx'
-import { EXAMPLE_TAB_ID, EXAMPLE_TAB_KIND, mountTutorial } from './tutorial/controller.ts'
-import { ExamplePane } from './tutorial/ExamplePane.tsx'
-import { LessonHead, LessonStart } from './tutorial/LessonHead.tsx'
 import { TUTORIAL_DICTS } from './tutorial/locales/index.ts'
+import { Coach } from './tutorial/Coach.tsx'
+import { mountTutorial } from './tutorial/controller.ts'
 import { TutorialDialog } from './tutorial/TutorialDialog.tsx'
 import { TutorialGuide } from './tutorial/TutorialGuide.tsx'
 
@@ -179,6 +181,48 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
     notice.set({ text, seq: noticeSeq })
     noticeTimer = setTimeout(() => { notice.set(null) }, NOTICE_TIME)
   }
+  const FX_COLORS: Readonly<Record<SiteFx, string>> = {
+    water: '#a2ffff',
+    grain: '#ffdf75',
+    light: '#fff3a8',
+    stars: '#c6faff',
+    fire: '#ffae47',
+    petal: '#ffbbdb',
+  }
+  const AREA_NAME_KEY: Readonly<Record<AreaId, WorldKey>> = {
+    center: 'area.center.name',
+    west: 'area.west.name',
+    east: 'area.east.name',
+    north: 'area.north.name',
+    island: 'area.island.name',
+  }
+  const SITE_STORY_KEYS: Readonly<Record<string, readonly [WorldKey, WorldKey]>> = {
+    fountain: ['site.fountain.name', 'site.fountain.story'],
+    mill: ['site.mill.name', 'site.mill.story'],
+    bakery: ['site.bakery.name', 'site.bakery.story'],
+    barn: ['site.barn.name', 'site.barn.story'],
+    well: ['site.well.name', 'site.well.story'],
+    inn: ['site.inn.name', 'site.inn.story'],
+    boatshop: ['site.boatshop.name', 'site.boatshop.story'],
+    beacon: ['site.beacon.name', 'site.beacon.story'],
+    tree: ['site.tree.name', 'site.tree.story'],
+    stars: ['site.stars.name', 'site.stars.story'],
+    ruin: ['site.ruin.name', 'site.ruin.story'],
+    camp: ['site.camp.name', 'site.camp.story'],
+    herbs: ['site.herbs.name', 'site.herbs.story'],
+    archive: ['site.archive.name', 'site.archive.story'],
+    dew: ['site.dew.name', 'site.dew.story'],
+    weave: ['site.weave.name', 'site.weave.story'],
+    hall: ['site.hall.name', 'site.hall.story'],
+    cart: ['site.cart.name', 'site.cart.story'],
+    springbath: ['site.springbath.name', 'site.springbath.story'],
+    cherry: ['site.cherry.name', 'site.cherry.story'],
+    tea: ['site.tea.name', 'site.tea.story'],
+    beach: ['site.beach.name', 'site.beach.story'],
+    blue: ['site.blue.name', 'site.blue.story'],
+    green: ['site.green.name', 'site.green.story'],
+  }
+
   const speak = (speaker: ResidentId, text: string, label?: string, run?: () => void, scene?: string): void => {
     if (villageOff()) return
     showPlaza()
@@ -188,6 +232,13 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
       ...(scene !== undefined ? { scene } : {}),
       ...(label !== undefined && run !== undefined ? { action: { label, run } } : {}),
     })
+    link.whenReady((engine) => { engine.stop(); engine.focus() })
+  }
+  const speakStory = (title: string, subtitle: string, text: string): void => {
+    if (villageOff()) return
+    showPlaza()
+    speechSeq += 1
+    speech.set({ title, subtitle, text, seq: speechSeq })
     link.whenReady((engine) => { engine.stop(); engine.focus() })
   }
   /** 열린 말풍선의 단추를 누른다(Space·Enter). 말풍선이 없으면 false. */
@@ -347,6 +398,24 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
     if (kind === 'exhibit') void refreshHangable()
     dialog.set(kind)
   }
+  /** 구역 진입을 상태와 방문 기록에 반영한다. 새 구역을 처음 방문했으면 즉시 저장한다. */
+  const onArea = (area: AreaId): void => {
+    const current = store.getSnapshot()
+    const visitedNext = withVisitedArea(current, area)
+    const visitedAdded = visitedNext !== current
+    if (current.hero.area !== area || visitedAdded) {
+      store.update((draft) => {
+        draft.hero = { ...draft.hero, area }
+        if (visitedAdded) draft.visited = [...visitedNext.visited]
+      })
+      if (visitedAdded) saveNow()
+    }
+  }
+  const closeDrawerIfNarrow = (): void => {
+    const collapsed = ctx.layout.sidebarCollapsed
+    if (collapsed === undefined || collapsed.getSnapshot()) return
+    if (!window.matchMedia(`(min-width: ${SIDEBAR_AUTO_COLLAPSE}px)`).matches) ctx.layout.toggleSidebar()
+  }
   /** 대상 앞으로 옮긴다(동작은 하지 않는다). 광장이 안 보이면 함께 보기로 바꾼다. */
   const moveTo = (id: PlaceId): void => {
     closeDialog()
@@ -354,17 +423,42 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
     showPlaza()
     const spot = warpSpotOf(id, sited())
     if (spot === null) return
+    const area = areaOfPlace(id, sited()) ?? 'center'
     const engine = link.engine
-    if (engine === null || !engine.warpTo(id)) store.update((draft) => { draft.hero = { x: spot.x, y: spot.y, dir: 0 } })
+    if (engine === null || !engine.warpTo(id)) {
+      store.update((draft) => { draft.hero = { x: spot.x, y: spot.y, dir: 0, area } })
+      onArea(area)
+    }
     link.whenReady((ready) => { ready.focus() })
+  }
+  const walkToArea = (area: AreaId): void => {
+    closeDialog()
+    closeSpeech()
+    closeDrawerIfNarrow()
+    showPlaza()
+    link.whenReady((engine) => { engine.focus(); engine.walkToArea(area) })
+  }
+  const walkToSite = (id: PlaceId): void => {
+    closeDialog()
+    closeSpeech()
+    closeDrawerIfNarrow()
+    showPlaza()
+    link.whenReady((engine) => { engine.focus(); engine.walkTo(id) })
+  }
+  const sailTo = (area: AreaId): void => {
+    closeDialog()
+    closeSpeech()
+    closeDrawerIfNarrow()
+    showPlaza()
+    link.whenReady((engine) => { engine.focus(); engine.sailTo(area) })
   }
   /** 대상 앞으로 옮기고 그 대상의 동작을 한다(프리뷰 `teleport`). */
   const teleport = (id: PlaceId): void => {
     moveTo(id)
     interact(id)
   }
-  const burstAt = (x: number, y: number): void => {
-    link.whenReady((engine) => { engine.burst(x, y, plazaCss.burst ?? '') })
+  const burstAt = (x: number, y: number, color?: string): void => {
+    link.whenReady((engine) => { engine.burst(x, y, plazaCss.burst ?? '', color) })
   }
 
   // ---- 작업 폴더 추가 → 공방 ----
@@ -576,7 +670,8 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
     closeDialog()
     if (inWorld()) chooseView('split')
     moveTo('exhibit')
-    burstAt(540, 154)
+    const exhibit = BUILDINGS.find(b => b.id === 'exhibit')
+    if (exhibit !== undefined) burstAt(exhibit.badge.x, exhibit.badge.y)
     say(hungNotice(result.exhibit.title))
     speak('cat', t('say.cat.hung'), t('cta.openGallery'), () => { openDialog('exhibit') })
   }
@@ -636,6 +731,7 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
       if (stat === null || !(await stat(sessionId, exhibit.path).catch(() => false))) { missing(); return }
       if (known) ctx.uiWorkspace.openSession(sessionId)
       else await ctx.uiWorkspace.openWorkspace(exhibit.workspaceId as WorkspaceId)
+      if (exhibit.sessionId === tutorial.store.getSnapshot().sessionId) tutorial.injected.showChat(true)
       showFile(mainSessionId() ?? sessionId, exhibit.path)
     } catch (error) {
       console.error('moran-world: opening the exhibit failed', error)
@@ -788,6 +884,22 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
       case 'friend': speak('friend', t('say.friend')); return
       default: break
     }
+    const site = exploreSiteById(id)
+    if (site !== null) {
+      if (site.boat !== undefined) {
+        if (id === 'pierisland') openDialog('pier')
+        else sailTo('island')
+        return
+      }
+      if (site.portal !== undefined) {
+        link.whenReady((engine) => { engine.walkTo(id) })
+        return
+      }
+      if (site.fx !== undefined) burstAt(site.badge.x, site.badge.y, FX_COLORS[site.fx])
+      const story = SITE_STORY_KEYS[id]
+      if (story !== undefined) speakStory(t(story[0]), t(AREA_NAME_KEY[site.area]), t(story[1]))
+      return
+    }
     const workspaceId = workspaceIdOfShop(id)
     if (workspaceId !== null) { openFolder(workspaceId); return }
     standing.getSnapshot().find(building => building.id === id)?.enter()
@@ -884,7 +996,15 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
     inWorld,
     mainSessionId,
     workspaceOf,
-    focusComposer,
+    cwdOf,
+    submitPrompt: (sessionId, text) => {
+      const binding = ctx.sessions.binding(sessionId)
+      const input = binding?.ctx.get('conversation')?.input.for(binding.ctx)
+      if (input === undefined) return false
+      input.setDraft(text)
+      input.submit()
+      return true
+    },
     readTurns,
     existingFiles,
     candidatePaths,
@@ -895,15 +1015,6 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
     saveNow,
     exhibitId,
   })
-  ctx.inject(['sidebarRightTabs'], (scope) => {
-    scope.effect(() => scope.sidebarRightTabs.register({
-      id: EXAMPLE_TAB_ID, kind: EXAMPLE_TAB_KIND, priority: 'builtin', title: () => t('tutorial.pane.tab'),
-    }), 'moran-world: tutorial example tab')
-    scope.slots.inject('sidebar.right.pane.tab', () => scope.slots.register({
-      name: 'sidebar.right.pane.tab', key: EXAMPLE_TAB_ID, locale: NS, inject: () => tutorial.injected,
-    }, ExamplePane))
-  })
-
   const above: WorldAboveInjected = {
     hooks: {
       world: store, buildings: standing, town, speech, notice, accountName, chatOpen, tutorial: tutorial.store, live: tutorial.live,
@@ -918,7 +1029,10 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
     setZoom: (zoom) => { store.update((draft) => { draft.zoom = zoom }) },
     saveHero: (hero) => {
       const current = store.getSnapshot().hero
-      if (current.x !== hero.x || current.y !== hero.y || current.dir !== hero.dir) store.update((draft) => { draft.hero = hero })
+      if (current.x !== hero.x || current.y !== hero.y || current.dir !== hero.dir || current.area !== hero.area) {
+        store.update((draft) => { draft.hero = hero })
+        onArea(hero.area)
+      }
       tutorial.onRest(hero)
     },
     use: interact,
@@ -930,10 +1044,18 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
     openLibrary: () => { openDialog('library') },
     openPlaces: () => { openDialog('places') },
     openHelp: () => { openDialog('help') },
+    openMap: () => { openDialog('places') },
+    onArea,
+  }
+  const exploreGuide: ExploreGuideInjected = {
+    hooks: { world: store },
+    goToArea: walkToArea,
+    openMap: () => { openDialog('places') },
   }
   const guide: WorldGuideInjected = {
     hooks: { world: store, tutorial: tutorial.store },
     openQuest,
+    openDemo: () => { tutorial.injected.openDialog('demo') },
     openQuick,
     toggleGuide: () => { store.update((draft) => { draft.guideExpanded = !draft.guideExpanded }) },
   }
@@ -941,6 +1063,9 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
     hooks: { dialog, world: store, buildings: standing, town, library, hangable },
     close: closeDialog,
     goTo: (id) => { closeDialog(); teleport(id) },
+    walkToArea,
+    walkToSite,
+    sailTo,
     openSession: (sessionId) => {
       closeDialog()
       toSplitFromWorld()
@@ -997,6 +1122,9 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
         name: 'main.above', id: 'moran-world', locale: NS, inject: () => above,
       }, WorldAbove)),
       ctx.slots.inject('sidebar.extra', () => ctx.slots.register({
+        name: 'sidebar.extra', id: 'moran-world-explore', order: -20, locale: NS, inject: () => exploreGuide,
+      }, ExploreGuide)),
+      ctx.slots.inject('sidebar.extra', () => ctx.slots.register({
         name: 'sidebar.extra', id: 'moran-world-guide', locale: NS, inject: () => guide,
       }, Guide)),
       ctx.slots.inject('shell.overlay', () => ctx.slots.register({
@@ -1005,22 +1133,19 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
       ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
         name: 'conversation.chat.turnTail', id: 'moran-world-exhibit', locale: NS, inject: () => tail,
       }, ExhibitTail)),
-      // 튜토리얼: 사이드바 여섯 장(마을 첫걸음 위), 대화상자, 실습 대화의 장 머리줄·장소 그림·입력창 위 안내 카드.
+      // 튜토리얼: 사이드바 여섯 장(마을 첫걸음 위), 대화상자, 실습 대화를 감싸는 나란히 실습 화면.
       ctx.slots.inject('sidebar.extra', () => ctx.slots.register({
         name: 'sidebar.extra', id: 'moran-world-tutorial', order: -10, locale: NS, inject: () => tutorial.injected,
       }, TutorialGuide)),
       ctx.slots.inject('shell.overlay', () => ctx.slots.register({
         name: 'shell.overlay', id: 'moran-world-tutorial-dialog', locale: NS, inject: () => tutorial.dialogs,
       }, TutorialDialog)),
-      ctx.slots.inject('conversation.session.header.below', () => ctx.slots.register({
-        name: 'conversation.session.header.below', id: 'moran-world-tutorial', locale: NS, inject: () => tutorial.injected,
-      }, LessonHead)),
-      ctx.slots.inject('conversation.start.body', () => ctx.slots.register({
-        name: 'conversation.start.body', id: 'moran-world-tutorial', locale: NS, inject: () => tutorial.injected,
-      }, LessonStart)),
-      ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
-        // 할 일·목표 띠보다 위, 입력창에서 가장 먼 쪽에 둔다.
-        name: 'conversation.input.dock', id: 'moran-world-tutorial', order: -20, locale: NS, inject: () => tutorial.injected,
+      ctx.slots.inject('conversation.session.frame', () => ctx.slots.register({
+        name: 'conversation.session.frame', id: 'moran-world-tutorial', locale: NS,
+        inject: sessionId => ({
+          ...tutorial.injected,
+          hooks: { ...tutorial.injected.hooks, block: ctx.get('conversation')?.blocks.storeFor(sessionId) ?? createSnapshotStore(undefined) },
+        }),
       }, Coach)),
     ]
     return () => { for (const off of offs) off() }
@@ -1102,7 +1227,7 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
       if (collapsed.getSnapshot()) ctx.layout.toggleSidebar()
     }
     const syncSidebar = (): void => {
-      const world = inWorld()
+      const world = inWorld() && tutorial.store.getSnapshot().status !== 'active'
       const folded = collapsed.getSnapshot()
       if (world !== wasInWorld) {
         wasInWorld = world
@@ -1129,6 +1254,7 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
       return () => { wideQuery.removeEventListener('change', onWiden); clearTimeout(widenTimer) }
     }, 'moran-world: restore the wide sidebar after leaving the village in a narrow window')
     ctx.effect(() => ctx.layout.panelInfo.subscribe(syncSidebar), 'moran-world: fold the sidebar in the village')
+    ctx.effect(() => tutorial.store.subscribe(syncSidebar), 'moran-world: respect the chosen sidebar during lessons')
     ctx.effect(() => collapsed.subscribe(syncSidebar), 'moran-world: notice a sidebar opened in the village')
     syncSidebar()
   }

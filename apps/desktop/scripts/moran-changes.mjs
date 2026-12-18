@@ -122,4 +122,8 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'feature', title: '모란월드 주민 대화에 캐릭터 옆 밝은 말풍선과 장밋빛 행동 버튼 적용' },
   { kind: 'feature', title: '모란월드 바이브코딩 튜토리얼: 마을 탐험과 나란히 실습을 오가며 첫 웹앱 만들기(6장 28걸음)' },
   { kind: 'feature', title: '새 대화의 모드 선택 메뉴에서 모란월드 모드 배너로 마을 열기' },
+  { kind: 'feature', title: '모란월드 우리 학교 생물도감 수업과 완성 도감 체험 추가' },
+  { kind: 'fix', title: '모란월드 실습 문장 버튼을 입력창 위에 통일하고 화면을 전환해도 사이드바와 초안 유지' },
+  { kind: 'feature', title: '모란월드 우리 학교 생물도감 실전 연동(실제 파일 미리보기·GitHub·Vercel·Supabase)' },
+  { kind: 'feature', title: '모란월드 다섯 구역 확장 마을(분수 광장·노을 들판·등대 포구·별빛 숲·벚꽃 온천섬) 탐험·배 이동·마을 지도 적용' },
 ])

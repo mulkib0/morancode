@@ -8,6 +8,7 @@ import type { ReactNode } from 'react'
 import type { WorldGuideProps } from './contract.ts'
 import { LineIcon, PixelIcon, type PixelIconName } from './icons.tsx'
 import { QUEST_IDS, type QuestId } from './state.ts'
+import { photos } from './tutorial/Book.tsx'
 import css from './Guide.module.css'
 
 const QUEST_ICONS: Readonly<Record<QuestId, PixelIconName>> = {
@@ -19,7 +20,7 @@ const QUEST_ICONS: Readonly<Record<QuestId, PixelIconName>> = {
  * @param props - 마을 상태, 동작, 문구.
  * @returns 섹션.
  */
-export function Guide({ t, useWorld, useTutorial, openQuest, openQuick, toggleGuide }: WorldGuideProps): ReactNode {
+export function Guide({ t, useWorld, useTutorial, openQuest, openQuick, openDemo, toggleGuide }: WorldGuideProps): ReactNode {
   // 튜토리얼을 하는 동안에는 바로 위의 여섯 장 목록이 길잡이라, 첫걸음 네 단계는 감추고 빠른 이동만 남긴다.
   const touring = useTutorial(state => state.status === 'active')
   const quests = useWorld(state => state.quests)
@@ -50,6 +51,10 @@ export function Guide({ t, useWorld, useTutorial, openQuest, openQuick, toggleGu
             </button>
           </li>
         </ul>
+        <button type="button" className={css.tour} onClick={openDemo}>
+          <span>{[photos.flower, photos.bug, photos.frog].map(p => <img key={p.file} src={p.src} alt="" />)}</span>
+          <span><PixelIcon name="book" size={17} />{t('tutorial.atlas.tour')}<LineIcon name="external" size={14} /></span>
+        </button>
       </section>
     )
   }

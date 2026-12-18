@@ -1,12 +1,11 @@
 /* 사이드바 ‘마을 첫걸음’과 ‘빠른 이동’(프리뷰 #guide). 작업 폴더 트리 아래 남은 높이를 쓰고 혼자 스크롤한다. */
 .guide {
-  flex: 1 1 auto;
+  flex: 1 0 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  margin: 18px 1px 0;
-  padding: 16px 0 4px;
-  overflow: auto;
+  margin: 14px 1px 0;
+  padding: 14px 0 4px;
   border-top: 1px solid #e1e3e7;
   scrollbar-width: thin;
   color: var(--dsw-alias-label-primary);
@@ -154,7 +153,7 @@
 }
 
 .quickTitle {
-  margin: 28px 0 7px;
+  margin: 18px 0 7px;
 }
 
 @media (max-width: 1170px) {
@@ -163,3 +162,8 @@
     font-size: 12px;
   }
 }
+.tour { border:0; background:none; display:flex; align-items:center; flex-direction:column; gap:12px; padding:20px 4px; margin-top:12px; border-top:0.5px solid var(--dsw-alias-border-l2); color:var(--dsw-alias-label-secondary); width:100%; cursor:pointer }
+.tour span {display:flex; align-items:center; gap:6px; font-size:13px}
+.tour img {width:63px;height:60px;padding:4px 4px 9px;background:var(--dsw-alias-bg-base);object-fit:cover;box-shadow:0 2px 6px #151e192f;transform:rotate(-10deg)}
+.tour img:nth-child(2){margin:-6px -15px 0;z-index:1;transform:rotate(3deg)}
+.tour img:last-child{transform:rotate(12deg)}

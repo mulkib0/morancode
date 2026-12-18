@@ -2,11 +2,12 @@
  * 마을 상태: 마지막 화면, 함께 보기의 광장 높이, 확대 값, 캐릭터 자리, 첫걸음 완료 이력, 전시 목록.
  * 기기 로컬(localStorage)에 통째로 남는다. 읽은 값이 깨졌거나 판이 다르면 기본값으로 시작한다.
  */
+import { readAtlas, type AtlasProgress } from './tutorial/atlas.ts'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { blocked, FOUNTAIN_SPOT } from './engine/map.ts'
+import { AREA_ORDER, blocked, FOUNTAIN_SPOT, layerOf, type AreaId } from './engine/map.ts'
 
-/** 저장 형식 판. 1판의 진행과 작품은 유지하고 선착장 좌표로 옮긴다. */
-export const WORLD_STATE_VERSION = 2
+/** 저장 형식 판. 1·2판의 진행과 작품은 유지하고 확장 마을 선착장 좌표로 옮긴다. */
+export const WORLD_STATE_VERSION = 3
 
 /** 상단 전환 줄의 세 칸. */
 export type WorldView = 'work' | 'split' | 'world'
@@ -22,6 +23,8 @@ export interface HeroPlace {
   readonly x: number
   readonly y: number
   readonly dir: HeroFacing
+  /** 현재 머무는 구역. 옛 저장값에는 없다. */
+  readonly area: AreaId
 }
 
 /** 첫걸음 네 단계. */
@@ -33,11 +36,16 @@ export const QUEST_IDS: readonly QuestId[] = ['hello', 'studio', 'greenhouse', '
 /** 개인 전시 기록 하나. 전시를 내려도 파일과 대화는 그대로 둔다. */
 export interface WorldExhibit {
   readonly id: string
+  readonly atlas?: { readonly kind: 'card' | 'book'; readonly data: AtlasProgress }
   readonly title: string
   readonly workspaceId: string
   readonly sessionId: string
   /** 작업 폴더 안 파일 경로. */
   readonly path: string
+  /** 실제 배포된 Vercel 주소(있을 때). */
+  readonly liveUrl?: string
+  /** 실제 연결된 GitHub 저장소 주소(있을 때). */
+  readonly repoUrl?: string
   /** 건 시각(ms). */
   readonly createdAt: number
 }
@@ -54,6 +62,8 @@ export interface WorldState {
   /** 확대 배율(0.7~1.85). */
   zoom: number
   hero: HeroPlace
+  /** 발을 들인 적이 있는 구역 목록. 첫 구역 `center`는 항상 포함한다. */
+  visited: readonly AreaId[]
   /** 단계마다 처음 끝낸 시각(ms). 한 번 끝낸 단계는 지우지 않는다. */
   quests: Readonly<Partial<Record<QuestId, number>>>
   /** 네 단계를 다 끝낸 뒤 사용자가 첫걸음 목록을 다시 펼쳐 두었는지. 다 끝내면 접히는 것이 기본이다. */
@@ -63,7 +73,7 @@ export interface WorldState {
   off: boolean
 }
 
-/** 처음 여는 사람의 상태: 함께 보기, 분수 앞. */
+/** 처음 여는 사람의 상태: 함께 보기, 분수 광장. */
 export const DEFAULT_WORLD_STATE: WorldState = {
   version: WORLD_STATE_VERSION,
   view: 'split',
@@ -71,7 +81,8 @@ export const DEFAULT_WORLD_STATE: WorldState = {
   splitSize: null,
   chatSplitSize: null,
   zoom: 1,
-  hero: { x: FOUNTAIN_SPOT.x, y: FOUNTAIN_SPOT.y, dir: 0 },
+  hero: { x: FOUNTAIN_SPOT.x, y: FOUNTAIN_SPOT.y, dir: 0, area: 'center' },
+  visited: ['center'],
   quests: {},
   guideExpanded: false,
   exhibits: [],
@@ -86,26 +97,61 @@ export const ZOOM_MAX = 1.85
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 const text = (value: unknown): value is string => typeof value === 'string'
 
+function readSafeHttpUrl(value: unknown): string | undefined {
+  if (!text(value) || value.trim() === '' || value.length > 400) return undefined
+  try {
+    const parsed = new URL(value.trim())
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : undefined
+  } catch {
+    // Ignore malformed exhibition URLs instead of discarding the entire exhibit entry.
+    return undefined
+  }
+}
+
 function readExhibit(value: unknown): WorldExhibit | null {
   if (typeof value !== 'object' || value === null) return null
   const v = value as Record<string, unknown>
   if (!text(v.id) || !text(v.title) || !text(v.workspaceId) || !text(v.sessionId) || !text(v.path) || !finite(v.createdAt)) {
     return null
   }
-  return { id: v.id, title: v.title, workspaceId: v.workspaceId, sessionId: v.sessionId, path: v.path, createdAt: v.createdAt }
+  const atlas = typeof v.atlas === 'object' && v.atlas !== null ? v.atlas as Record<string, unknown> : {}
+  const snapshot: Pick<WorldExhibit, 'atlas'> = atlas.kind === 'card' || atlas.kind === 'book'
+    ? { atlas: { kind: atlas.kind, data: readAtlas(atlas.data) } } : {}
+  const liveUrl = readSafeHttpUrl(v.liveUrl)
+  const repoUrl = readSafeHttpUrl(v.repoUrl)
+  return {
+    ...snapshot,
+    ...(liveUrl === undefined ? {} : { liveUrl }),
+    ...(repoUrl === undefined ? {} : { repoUrl }),
+    id: v.id, title: v.title, workspaceId: v.workspaceId, sessionId: v.sessionId, path: v.path, createdAt: v.createdAt,
+  }
+}
+
+function isAreaId(value: unknown): value is AreaId {
+  return typeof value === 'string' && (AREA_ORDER as readonly string[]).includes(value)
+}
+
+function normalizeVisited(raw: unknown, currentArea: AreaId): readonly AreaId[] {
+  const seen = new Set<AreaId>(['center', currentArea])
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (isAreaId(item)) seen.add(item)
+    }
+  }
+  return AREA_ORDER.filter(id => seen.has(id))
 }
 
 /**
- * 저장소에서 읽은 값을 지금 판의 상태로 고른다. 알 수 없는 판이거나 모양이 깨졌으면 기본값을 돌려주고,
- * 칸 하나만 이상하면 그 칸만 기본값으로 채운다.
- * @param raw - localStorage에서 되살린 값.
- * @returns 쓸 수 있는 상태.
+ * 저장값에서 마을 상태를 안전하게 복원한다. 깨졌거나 알 수 없는 판이면 기본 상태로 돌아간다.
+ *
+ * @param raw 디스크에서 읽어 온 임의의 값.
+ * @returns 검증·정규화된 마을 상태.
  */
 export function normalizeWorldState(raw: unknown): WorldState {
   if (typeof raw !== 'object' || raw === null) return DEFAULT_WORLD_STATE
   const v = raw as Record<string, unknown>
   // 예전 지도에서 쓰던 위치와 배율만 버리고 첫걸음·작품·화면 설정은 이어받는다.
-  const legacyMap = v.version === 1
+  const legacyMap = v.version === 1 || v.version === 2
   if (!legacyMap && v.version !== WORLD_STATE_VERSION) return DEFAULT_WORLD_STATE
   const d = DEFAULT_WORLD_STATE
   const view: WorldView = v.view === 'work' || v.view === 'split' || v.view === 'world' ? v.view : d.view
@@ -114,9 +160,11 @@ export function normalizeWorldState(raw: unknown): WorldState {
   const chatSplitSize = finite(v.chatSplitSize) && v.chatSplitSize > 0 ? v.chatSplitSize : null
   const zoom = !legacyMap && finite(v.zoom) ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, v.zoom)) : d.zoom
   const h = typeof v.hero === 'object' && v.hero !== null ? v.hero as Record<string, unknown> : {}
-  const hero: HeroPlace = !legacyMap && finite(h.x) && finite(h.y) && !blocked(h.x, h.y)
-    ? { x: h.x, y: h.y, dir: h.dir === 1 || h.dir === 2 || h.dir === 3 ? h.dir : 0 }
+  const area: AreaId = !legacyMap && isAreaId(h.area) ? h.area : d.hero.area
+  const hero: HeroPlace = !legacyMap && finite(h.x) && finite(h.y) && !blocked(h.x, h.y, [], layerOf(area))
+    ? { x: h.x, y: h.y, dir: h.dir === 1 || h.dir === 2 || h.dir === 3 ? h.dir : 0, area }
     : d.hero
+  const visited = normalizeVisited(v.visited, hero.area)
   const q = typeof v.quests === 'object' && v.quests !== null ? v.quests as Record<string, unknown> : {}
   const quests: Partial<Record<QuestId, number>> = {}
   for (const id of QUEST_IDS) {
@@ -128,7 +176,24 @@ export function normalizeWorldState(raw: unknown): WorldState {
     : []
   const guideExpanded = v.guideExpanded === true
   const off = v.off === true
-  return { version: WORLD_STATE_VERSION, view, lastWorkView, splitSize, chatSplitSize, zoom, hero, quests, guideExpanded, exhibits, off }
+  return {
+    version: WORLD_STATE_VERSION, view, lastWorkView, splitSize, chatSplitSize, zoom, hero, visited, quests,
+    guideExpanded, exhibits, off,
+  }
+}
+
+/**
+ * 상태의 방문 구역 목록에 새 구역을 더한 다음 상태를 만든다. 이미 있으면 같은 상태를 돌려준다.
+ *
+ * @param state 현재 마을 상태.
+ * @param area 방금 들어선 구역.
+ * @returns 구역이 반영된 마을 상태.
+ */
+export function withVisitedArea(state: WorldState, area: AreaId): WorldState {
+  if (state.visited.includes(area)) return state
+  const next = new Set(state.visited)
+  next.add(area)
+  return { ...state, visited: AREA_ORDER.filter(id => next.has(id)) }
 }
 
 /**
@@ -145,11 +210,16 @@ export function withQuest(state: WorldState, id: QuestId, now: number): WorldSta
 
 /** 전시에 걸 작품. 같은 작업 폴더의 같은 파일은 한 건이다. */
 export interface ExhibitInput {
+  readonly atlas?: NonNullable<WorldExhibit['atlas']>
   readonly title: string
   readonly workspaceId: string
   readonly sessionId: string
   /** 작업 폴더 안 파일 경로. */
   readonly path: string
+  /** 실제 배포된 Vercel 주소(있을 때). */
+  readonly liveUrl?: string
+  /** 실제 연결된 GitHub 저장소 주소(있을 때). */
+  readonly repoUrl?: string
 }
 
 /**
@@ -164,10 +234,11 @@ export interface ExhibitInput {
 export function withExhibit(
   state: WorldState, input: ExhibitInput, now: number, id: string,
 ): { readonly state: WorldState; readonly exhibit: WorldExhibit } {
-  const same = state.exhibits.find(item => item.workspaceId === input.workspaceId && item.path === input.path)
+  const same = state.exhibits.find(item => item.workspaceId === input.workspaceId && item.path === input.path
+    && item.atlas?.kind === input.atlas?.kind)
   const exhibit: WorldExhibit = same === undefined
-    ? { id, title: input.title, workspaceId: input.workspaceId, sessionId: input.sessionId, path: input.path, createdAt: now }
-    : { ...same, title: input.title, sessionId: input.sessionId }
+    ? { id, ...input, createdAt: now }
+    : { ...same, ...input }
   const exhibits = same === undefined
     ? [...state.exhibits, exhibit]
     : state.exhibits.map(item => item === same ? exhibit : item)

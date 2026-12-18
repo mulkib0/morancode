@@ -7,6 +7,7 @@ import { LineIcon, PixelIcon } from '../icons.tsx'
 import guideCss from '../Guide.module.css'
 import type { TutorialGuideProps } from './contract.ts'
 import { chapterCleared, chapterOf, CHAPTERS, stepAt } from './course.ts'
+import { activeDone } from './state.ts'
 import css from './Studio.module.css'
 
 /**
@@ -17,7 +18,7 @@ import css from './Studio.module.css'
 export function TutorialGuide({ t, useTutorial, start, openChapter, openDialog }: TutorialGuideProps): ReactNode {
   const status = useTutorial(state => state.status)
   const index = useTutorial(state => state.step)
-  const done = useTutorial(state => state.done)
+  const done = useTutorial(activeDone)
   const ended = useTutorial(state => state.chapterEnd)
   const item = stepAt(index)
   if (status !== 'active') {
@@ -58,7 +59,7 @@ export function TutorialGuide({ t, useTutorial, start, openChapter, openDialog }
                 data-done={cleared || undefined} aria-current={here ? 'step' : undefined} onClick={() => { openChapter(c) }}>
                 <PixelIcon name={chapter.icon} size={19} />
                 <span className={css.sideText}>
-                  <span>{t(`tutorial.chapter.${chapter.id}.title`)}</span>
+                  <span>{t(`tutorial.chapter.${chapter.id}.sidebar`)}</span>
                   {here && (
                     <small>
                       {ended

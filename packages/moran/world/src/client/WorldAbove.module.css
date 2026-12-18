@@ -173,3 +173,50 @@
     display: none;
   }
 }
+.brand { display:flex; gap:9px; align-items:center; white-space:nowrap; font-size:18px }
+.brand span { border-left:0.5px solid var(--dsw-alias-border-l2); padding-left:12px; font-size:14px; color:var(--dsw-alias-label-secondary) }
+.top[data-touring] {padding-inline:20px}
+.top[data-touring] .mode {font-size:14px;min-height:33px}
+.top[data-touring] .mode[aria-pressed=true] {font-weight:700}
+@container (max-width:925px) { .brand span,.barRight span {display:none} }
+@container (max-width:700px) { .brand b {display:none} .top[data-touring] .mode {padding-inline:8px} }
+@container (max-width:500px) {
+ .brand, .design.design {display:none}
+ .barRight {gap:1px}
+ .top[data-touring] .mode {padding-inline:6px;font-size:12px}
+ .barRight .button {min-width:25px;padding-inline:3px}
+}
+@media(max-width:710px){.top[data-touring]{padding-inline:4px}}
+
+.compact {display:flex;flex:1;align-items:center;justify-content:space-evenly;flex-direction:column;gap:6px;overflow:auto}
+.compact b {font-size:clamp(17px,5vw,24px)}
+.compact progress {width:85%;accent-color:var(--dsw-alias-label-primary);height:6px}
+.links,.pictures {display:flex;gap:8px}
+.links button {border:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);padding:9px;cursor:pointer;color:inherit;background:var(--dsw-alias-bg-base);font-size:13px}
+.pictures img {width:74px;height:68px;object-fit:cover;border:4px solid var(--dsw-alias-bg-base);box-shadow:0 2px 8px #1113;transform:rotate(-9deg)}
+.pictures img:nth-child(2) {margin:-3px -16px 0;z-index:1;transform:rotate(3deg)}
+.pictures img:last-child{transform:rotate(10deg)}
+@media(max-height:700px){.pictures{display:none}}
+
+.top[data-touring] {
+  border-color: var(--dsw-alias-border-l2);
+}
+.top[data-touring] .modes {
+  background: var(--dsw-alias-bg-module-platform);
+}
+.top[data-touring] :is(.mode, .single) {
+  color: var(--dsw-alias-label-secondary);
+}
+.top[data-touring] .mode[aria-pressed="true"] {
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+}
+.top[data-touring] .mode[aria-pressed="true"] svg {
+  color: var(--dsw-alias-state-business-primary);
+}
+@media (hover: hover) {
+  .top[data-touring] :is(.jump, .single, .mode):hover {
+    color: var(--dsw-alias-label-primary);
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}

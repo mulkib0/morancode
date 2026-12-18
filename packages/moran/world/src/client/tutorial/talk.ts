@@ -1,11 +1,37 @@
 /**
- * 모모의 상황별 안내를 고른다. 진행 상태와 지금 형편(목적지 앞인지, 걷는 중인지, AI가 일하는 중인지)만 보고 마을 안내창과
- * 실습 화면의 안내 카드가 보여 줄 것을 정한다. 문구는 사전 키로만 돌려주고, 화면과 서비스를 모르는 순수 모듈이다.
+ * 모모의 상황별 안내를 고른다. 진행 상태와 지금 형편(목적지 앞인지, 걷는 중인지, AI가 일하는 중인지, 실전 연동 미리보기 상태)만
+ * 보고 마을 안내창과 실습 화면의 안내 카드가 보여 줄 것을 정한다. 문구는 사전 키로만 돌려주고, 화면과 서비스를 모르는 순수 모듈이다.
  */
+import type {
+  TutorialAppCheck,
+  TutorialEnvStatus,
+  TutorialGitCompareResult,
+  TutorialGitFiles,
+  TutorialSupabaseAuditResult,
+} from '../../types.ts'
 import type { WorldKey } from '../locales.ts'
-import { chapterOf, stepAt, type ChapterId, type CourseStep, type StepKey, type TutorialSite } from './course.ts'
+import { chapterOf, stepAt, type ChapterId, type StepKey, type TutorialSite } from './course.ts'
 import type { TutorialKey } from './locales/index.ts'
-import type { TutorialState, TutorialTrouble } from './state.ts'
+import { activePassed, type TutorialState } from './state.ts'
+
+/** 실시간 미리보기 iframe 안에서 발생한 상호작용 요약. */
+export interface PreviewTelemetryEvent {
+  readonly at: number
+  readonly event: string
+  readonly tag: string
+  readonly text: string
+  readonly value: string
+}
+
+/** 현재 세션 메모리에만 유지되는 수업 실습 계정 정보(디스크/저장소에 저장하지 않음). */
+export interface DemoAccountCredentials {
+  readonly teacherEmail: string
+  readonly teacherPassword: string
+  readonly team1Email: string
+  readonly team1Password: string
+  readonly team2Email: string
+  readonly team2Password: string
+}
 
 /** 저장되지 않는 지금 형편. */
 export interface TutorialLive {
@@ -19,10 +45,59 @@ export interface TutorialLive {
   readonly interactive: boolean
   /** 실습 대화가 주 화면에 열려 있는지. */
   readonly sessionOpen: boolean
+  readonly chat?: boolean
+  /** 실전 연동: 패킹된 실제 앱 미리보기 HTML. */
+  readonly previewHtml: string | null
+  /** 실전 연동: 파일 수정 시각 기반 미리보기 버전 토큰. */
+  readonly previewVersion: number | null
+  /** 실전 연동: 현재 걸음 기능 점검 목록. */
+  readonly previewChecks: readonly TutorialAppCheck[]
+  /** 실전 연동: 부족한 요구사항 코드 목록. */
+  readonly missingReasons: readonly string[]
+  /** 실전 연동: 감지된 비밀정보 유출 목록. */
+  readonly secretIssues: readonly string[]
+  /** 실전 연동: 실제 미리보기 안에서 일어난 최근 클릭·입력 기록. */
+  readonly previewEvents: readonly PreviewTelemetryEvent[]
+  /** 실전 연동: CLI/서비스 인증 상태. */
+  readonly env: TutorialEnvStatus | null
+  /** 환경 상태 조회 중인지. */
+  readonly envBusy: boolean
+  /** 실행 중인 실전 연동 작업 이름. */
+  readonly actionBusy: string | null
+  /** 마지막 실전 연동 작업의 실패 메시지. */
+  readonly actionError: string | null
+  /** 실전 연동: 프로젝트 파일 분류 목록. */
+  readonly gitFiles: TutorialGitFiles | null
+  /** 실전 연동: Git v1 vs v2 비교 결과. */
+  readonly gitCompare: TutorialGitCompareResult | null
+  /** 실전 연동: Supabase DB/Storage/RLS 감사 결과. */
+  readonly supabaseAudit: TutorialSupabaseAuditResult | null
+  /** 실전 연동: 방금 만든 실습용 교사·모둠 계정(메모리 전용). */
+  readonly demoCredentials: DemoAccountCredentials | null
 }
 
 /** 처음 형편. */
-export const INITIAL_LIVE: TutorialLive = { moving: false, atDoor: false, running: false, interactive: true, sessionOpen: false }
+export const INITIAL_LIVE: TutorialLive = {
+  moving: false,
+  atDoor: false,
+  running: false,
+  interactive: true,
+  sessionOpen: false,
+  previewHtml: null,
+  previewVersion: null,
+  previewChecks: [],
+  missingReasons: [],
+  secretIssues: [],
+  previewEvents: [],
+  env: null,
+  envBusy: false,
+  actionBusy: null,
+  actionError: null,
+  gitFiles: null,
+  gitCompare: null,
+  supabaseAudit: null,
+  demoCredentials: null,
+}
 
 /** 마을 안내창의 큰 단추가 하는 일. */
 export type TownAction =
@@ -69,7 +144,7 @@ export function placeKey(site: TutorialSite): TalkKey {
  */
 export function isWriting(state: TutorialState): boolean {
   const item = stepAt(state.step)
-  return item.kind === 'write' && state.pending === null && !state.chapterEnd
+  return item.kind === 'write' && !activePassed(state)[item.key] && state.pending === null && !state.chapterEnd
 }
 
 /**
@@ -140,69 +215,8 @@ export function townTalk(state: TutorialState, live: TutorialLive): TownTalk {
   }
 }
 
-/** 실습 화면 안내 카드가 지금 보여 줄 장면. */
-export type CoachScene =
-  /** 첫 프롬프트의 세 단계. */
-  | { readonly kind: 'ask'; readonly phase: 0 | 1 | 2 }
-  /** 그 밖의 프롬프트 쓰기. */
-  | { readonly kind: 'write' }
-  /** 보낸 뒤 AI가 일하는 중. */
-  | { readonly kind: 'running' }
-  /** 요청이 걸음을 끝내지 못했다. */
-  | { readonly kind: 'trouble'; readonly trouble: TutorialTrouble }
-  /** 만든 앱을 연다. */
-  | { readonly kind: 'open' }
-  /** 앱을 눌러 보고 확인해 준다. */
-  | { readonly kind: 'try' }
-  /** 앱 밖에서 한 일을 확인해 준다. */
-  | { readonly kind: 'confirm' }
-  /** 전시관에 건다. */
-  | { readonly kind: 'exhibit' }
-  /** 장을 마쳤다. */
-  | { readonly kind: 'end' }
-
 /**
- * 실습 화면 안내 카드의 장면을 고른다.
- * @param state - 진행 상태.
- * @param live - 지금 형편.
- * @returns 장면.
- */
-export function coachScene(state: TutorialState, live: TutorialLive): CoachScene {
-  if (state.chapterEnd) return { kind: 'end' }
-  const item = stepAt(state.step)
-  if (item.kind === 'write') {
-    if (live.running || state.pending !== null) return { kind: 'running' }
-    if (state.trouble !== null) return { kind: 'trouble', trouble: state.trouble }
-    return item.key === 'ask' ? { kind: 'ask', phase: state.askPhase } : { kind: 'write' }
-  }
-  return { kind: item.kind }
-}
-
-/**
- * 안내 카드의 큰 글과 작은 글: 첫 프롬프트는 단계마다, 기다리는 중과 막힌 때는 그 사정을, 그 밖에는 걸음의 제목과 안내를 쓴다.
- * @param scene - 지금 장면.
- * @param item - 지금 걸음.
- * @returns 큰 글과 작은 글의 사전 키.
- */
-export function coachHeadline(scene: CoachScene, item: CourseStep): readonly [TutorialKey, TutorialKey] {
-  if (scene.kind === 'ask') return [`tutorial.ask.${scene.phase}.title`, `tutorial.ask.${scene.phase}.tip`]
-  if (scene.kind === 'running') return ['tutorial.run.title', 'tutorial.run.tip']
-  if (scene.kind === 'trouble') return [`tutorial.trouble.${scene.trouble}.title`, `tutorial.trouble.${scene.trouble}.tip`]
-  if (scene.kind === 'end') return ['tutorial.where.end', 'tutorial.talk.end']
-  return [`tutorial.step.${item.key}.title`, `tutorial.step.${item.key}.tip`]
-}
-
-/**
- * 이 걸음의 앱을 미리보기로 열어야 다음 행동을 받을 수 있는지(눌러 보기·전시하기).
- * @param item - 걸음.
- * @returns 열어야 하면 true.
- */
-export function needsOpenedApp(item: CourseStep): boolean {
-  return item.kind === 'try' || item.kind === 'exhibit'
-}
-
-/**
- * 전시 작품의 제목 키: 6장은 내 단원 퀴즈, 나머지는 기포 카운터.
+ * 전시 작품의 제목 키: 첫 관찰 카드와 완성 도감.
  * @param chapter - 장.
  * @returns 사전 키.
  */

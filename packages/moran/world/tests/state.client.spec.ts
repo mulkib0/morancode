@@ -4,8 +4,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createWorldRegistry, standingBuildings, type WorldBuilding } from '../src/client/service.ts'
 import {
   createWorldStore, DEFAULT_WORLD_STATE, normalizeWorldState, withExhibit, withoutExhibit, withQuest,
-  WORLD_STATE_VERSION, worldStorageKey,
+  withVisitedArea, WORLD_STATE_VERSION, worldStorageKey,
 } from '../src/client/state.ts'
+import { SPAN } from '../src/client/engine/map.ts'
 
 afterEach(() => { localStorage.clear() })
 
@@ -16,17 +17,23 @@ describe('normalizeWorldState', () => {
     expect(normalizeWorldState({ ...DEFAULT_WORLD_STATE, version: 0 })).toBe(DEFAULT_WORLD_STATE)
   })
 
-  it('moves a previous plaza save to the pier map without losing work, quests or visibility', () => {
+  it('moves previous v1/v2 saves to the 5-zone v3 map without losing work, quests or visibility', () => {
     const exhibit = { id: 'a', title: 'T', workspaceId: 'w', sessionId: 's', path: 'p.html', createdAt: 5 }
-    const old = { ...DEFAULT_WORLD_STATE, version: 1, hero: { x: 836, y: 590, dir: 1 }, zoom: 1.48,
-      off: true, quests: { hello: 1 }, exhibits: [exhibit], chatSplitSize: 360 }
-    expect(normalizeWorldState(old)).toEqual({
-      ...old, version: WORLD_STATE_VERSION, hero: DEFAULT_WORLD_STATE.hero, zoom: 1,
-    })
-    expect(normalizeWorldState({ ...DEFAULT_WORLD_STATE, hero: { x: 600, y: 612, dir: 1 } }).hero).toEqual(DEFAULT_WORLD_STATE.hero)
+    for (const oldVersion of [1, 2] as const) {
+      const old = {
+        ...DEFAULT_WORLD_STATE, version: oldVersion, hero: { x: 836, y: 590, dir: 1 }, zoom: 1.48,
+        off: true, quests: { hello: 1 }, exhibits: [exhibit], chatSplitSize: 360,
+      }
+      expect(normalizeWorldState(old)).toEqual({
+        ...old, version: WORLD_STATE_VERSION, hero: DEFAULT_WORLD_STATE.hero, visited: ['center'], zoom: 1,
+      })
+    }
+    expect(normalizeWorldState({ ...DEFAULT_WORLD_STATE, hero: { x: 600, y: 612, dir: 1, area: 'center' } }).hero)
+      .toEqual(DEFAULT_WORLD_STATE.hero)
   })
 
   it('keeps valid fields and replaces only the broken ones', () => {
+    const hero = { x: SPAN + 892, y: 552, dir: 2 as const, area: 'center' as const }
     const state = normalizeWorldState({
       version: WORLD_STATE_VERSION,
       view: 'world',
@@ -34,7 +41,8 @@ describe('normalizeWorldState', () => {
       splitSize: -4,
       chatSplitSize: 480,
       zoom: 9,
-      hero: { x: 690, y: 450, dir: 2 },
+      hero,
+      visited: ['west', 'unknown'],
       quests: { hello: 1, studio: 'soon', extra: 3 },
       exhibits: [{ id: 'a', title: 'T', workspaceId: 'w', sessionId: 's', path: 'p.html', createdAt: 5 }, { id: 'b' }],
     })
@@ -45,7 +53,8 @@ describe('normalizeWorldState', () => {
       splitSize: null,
       chatSplitSize: 480,
       zoom: 1.85,
-      hero: { x: 690, y: 450, dir: 2 },
+      hero,
+      visited: ['center', 'west'],
       quests: { hello: 1 },
       guideExpanded: false,
       exhibits: [{ id: 'a', title: 'T', workspaceId: 'w', sessionId: 's', path: 'p.html', createdAt: 5 }],
@@ -55,13 +64,22 @@ describe('normalizeWorldState', () => {
 })
 
 describe('createWorldStore', () => {
-  it('persists the whole state under its key and restores it', () => {
+  it('persists the whole state under its key and restores it including north/island areas', () => {
     const key = worldStorageKey('teacher')
     expect(key).toBe('moran.world.teacher')
     const first = createWorldStore(key)
-    first.update((draft) => { draft.view = 'work'; draft.lastWorkView = 'work'; draft.hero = { x: 500, y: 450, dir: 1 } })
+    const northHero = { x: 868, y: 792, dir: 3 as const, area: 'north' as const }
+    first.update((draft) => {
+      draft.view = 'work'
+      draft.lastWorkView = 'work'
+      draft.hero = northHero
+      draft.visited = ['center', 'north']
+    })
     const second = createWorldStore(key)
-    expect(second.getSnapshot()).toMatchObject({ view: 'work', lastWorkView: 'work', hero: { x: 500, y: 450, dir: 1 } })
+    expect(second.getSnapshot()).toMatchObject({ view: 'work', lastWorkView: 'work', hero: northHero, visited: ['center', 'north'] })
+    const added = withVisitedArea(second.getSnapshot(), 'island')
+    expect(added.visited).toEqual(['center', 'north', 'island'])
+    expect(withVisitedArea(added, 'island')).toBe(added)
   })
 
   it('starts from the default when the stored value is not JSON or another version', () => {

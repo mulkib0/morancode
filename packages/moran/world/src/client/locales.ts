@@ -3,6 +3,8 @@
  * 나머지 언어는 en을 옮겼다. 마을 이름·주민 이름은 고유명이라 언어마다 옮기되 모모는 소리대로 적는다.
  */
 
+import { EXPLORE_DICTS } from './locales/explore.ts'
+
 /** Dictionary namespace owned by this plugin. */
 export const NS = 'moran-world'
 
@@ -111,7 +113,7 @@ export const en = {
   'help.studio': 'Pick a work folder and a workshop with the same name appears on the lawn.',
   'help.greenhouse': 'Turn the Plant Greenhouse on and off and watch the square change.',
   'help.exhibit': 'Send a request from the greenhouse and put the result on display.',
-  'help.controls': 'Walk with the arrow keys or WASD, and hold Shift to run. Click a building or character, or press Space next to it. Press Tab on the square to switch between the village and your work.',
+  'help.controls': 'Walk with the arrow keys or WASD, and hold Shift to run. Click any path, building, or character, or press Space next to it. Press M for the village map and Tab on the square to switch between the village and your work.',
   'greenhouse.name': 'Plant Greenhouse',
   'greenhouse.summary': 'A greenhouse appears on the right side of the square. Make a photosynthesis worksheet inside.',
   'greenhouse.summaryNoVillage': 'A photosynthesis worksheet example appears in new chats.',
@@ -153,6 +155,7 @@ export const en = {
   'tail.hang': 'Hang in my gallery',
   'tail.hangLabel': 'Hang {title} in my gallery',
   'tail.view': 'View gallery',
+  ...EXPLORE_DICTS.en,
 }
 
 /** Keys of this plugin's dictionaries. */
@@ -263,7 +266,7 @@ export const ko: Record<WorldKey, string> = {
   'help.studio': '작업 폴더를 고르면 잔디밭에 같은 이름의 공방이 생깁니다.',
   'help.greenhouse': '식물 온실을 켜고 끄면서 광장을 비교해 보세요.',
   'help.exhibit': '온실에서 요청을 보내고 결과물을 전시해 보세요.',
-  'help.controls': '방향키나 WASD로 걷고 Shift로 달립니다. 건물과 캐릭터는 클릭하거나 가까이에서 Space를 누르세요. 광장에서 Tab을 누르면 마을과 작업을 오갑니다.',
+  'help.controls': '방향키나 WASD로 걷고 Shift로 달립니다. 길과 건물, 캐릭터는 클릭하거나 가까이에서 Space를 누르세요. M으로 마을 지도를 열고, 광장에서 Tab을 누르면 마을과 작업을 오갑니다.',
   'greenhouse.name': '식물 온실',
   'greenhouse.summary': '광장 오른쪽 초가집에서 광합성 활동지를 만들 수 있어요.',
   'greenhouse.summaryNoVillage': '새 대화 화면에 광합성 활동지 예시가 생겨요.',
@@ -305,6 +308,7 @@ export const ko: Record<WorldKey, string> = {
   'tail.hang': '내 전시관에 걸기',
   'tail.hangLabel': '{title} 내 전시관에 걸기',
   'tail.view': '전시관 보기',
+  ...EXPLORE_DICTS.ko,
 }
 
 /** Simplified Chinese. */
@@ -412,7 +416,7 @@ export const zh: Record<WorldKey, string> = {
   'help.studio': '选择工作文件夹后，草坪上会出现同名的工坊。',
   'help.greenhouse': '打开、关闭植物温室，比较广场的变化。',
   'help.exhibit': '在温室里发送请求，再把成果展出。',
-  'help.controls': '用方向键或 WASD 行走，按住 Shift 奔跑。点击建筑或角色，或在旁边按 Space。在广场上按 Tab 可在村庄和工作之间切换。',
+  'help.controls': '用方向键或 WASD 行走，按住 Shift 奔跑。点击小路、建筑或角色，或在旁边按 Space。按 M 打开村庄地图，在广场上按 Tab 可在村庄和工作之间切换。',
   'greenhouse.name': '植物温室',
   'greenhouse.summary': '广场右边会出现温室，可以在里面制作光合作用学习单。',
   'greenhouse.summaryNoVillage': '新对话中会出现光合作用学习单示例。',
@@ -454,6 +458,7 @@ export const zh: Record<WorldKey, string> = {
   'tail.hang': '挂到我的展览馆',
   'tail.hangLabel': '把 {title} 挂到我的展览馆',
   'tail.view': '查看展览馆',
+  ...EXPLORE_DICTS.zh,
 }
 
 /** Japanese. */
@@ -561,7 +566,7 @@ export const ja: Record<WorldKey, string> = {
   'help.studio': '作業フォルダーを選ぶと、芝生に同じ名前の工房ができます。',
   'help.greenhouse': '植物温室をオン・オフして広場の変化を比べてみましょう。',
   'help.exhibit': '温室から依頼を送り、できたものを展示してみましょう。',
-  'help.controls': '矢印キーか WASD で歩き、Shift で走ります。建物やキャラクターはクリックするか、そばで Space を押します。広場で Tab を押すと村と作業を切り替えます。',
+  'help.controls': '矢印キーか WASD で歩き、Shift で走ります。道や建物、キャラクターはクリックするか、そばで Space を押します。M で村の地図を開き、広場で Tab を押すと村と作業を切り替えます。',
   'greenhouse.name': '植物の温室',
   'greenhouse.summary': '広場の右側に温室ができます。中で光合成のワークシートを作れます。',
   'greenhouse.summaryNoVillage': '新しいチャットに光合成ワークシートの例が出ます。',
@@ -603,6 +608,7 @@ export const ja: Record<WorldKey, string> = {
   'tail.hang': 'マイ展示館に飾る',
   'tail.hangLabel': '{title} をマイ展示館に飾る',
   'tail.view': '展示館を見る',
+  ...EXPLORE_DICTS.ja,
 }
 
 /** Spanish. */
@@ -710,7 +716,7 @@ export const es: Record<WorldKey, string> = {
   'help.studio': 'Elige una carpeta de trabajo y aparecerá en el césped un taller con el mismo nombre.',
   'help.greenhouse': 'Activa y desactiva el Invernadero de plantas y compara la plaza.',
   'help.exhibit': 'Envía una petición desde el invernadero y expón el resultado.',
-  'help.controls': 'Camina con las flechas o WASD y mantén Shift para correr. Haz clic en un edificio o personaje, o pulsa Espacio a su lado. Pulsa Tab en la plaza para pasar de la aldea a tu trabajo.',
+  'help.controls': 'Camina con las flechas o WASD y mantén Shift para correr. Haz clic en un camino, edificio o personaje, o pulsa Espacio a su lado. Pulsa M para el mapa de la aldea y Tab en la plaza para pasar de la aldea a tu trabajo.',
   'greenhouse.name': 'Invernadero',
   'greenhouse.summary': 'Aparece un invernadero a la derecha de la plaza. Dentro puedes crear una ficha sobre la fotosíntesis.',
   'greenhouse.summaryNoVillage': 'En los chats nuevos aparece un ejemplo de ficha de fotosíntesis.',
@@ -752,6 +758,7 @@ export const es: Record<WorldKey, string> = {
   'tail.hang': 'Colgar en mi galería',
   'tail.hangLabel': 'Colgar {title} en mi galería',
   'tail.view': 'Ver galería',
+  ...EXPLORE_DICTS.es,
 }
 
 /** French. */
@@ -859,7 +866,7 @@ export const fr: Record<WorldKey, string> = {
   'help.studio': 'Choisissez un dossier de travail, et un atelier du même nom apparaît sur la pelouse.',
   'help.greenhouse': 'Activez et désactivez la Serre pour comparer la place.',
   'help.exhibit': 'Envoyez une demande depuis la serre et exposez le résultat.',
-  'help.controls': 'Marchez avec les flèches ou WASD, maintenez Maj pour courir. Cliquez sur un bâtiment ou un personnage, ou appuyez sur Espace à côté. Appuyez sur Tab sur la place pour passer du village au travail.',
+  'help.controls': 'Marchez avec les flèches ou WASD, maintenez Maj pour courir. Cliquez sur un chemin, un bâtiment ou un personnage, ou appuyez sur Espace à côté. Appuyez sur M pour la carte du village et sur Tab sur la place pour passer du village au travail.',
   'greenhouse.name': 'Serre',
   'greenhouse.summary': 'Une serre apparaît à droite de la place. On peut y créer une fiche sur la photosynthèse.',
   'greenhouse.summaryNoVillage': 'Un exemple de fiche photosynthèse apparaît dans les nouvelles conversations.',
@@ -901,6 +908,7 @@ export const fr: Record<WorldKey, string> = {
   'tail.hang': 'Exposer dans ma galerie',
   'tail.hangLabel': 'Exposer {title} dans ma galerie',
   'tail.view': 'Voir la galerie',
+  ...EXPLORE_DICTS.fr,
 }
 
 /** German. */
@@ -1008,7 +1016,7 @@ export const de: Record<WorldKey, string> = {
   'help.studio': 'Wähle einen Arbeitsordner, dann steht auf dem Rasen eine Werkstatt mit gleichem Namen.',
   'help.greenhouse': 'Schalte das Gewächshaus ein und aus und vergleiche den Platz.',
   'help.exhibit': 'Sende im Gewächshaus eine Anfrage und stell das Ergebnis aus.',
-  'help.controls': 'Geh mit den Pfeiltasten oder WASD, halte Umschalt zum Rennen. Klick auf ein Gebäude oder eine Figur oder drück daneben die Leertaste. Mit Tab auf dem Platz wechselst du zwischen Dorf und Arbeit.',
+  'help.controls': 'Geh mit den Pfeiltasten oder WASD, halte Umschalt zum Rennen. Klick auf einen Weg, ein Gebäude oder eine Figur oder drück daneben die Leertaste. Mit M öffnest du die Dorfkarte, mit Tab auf dem Platz wechselst du zwischen Dorf und Arbeit.',
   'greenhouse.name': 'Gewächshaus',
   'greenhouse.summary': 'Rechts auf dem Platz erscheint ein Gewächshaus. Darin erstellst du ein Arbeitsblatt zur Fotosynthese.',
   'greenhouse.summaryNoVillage': 'In neuen Chats erscheint ein Beispiel-Arbeitsblatt zur Fotosynthese.',
@@ -1050,6 +1058,7 @@ export const de: Record<WorldKey, string> = {
   'tail.hang': 'In meine Galerie hängen',
   'tail.hangLabel': '{title} in meine Galerie hängen',
   'tail.view': 'Galerie ansehen',
+  ...EXPLORE_DICTS.de,
 }
 
 /** Russian. */
@@ -1157,7 +1166,7 @@ export const ru: Record<WorldKey, string> = {
   'help.studio': 'Выберите рабочую папку — и на лужайке появится мастерская с тем же названием.',
   'help.greenhouse': 'Включайте и выключайте «Теплицу» и сравните площадь.',
   'help.exhibit': 'Отправьте запрос из теплицы и выставите результат.',
-  'help.controls': 'Ходите стрелками или WASD, удерживайте Shift, чтобы бежать. Нажмите на здание или персонажа или нажмите Пробел рядом. Tab на площади переключает между деревней и работой.',
+  'help.controls': 'Ходите стрелками или WASD, удерживайте Shift, чтобы бежать. Нажмите на тропинку, здание или персонажа или нажмите Пробел рядом. M открывает карту деревни, а Tab на площади переключает между деревней и работой.',
   'greenhouse.name': 'Теплица',
   'greenhouse.summary': 'Справа на площади появится теплица. В ней можно сделать рабочий лист о фотосинтезе.',
   'greenhouse.summaryNoVillage': 'В новых чатах появится пример рабочего листа о фотосинтезе.',
@@ -1199,6 +1208,7 @@ export const ru: Record<WorldKey, string> = {
   'tail.hang': 'Повесить в мою галерею',
   'tail.hangLabel': 'Повесить «{title}» в мою галерею',
   'tail.view': 'Открыть галерею',
+  ...EXPLORE_DICTS.ru,
 }
 
 /** Portuguese. */
@@ -1306,7 +1316,7 @@ export const pt: Record<WorldKey, string> = {
   'help.studio': 'Escolha uma pasta de trabalho e uma oficina com o mesmo nome aparece no gramado.',
   'help.greenhouse': 'Ative e desative a Estufa e compare a praça.',
   'help.exhibit': 'Envie um pedido pela estufa e exponha o resultado.',
-  'help.controls': 'Ande com as setas ou WASD e segure Shift para correr. Clique em um prédio ou personagem, ou pressione Espaço ao lado. Pressione Tab na praça para alternar entre a vila e o trabalho.',
+  'help.controls': 'Ande com as setas ou WASD e segure Shift para correr. Clique em um caminho, prédio ou personagem, ou pressione Espaço ao lado. Pressione M para abrir o mapa da vila e Tab na praça para alternar entre a vila e o trabalho.',
   'greenhouse.name': 'Estufa',
   'greenhouse.summary': 'Uma estufa aparece à direita da praça. Lá dentro você cria uma ficha sobre fotossíntese.',
   'greenhouse.summaryNoVillage': 'Um exemplo de ficha de fotossíntese aparece nas novas conversas.',
@@ -1348,4 +1358,5 @@ export const pt: Record<WorldKey, string> = {
   'tail.hang': 'Pendurar na minha galeria',
   'tail.hangLabel': 'Pendurar {title} na minha galeria',
   'tail.view': 'Ver galeria',
+  ...EXPLORE_DICTS.pt,
 }

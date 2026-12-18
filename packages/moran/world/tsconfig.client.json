@@ -10,7 +10,8 @@
   ],
   "exclude": [
     "src/index.ts",
-    "src/tutorial-host.ts"
+    "src/tutorial-host.ts",
+    "src/tutorial-ops"
   ],
   "references": [
     {

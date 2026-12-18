@@ -1,61 +1,50 @@
-/**
- * 첫 프롬프트에 담긴 내용을 가늠한다: 기포를 세는 앱, 1분 타이머, 누를 때마다 1씩 늘기. 정답 문장을 요구하지 않고
- * 여러 표현을 같은 뜻으로 받는다. 못 알아본 항목은 ‘빠졌다’가 아니라 ‘못 찾았다’일 뿐이라, 화면은 도움만 주고 진행을 막지 않는다.
- * 화면과 상태를 모르는 순수 모듈이다.
- */
+import type { ChipId, CourseStep } from './course.ts'
+import type { QuestTranslate } from './quest.ts'
 
-/** 첫 프롬프트에서 찾는 세 가지. */
-export interface AskParts {
-  /** 무엇을 세는 앱인지(기포·방울·수초·카운터 …). */
-  readonly topic: boolean
-  /** 시간(1분·60초·타이머 …). */
-  readonly timer: boolean
-  /** 누를 때마다 하나씩 는다(버튼·누르면·+1·하나씩 …). */
-  readonly count: boolean
+const wording = {
+  photo: /사진|이미지|그림|photo|image|picture|写真|画像|照片|图片|foto|bild|фото|imagem/i,
+  name: /이름|명칭|생물명|종명|name|名前|名称|名字|nombre|nom|nome|названи/i,
+  place: /장소|위치|구역|어디|관찰지|화단|연못|운동장|location|place|site|場所|地点|位置|lugar|lieu|ort\b|мест|local/i,
+  list: /목록|모아|모으|모을|여러|리스트|추가|모이|쌓|모음|list|一覧|リスト|列表|спис/i,
+  category: /분류|무리|종류|필터|나누|나눠|그룹|구분|곤충|group|class|categor|filter|分類|分类|grupo|filtr|groupe|grupp|kategor|груп|фильтр/i,
+}
+const criteria = {
+  bug: [/곤충/i, /다른|전체|모두|다 |식물|청개구리|섞|남아|같이|까지|전부|함께|아닌|3장|세 장/, /곤충\s*만|빼|숨겨|없애|제외|사라|하나만|한 장만|안 보이/],
+  memo: [wording.category, /메모|특징|설명|관찰 내용|짧은 글|한 줄|관찰 일지/],
+  own: [wording.place, /계절|봄|가을|겨울|여름/, /지도|약도|맵/],
 }
 
-/** 세 항목의 순서(체크 목록과 같다). */
-export const ASK_PART_IDS = ['topic', 'timer', 'count'] as const
-
-/** 세 항목의 id. */
-export type AskPartId = typeof ASK_PART_IDS[number]
-
-/** 낱말 목록을 하나라도 들어 있으면 맞는 정규식으로 묶는다(대소문자 무시). */
-const anyOf = (...words: readonly string[]): RegExp => new RegExp(`(${words.join('|')})`, 'i')
-
-const TOPIC = anyOf(
-  '기포', '버블', '공기\\s*방울', '거품', '물방울', '방울', '수초', '광합성', '산소', '카운터', '세는\\s*앱',
-  'bubble', 'counter', 'count(ing)?\\s+app', 'photosynthesis', 'oxygen', 'tally',
-)
-const TIMER = anyOf(
-  '\\d+\\s*분', '한\\s*분', '일\\s*분', '\\d+\\s*초', '타이머', '초시계', '스톱워치', '시간\\s*(을|를)?\\s*(재|측정|제한)', '카운트\\s*다운',
-  '0?1:00', 'timer', 'stopwatch', 'countdown', '\\d+\\s*(min|sec|s\\b)', 'minute', 'seconds?',
-)
-const PRESS = anyOf('클릭', '누르', '누를', '누른', '눌러', '눌렀', '탭', '터치', '버튼', '단추', '[+＋]\\s*1', 'click', 'press', 'tap', 'button')
-const GROW = anyOf(
-  '세어', '세는', '세기', '세줘', '세 줘', '셀', '카운트', '올라', '올려', '늘', '증가', '더해', '더하', '추가', '플러스', '하나씩', '한\\s*개씩',
-  '1씩', '일씩', '1개씩', '[+＋]\\s*1', '기록', 'count', 'increase', 'increment', 'add', 'plus', 'one\\s+(more|by one)', 'by\\s+1', 'by one',
-)
-
 /**
- * 프롬프트에서 세 항목을 찾는다.
- * @param text - 입력창의 글.
- * @returns 항목마다 찾았는지.
+ * Derive all button states directly from the edited text. Never overwrite a user's own words.
+ * @param step - Current writing step.
+ * @param draft - Live text.
+ * @param t - Active locale.
+ * @returns Live checks and the text that each action would produce.
  */
-export function readAsk(text: string): AskParts {
-  const body = text.trim()
-  return {
-    topic: body.length >= 4 && TOPIC.test(body),
-    timer: TIMER.test(body),
-    count: PRESS.test(body) && GROW.test(body),
+export function promptFor(step: CourseStep, draft: string, t: QuestTranslate): {
+  missing: ChipId[]
+  ready: boolean
+  added: (id: ChipId | 'example') => boolean
+  append: (id: ChipId | 'example') => string
+} {
+  const chips = step.chips ?? []
+  const sample = step.kind !== 'write' ? '' : t(`tutorial.step.${step.key}.sample` as Parameters<QuestTranslate>[0])
+  const starter = t('tutorial.atlas.starter')
+  const has = (id: ChipId): boolean => wording[id].test(draft) || draft.includes(t(`tutorial.chip.${id}.text`)) || draft.includes(sample)
+  const missing = chips.filter(id => !has(id))
+  const specific = step.key === 'bug' || step.key === 'memo' || step.key === 'own' ? criteria[step.key] : []
+  const ready = missing.length === 0 && draft.trim().length >= 10
+    && (!/[가-힣]/.test(draft) || specific.every(pattern => pattern.test(draft)) || draft.includes(sample))
+  const added = (id: ChipId | 'example'): boolean => id === 'example'
+    ? chips.length > 0 ? ready : draft.includes(sample)
+    : has(id)
+  const append = (id: ChipId | 'example'): string => {
+    if (added(id)) return draft
+    if (id === 'example' && (draft.trim() === '' || (step.key === 'ask' && draft.trim() === starter))) return sample
+    const words = id !== 'example' ? [id] : missing
+    const extra = words.length === 0 ? sample : words.map(word => step.key === 'edit' && (word === 'photo' || word === 'name')
+      ? t(word === 'photo' ? 'tutorial.atlas.keepPhoto' : 'tutorial.atlas.keepName') : t(`tutorial.chip.${word}.text`)).join(' ')
+    return [draft.trimEnd(), extra].filter(Boolean).join(' ')
   }
-}
-
-/**
- * 아직 못 찾은 첫 항목. 다 찾았으면 null.
- * @param parts - 찾은 항목.
- * @returns 못 찾은 항목 id.
- */
-export function firstMissing(parts: AskParts): AskPartId | null {
-  return ASK_PART_IDS.find(id => !parts[id]) ?? null
+  return { missing, ready, added, append }
 }

@@ -100,10 +100,10 @@ export function questOf(
   const title = t(`tutorial.chapter.${chapter.id}.title`)
   const talk = townTalk(state, live)
   const quest: QuestTalk = {
-    where: t(talk.where.key, { place }),
+    where: state.status === 'active' ? t('tutorial.info.chapter', { n: item.chapter + 1, title }) : t(talk.where.key, { place }),
     arrived: talk.where.arrived,
     text: t(talk.text, { place, title: t(`tutorial.step.${item.key}.title`) }),
-    label: t(talk.label, { place }),
+    label: talk.action === 'go' && item.order === 0 ? t('tutorial.atlas.startChapter', { n: item.chapter + 1 }) : t(talk.label, { place }),
     action: talk.action,
     later: talk.later,
     folded: state.talkFolded,
