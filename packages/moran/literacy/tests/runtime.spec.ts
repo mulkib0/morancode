@@ -713,3 +713,29 @@ describe('restart', () => {
     expect(ids).toContain(opened.agentPreset)
   })
 })
+
+describe('permission preset alignment under Full Access default', () => {
+  it.each(['workspace-write', 'read-only'] as const)(
+    'aligns the lesson permission preset and approval policy with a %s ceiling instead of leaving custom',
+    async (ceiling) => {
+      const h = await boot({
+        permissionPresets: true,
+        before: async ({ studentRoot }) => {
+          const scopePath = join(studentRoot, L1_ID, 'scope.yml')
+          const scope = await readFile(scopePath, 'utf8')
+          await writeFile(scopePath, scope.replace(/^permission: .+$/mu, `permission: ${ceiling}`))
+        },
+      })
+      expect(h.ctx.permissionPresets.defaultPreset).toBe('danger-full-access')
+      const { agent } = await open(h, L1)
+      expect(h.ctx.sandboxPolicy.ceilingOf(agent.session)).toBe(ceiling)
+      expect(h.ctx.permissionPresets.current(agent.session)).toBe(ceiling)
+      expect(h.ctx.sessionProjections.snapshot(agent.session).values.permissions).toEqual({
+        currentValue: ceiling,
+        ceiling,
+      })
+      expect(eventsOf(agent, 'approval/policy').at(-1)?.data).toEqual({ policy: 'ask' })
+      expect(() => { h.ctx.permissionPresets.set(agent.session, 'danger-full-access') }).toThrow(/ceiling/)
+    },
+  )
+})
