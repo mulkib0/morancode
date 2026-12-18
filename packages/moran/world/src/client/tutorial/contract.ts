@@ -9,7 +9,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { AtlasProgress } from './atlas.ts'
 import type { StepKey } from './course.ts'
-import type { LiveIntegrationState, TutorialMode, TutorialState, TutorialTrack } from './state.ts'
+import type { LiveIntegrationState, SimInterviewState, TutorialMode, TutorialState, TutorialTrack } from './state.ts'
 import type { PreviewTelemetryEvent, TutorialLive } from './talk.ts'
 
 /** 튜토리얼 대화상자: 전체 여정, 힌트, 완료 기준, 초기화 확인, 장 돌아보기. */
@@ -107,6 +107,35 @@ export interface TutorialActions {
   readonly recordPreviewEvent: (event: PreviewTelemetryEvent) => void
   /** 실전 연동 상태 필드를 부분 갱신한다. */
   readonly updateLive: (patch: Partial<LiveIntegrationState>) => void
+  /** 18걸음(왜 묻는지 알아보기)을 통과 표시한다. */
+  readonly completeIntroSkill: () => void
+  /** 오프라인 모의 연습 인터뷰(`simInterview`) 상태를 부분 갱신하고 선택적으로 걸음을 통과 처리한다. */
+  readonly updateSimInterview: (patch: Partial<SimInterviewState>, passKey?: StepKey) => void
+  /** 실제 `@morancode/interview` 플러그인·디스크 PRD 상태를 다시 조회한다. */
+  readonly refreshInterview: () => void
+  /** 플러그인 목록에서 `@morancode/interview`를 켜거나 끈다(19걸음 실전 전용). */
+  readonly toggleInterviewPlugin: (on: boolean) => void
+  /** 실전 대화에서 5장 또는 7장 확장 인터뷰를 시작·재개한다. */
+  readonly startLiveInterview: (options?: {
+    readonly chapterScope?: string
+    readonly extendApproved?: boolean
+    readonly initialGoal?: string
+  }) => void
+  /** `@morancode/interview`의 PRD 검토·수정·비교·전송 모달을 연다. */
+  readonly openLiveInterviewReview: (tab?: 'preview' | 'edit' | 'diff' | 'implement') => void
+  /** 현재 디스크 `school-bio-atlas-plan/PRD.md`를 사용자 권한으로 명시 승인한다. */
+  readonly approveLivePrd: () => void
+  /** 승인된 설계를 코드 수정 없이 '여기서 마치기'로 완료 경험한다. */
+  readonly finishLiveDesignOnly: () => void
+  /** 승인 완료된 PRD를 확인하고 6장으로 넘긴다(23걸음 통과). */
+  readonly handoffLivePrdToCh6: () => void
+  /** 디스크 해시 검증 후 승인된 PRD 전체 본문·유지·제외·완료 기준을 실제 구현 요청으로 보낸다. */
+  readonly sendApprovedPrdImplementation: (options?: {
+    readonly selectedRequirementIds?: readonly string[]
+    readonly note?: string
+  }) => void
+  /** v2→v3 이전 안내 배너를 닫는다. */
+  readonly dismissV2Notice: () => void
 }
 
 /** 튜토리얼 화면 조각이 공통으로 받는 값. */

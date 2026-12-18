@@ -79,6 +79,9 @@
     },
     {
       "path": "../../client/ui-settings/tsconfig.client.json"
+    },
+    {
+      "path": "../interview/tsconfig.client.json"
     }
   ]
 }

@@ -113,12 +113,14 @@ interface BookProps {
   t: QuestTranslate
   data: AtlasProgress
   full?: boolean
+  memoGuidance?: string
+  showDistinctCounts?: boolean
   explore?: (zone: number, season: number) => void
   inspect?: (() => void) | undefined
 }
 
 /** The same school map is used for the final lesson, standalone tour and saved exhibits. */
-export function Book({ t, data, full, explore, inspect }: BookProps) {
+export function Book({ t, data, full, memoGuidance, showDistinctCounts = false, explore, inspect }: BookProps) {
   const model = observations(t, data)
   const { places, seasons, types, rows } = model
   const [list, setList] = useState(false)
@@ -135,12 +137,23 @@ export function Book({ t, data, full, explore, inspect }: BookProps) {
   const byTime = [...rows, ...items.filter(item => item.approved).map(item => item.row)]
     .filter(row => (season < 0 || row.season === season) && (category < 0 || row.type === category))
   const visible = byTime.filter(row => zone < 0 || row.place === zone)
+  const speciesTotal = new Set(visible.map(row => row.name)).size
   const all = t('tutorial.atlas.all')
-  if (entry) return <Registration t={t} model={model} back={() => { setEntry(false) }} submit={(row) => {
-    setItems([{ row, approved: false }, ...items])
-    setReview(true)
-    setEntry(false)
-  }} />
+  if (entry) {
+    return (
+      <Registration
+        t={t}
+        model={model}
+        {...(memoGuidance ? { memoGuidance } : {})}
+        back={() => { setEntry(false) }}
+        submit={(row) => {
+          setItems([{ row, approved: false }, ...items])
+          setReview(true)
+          setEntry(false)
+        }}
+      />
+    )
+  }
   return <div className={`${css.atlas} ${css.paper} ${full ? css.fullbook : ''}`}>
     <div className={css.appTitle}>
       <PixelIcon name="leaf" size={24} /><h3>{data.title || t('tutorial.atlas.title')}</h3>
@@ -176,10 +189,15 @@ export function Book({ t, data, full, explore, inspect }: BookProps) {
             onClick={() => { select(i === zone ? -1 : i, season) }}>{place}<b>{byTime.filter(row => row.place === i).length}</b></button>)}
         </div>}
       <div className={css.stat}><span>{places[zone] ?? t('tutorial.atlas.school')} · {seasons[season] ?? t('tutorial.atlas.allSeasons')}</span>
-        <b>{t('tutorial.atlas.count', { n: visible.length })}</b>
+        <b>
+          {showDistinctCounts
+            ? t('tutorial.interview.distinctSummary', { count: visible.length, species: speciesTotal })
+            : t('tutorial.atlas.count', { n: visible.length })}
+        </b>
         {(zone >= 0 || season >= 0 || category >= 0) && <button type="button" className={css.txt}
           onClick={() => { select(-1, -1, -1) }}><LineIcon name="reset" size={13} />{t('tutorial.atlas.clear')}</button>}
       </div>
+      {showDistinctCounts && <p className={css.tiny}>{t('tutorial.interview.c8Caution')}</p>}
       <div className={css.cards}>{visible.map((row, i) => <Card key={i} row={row} model={model} t={t}
         {...(row.group === 0 && inspect ? { inspect } : {})} />)}</div>
       {visible.length === 0 && <p className={css.empty}>{t('tutorial.atlas.empty')}</p>}
@@ -187,9 +205,10 @@ export function Book({ t, data, full, explore, inspect }: BookProps) {
   </div>
 }
 
-function Registration({ t, model, back, submit }: {
+function Registration({ t, model, memoGuidance, back, submit }: {
   t: QuestTranslate
   model: ReturnType<typeof observations>
+  memoGuidance?: string
   back: () => void
   submit: (row: Observation) => void
 }): ReactNode {
@@ -247,8 +266,10 @@ function Registration({ t, model, back, submit }: {
           {values.map((text, i) => <option key={text} value={key === 'group' ? i + 1 : i}>{text}</option>)}
         </select></label>)}
     </div>
-    <label>{t('tutorial.atlas.memo')}<textarea required maxLength={120} rows={2} value={row.note}
-      onChange={(e) => { setRow({ ...row, note: e.target.value }) }} /></label>
+    <label>{t('tutorial.atlas.memo')}
+      {memoGuidance && <span className={css.tiny} data-testid="book-memo-guidance">{memoGuidance}</span>}
+      <textarea required maxLength={120} rows={2} value={row.note}
+        onChange={(e) => { setRow({ ...row, note: e.target.value }) }} /></label>
     <div className={`${css.row} ${css.end}`}>
       <button type="button" className={css.light} onClick={back}>{t('tutorial.dialog.back')}</button>
       <button type="submit" className={css.solid} disabled={error || !row.name.trim() || !row.note.trim()}>{t('tutorial.atlas.sendReview')}</button>

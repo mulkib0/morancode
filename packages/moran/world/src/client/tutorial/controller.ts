@@ -11,6 +11,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
+import type { InterviewClientService } from '@morancode/interview/client'
+import type { InterviewReadSnapshot } from '@morancode/interview/types'
 import type {} from '@morancode/world/remote'
 import type { TutorialStepRequest } from '../../types.ts'
 import { layerOf, type AreaId, type PlaceId } from '../engine/map.ts'
@@ -20,15 +22,21 @@ import type { WorldBuilding } from '../service.ts'
 import { withExhibit, type ExhibitInput, type HeroPlace, type WorldState, type WorldView } from '../state.ts'
 import type { Town } from '../town.ts'
 import type { TutorialDialogInjected, TutorialDialogKind, TutorialInjected } from './contract.ts'
-import { chapterOf, CHAPTERS, firstStepOf, firstUndoneOf, stepAt, STEPS, type CourseStep, type StepKey } from './course.ts'
+import {
+  chapterOf, CHAPTERS, firstStepOf, firstUndoneOf, stepAt, stepIndexOf, STEPS, type CourseStep, type StepKey,
+} from './course.ts'
 import type { TutorialKey } from './locales/index.ts'
 import { targetOf, type QuestTarget, type QuestTranslate } from './quest.ts'
 import {
-  activeDone, activePassed, createTutorialStore, tutorialStorageKey, withDraft, withLivePatch, withNextChapter,
-  withStep, withStepDone, withTrack, withTutorialReset, withTutorialStarted, withTutorialStopped,
+  activeDone, activePassed, createTutorialStore, tutorialStorageKey, withDraft, withLiveInterviewPatch,
+  withLivePatch, withNextChapter, withSimInterviewPatch, withStep, withStepDone, withTrack, withTutorialReset,
+  withTutorialStarted, withTutorialStopped,
   type TutorialState, type TutorialTrouble,
 } from './state.ts'
 import { exhibitTitleKey, INITIAL_LIVE, townTalk, type TutorialLive } from './talk.ts'
+
+const INTERVIEW_PACKAGE = '@morancode/interview'
+const INTERVIEW_PRD_REL_PATH = 'school-bio-atlas-plan/PRD.md'
 
 /** 문 앞이라고 보는 거리(지도 px). */
 const DOOR_REACH = 54
@@ -201,10 +209,12 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
     const now = state()
     if (now.track !== 'live' || now.sessionId === null || tutorRemote?.inspectApp === undefined) return
     try {
+      const expectedMemo = now.liveInterview.memoGuidanceCopy
       const res = await tutorRemote.inspectApp({
         ...sessionContextArg(now.sessionId),
         step: current().key,
         appPath: now.appPath,
+        ...(expectedMemo ? { expectedMemoPrompt: expectedMemo } : {}),
       })
       if (!res.ok) return
       const info = res.value
@@ -218,6 +228,13 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
       update((curr) => {
         let next = withLivePatch(curr, { projectDir: info.projectDir })
         if (info.exists && next.appPath !== info.appPath) next = { ...next, appPath: info.appPath }
+        if (
+          info.contentSha256
+          && next.liveInterview.approvedVersion < 1
+          && next.liveInterview.appHashBeforeApproval === null
+        ) {
+          next = withLiveInterviewPatch(next, { appHashBeforeApproval: info.contentSha256 })
+        }
         return next
       })
     } catch (error) {
@@ -359,10 +376,12 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
       const app = atlasHtml ?? (known !== null && files.includes(known) ? known : files.find(isHtml))
 
       if (state().track === 'live' && tutorRemote?.inspectApp !== undefined) {
+        const expectedMemo = state().liveInterview.memoGuidanceCopy
         const res = await tutorRemote.inspectApp({
           ...sessionContextArg(sessionId),
           step: item.key,
           appPath: app ?? known ?? null,
+          ...(expectedMemo ? { expectedMemoPrompt: expectedMemo } : {}),
         })
         if (state().pending !== pending) return
         if (!res.ok) {
@@ -423,6 +442,148 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
     }
   }
   let wasRunning: boolean | undefined
+  let awaitingImplTurn = false
+  let interviewClient: InterviewClientService | null = null
+  let checkInterviewEnabled: (() => Promise<boolean>) | null = null
+  let setInterviewBundleEnabled: ((on: boolean) => Promise<boolean>) | null = null
+  let refreshingInterview = false
+  let lastAppliedSnap: InterviewReadSnapshot | null = null
+
+  const applyInterviewSnapshot = (snap: InterviewReadSnapshot | null, pluginEnabled: boolean, appUnchanged: boolean): void => {
+    setLive({ interviewSnapshot: snap })
+    update((curr) => {
+      const s = snap?.state
+      const memoCopy = s?.confirmedGuidanceCopy[0]
+        ?? s?.decisions.find(d => d.exactGuidanceCopy)?.exactGuidanceCopy
+        ?? ''
+      const approvedVer = s?.latestApproval?.version ?? 0
+      const ch7ApprovedVer = s?.latestApproval && curr.step >= stepIndexOf('own') && approvedVer >= 2
+        ? approvedVer
+        : curr.liveInterview.ch7ExtendedApprovedVersion
+      let next = withLiveInterviewPatch(curr, {
+        pluginEnabled,
+        phase: s?.phase ?? (pluginEnabled ? 'idle' : 'disabled'),
+        decisionCount: s?.questionCount ?? 0,
+        prdPath: s?.prdRelativePath ?? INTERVIEW_PRD_REL_PATH,
+        prdExists: s?.prdExists ?? false,
+        prdSha256: s?.prdSha256 ?? null,
+        approvedVersion: approvedVer,
+        approvedSha256: s?.latestApproval?.sha256 ?? null,
+        externalModified: s?.externalModified ?? false,
+        memoGuidanceCopy: memoCopy,
+        requirementsCount: s?.requirements.length ?? 0,
+        criteriaCount: s?.criteria.length ?? 0,
+        handoffSentCount: s?.implementationSentCount ?? 0,
+        ch7ExtendedApprovedVersion: ch7ApprovedVer,
+      })
+      if (next.track === 'live') {
+        const nextPassed = { ...next.passed }
+        if (pluginEnabled) nextPassed.enableInterview = true
+        if ((s?.questionCount ?? 0) >= 2 && memoCopy !== '' && appUnchanged) {
+          nextPassed.interview = true
+        }
+        if (s?.prdExists && (s.requirements.length >= 1) && (s.criteria.length >= 1) && appUnchanged) {
+          nextPassed.draftPrd = true
+        }
+        if (approvedVer >= 1 && !s?.externalModified && s?.prdSha256 === s?.latestApproval?.sha256) {
+          nextPassed.approvePrd = true
+        } else if (s?.externalModified) {
+          delete nextPassed.approvePrd
+          delete nextPassed.usePrd
+        }
+        next = { ...next, passed: nextPassed }
+      }
+      return next
+    })
+  }
+
+  const refreshInterview = async (): Promise<void> => {
+    if (refreshingInterview) return
+    const now = state()
+    if (now.track !== 'live') return
+    refreshingInterview = true
+    try {
+      const pluginEnabled = (checkInterviewEnabled ? await checkInterviewEnabled() : false) || interviewClient !== null
+      let appUnchanged = true
+      if (now.sessionId !== null && tutorRemote?.inspectApp !== undefined && now.liveInterview.appHashBeforeApproval) {
+        try {
+          const check = await tutorRemote.inspectApp({
+            ...sessionContextArg(now.sessionId),
+            step: current().key,
+            appPath: now.appPath,
+          })
+          if (check.ok && check.value.contentSha256 && check.value.contentSha256 !== now.liveInterview.appHashBeforeApproval) {
+            appUnchanged = false
+          }
+        } catch {
+          // Ignore transient stat error during live refresh.
+        }
+      }
+      if (interviewClient === null || now.sessionId === null) {
+        lastAppliedSnap = null
+        applyInterviewSnapshot(null, pluginEnabled, appUnchanged)
+        return
+      }
+      try {
+        const snap = await interviewClient.syncSession(
+          now.sessionId,
+          now.live.projectDir ?? undefined,
+          'tutorial',
+          chapterOf(current()).id,
+        )
+        lastAppliedSnap = snap
+        applyInterviewSnapshot(snap, pluginEnabled, appUnchanged)
+      } catch {
+        lastAppliedSnap = null
+        applyInterviewSnapshot(null, pluginEnabled, appUnchanged)
+      }
+    } finally {
+      refreshingInterview = false
+    }
+  }
+
+  ctx.inject(['interview'], (scope) => {
+    const svc = scope.interview ?? null
+    interviewClient = svc
+    if (svc !== null) {
+      void refreshInterview()
+      const off = svc.store.subscribe(() => {
+        if (!active()) return
+        const now = state()
+        if (now.track !== 'live' || now.sessionId === null) return
+        const snap = svc.store.getSnapshot().bySession[now.sessionId] ?? null
+        if (snap === lastAppliedSnap) return
+        lastAppliedSnap = snap
+        applyInterviewSnapshot(snap, true, true)
+      })
+      scope.effect(() => () => {
+        off()
+        if (interviewClient === svc) interviewClient = null
+      }, 'moran-world: interview client listener')
+    }
+  })
+
+  ctx.inject(['remote', 'remote.pluginManager'], (scope) => {
+    checkInterviewEnabled = async () => {
+      try {
+        const res = await scope.remote.pluginManager.listBundles()
+        if (!res.ok) return interviewClient !== null
+        return res.value.some(bundle => bundle.name === INTERVIEW_PACKAGE && bundle.enabled)
+      } catch {
+        return interviewClient !== null
+      }
+    }
+    setInterviewBundleEnabled = async (on: boolean) => {
+      const outcome = await scope.remote.pluginManager.setBundleEnabled(INTERVIEW_PACKAGE, on)
+      if (outcome.ok) return outcome.value.application === 'applied'
+      throw new Error(remoteErrorText(outcome.error))
+    }
+    scope.effect(() => () => {
+      checkInterviewEnabled = null
+      setInterviewBundleEnabled = null
+    }, 'moran-world: interview pluginManager binding')
+  })
+
   const watchRun = (): void => {
     refreshSession()
     const now = state()
@@ -430,11 +591,30 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
     const before = wasRunning
     wasRunning = running
     if (now.sessionId === null) return
-    if (!running && now.pending !== null && (before === true || before === undefined)) void settle()
+    if (!running && now.pending !== null && (before === true || before === undefined)) {
+      awaitingImplTurn = false
+      void settle()
+    }
+    if (!running && before === true && now.track === 'live') {
+      const itemKey = current().key
+      if (chapterOf(current()).id === 'interview' || itemKey === 'permission' || itemKey === 'own') {
+        void refreshInterview()
+      }
+    }
     if (!active()) return
     const item = current()
-    const aiEditable = item.kind === 'write'
+    const lockedPhase = now.liveInterview.phase === 'interviewing'
+      || now.liveInterview.phase === 'drafting'
+      || now.liveInterview.phase === 'review'
+      || now.liveInterview.phase === 'stale'
+      || now.liveInterview.phase === 'approved'
+      || now.liveInterview.phase === 'preparing'
+    const inInterviewDesignPhase = chapterOf(item).id === 'interview'
+      || ((item.key === 'permission' || item.key === 'own') && lockedPhase && !awaitingImplTurn)
+    const aiEditable = !inInterviewDesignPhase && (
+      item.kind === 'write'
       || (now.track === 'live' && (item.key === 'permission' || item.key === 'question'))
+    )
     if (running && before === false && now.pending === null && aiEditable && !now.chapterEnd) {
       // 실제 대화 서비스가 수락해 턴이 시작된 뒤에만 기다린다.
       update(value => ({
@@ -984,6 +1164,184 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
     updateLive: (patch) => {
       update(now => withLivePatch(now, patch))
     },
+    completeIntroSkill: () => {
+      update(now => withLiveInterviewPatch(now, { introChecked: true }))
+      pass('introSkill')
+    },
+    updateSimInterview: (patch, passKey) => {
+      update((now) => {
+        const updated = withSimInterviewPatch(now, patch)
+        if (!passKey) return updated
+        return { ...updated, simPassed: { ...updated.simPassed, [passKey]: true } }
+      })
+    },
+    refreshInterview: () => {
+      void refreshInterview()
+    },
+    toggleInterviewPlugin: (on) => {
+      void (async () => {
+        if (!setInterviewBundleEnabled) {
+          setLive({ actionError: t('tutorial.live.actionFailed') })
+          return
+        }
+        setLive({ actionBusy: 'toggleInterview', actionError: null })
+        try {
+          await setInterviewBundleEnabled(on)
+          await refreshInterview()
+        } catch (error) {
+          setLive({ actionError: error instanceof Error ? error.message : String(error) })
+        } finally {
+          setLive({ actionBusy: null })
+        }
+      })()
+    },
+    startLiveInterview: (options) => {
+      void (async () => {
+        const sessionId = await ensureSession()
+        if (!sessionId) return
+        if (!interviewClient) {
+          setLive({ actionError: t('tutorial.interview.pluginMissingError') })
+          return
+        }
+        setLive({ actionBusy: 'startInterview', actionError: null })
+        try {
+          await prepareLiveWorkspace(sessionId)
+          await refreshPreview()
+          const workspaceRoot = state().live.projectDir
+          await interviewClient.start({
+            sessionId,
+            ...(workspaceRoot ? { workspaceRoot } : {}),
+            prdRelativePath: INTERVIEW_PRD_REL_PATH,
+            mode: 'tutorial',
+            chapterScope: options?.chapterScope ?? chapterOf(current()).id,
+            ...(options?.extendApproved ? { extendApproved: true } : {}),
+            ...(options?.initialGoal ? { initialGoal: options.initialGoal } : {}),
+            startTurn: true,
+          })
+          showChat(true)
+          await refreshInterview()
+        } catch (error) {
+          setLive({ actionError: error instanceof Error ? error.message : String(error) })
+        } finally {
+          setLive({ actionBusy: null })
+        }
+      })()
+    },
+    openLiveInterviewReview: (tab) => {
+      void (async () => {
+        const sessionId = await ensureSession()
+        if (!sessionId || !interviewClient) return
+        await refreshInterview()
+        interviewClient.openModal(sessionId, tab ?? 'preview')
+      })()
+    },
+    approveLivePrd: () => {
+      void (async () => {
+        const sessionId = await ensureSession()
+        if (!sessionId || !interviewClient) return
+        setLive({ actionBusy: 'approvePrd', actionError: null })
+        try {
+          const workspaceRoot = state().live.projectDir
+          const latest = await interviewClient.getState({
+            sessionId,
+            ...(workspaceRoot ? { workspaceRoot } : {}),
+            prdRelativePath: INTERVIEW_PRD_REL_PATH,
+            mode: 'tutorial',
+          })
+          if (!latest.state.prdSha256) {
+            throw new Error(t('tutorial.interview.prdMissingBeforeApprove'))
+          }
+          await interviewClient.approve({
+            sessionId,
+            workspaceRoot: latest.state.workspaceRoot,
+            prdRelativePath: latest.state.prdRelativePath,
+            mode: 'tutorial',
+            chapterScope: chapterOf(current()).id,
+            expectedSha256: latest.state.prdSha256,
+          })
+          await refreshInterview()
+        } catch (error) {
+          setLive({ actionError: error instanceof Error ? error.message : String(error) })
+        } finally {
+          setLive({ actionBusy: null })
+        }
+      })()
+    },
+    finishLiveDesignOnly: () => {
+      void (async () => {
+        const sessionId = await ensureSession()
+        if (!sessionId || !interviewClient) return
+        setLive({ actionBusy: 'finishDesignOnly', actionError: null })
+        try {
+          const workspaceRoot = state().live.projectDir
+          await interviewClient.finishDesignOnly({
+            sessionId,
+            ...(workspaceRoot ? { workspaceRoot } : {}),
+            prdRelativePath: INTERVIEW_PRD_REL_PATH,
+            mode: 'tutorial',
+          })
+          await refreshInterview()
+        } catch (error) {
+          setLive({ actionError: error instanceof Error ? error.message : String(error) })
+        } finally {
+          setLive({ actionBusy: null })
+        }
+      })()
+    },
+    handoffLivePrdToCh6: () => {
+      const now = state()
+      if (now.liveInterview.approvedVersion < 1 || now.liveInterview.externalModified) {
+        setLive({ actionError: t('tutorial.interview.needApprovedPrdError') })
+        return
+      }
+      update(curr => withLiveInterviewPatch(curr, { handedOffToCh6: true }))
+      pass('usePrd')
+    },
+    sendApprovedPrdImplementation: (options) => {
+      void (async () => {
+        const sessionId = await ensureSession()
+        if (!sessionId || !interviewClient) {
+          setLive({ actionError: t('tutorial.interview.pluginMissingError') })
+          return
+        }
+        setLive({ actionBusy: 'sendImpl', actionError: null })
+        try {
+          const item = current()
+          awaitingImplTurn = true
+          update(curr => ({
+            ...curr,
+            trouble: null,
+            pending: {
+              step: item.key,
+              sessionId,
+              text: options?.note ?? '',
+              since: Date.now(),
+            },
+          }))
+          const workspaceRoot = state().live.projectDir
+          await interviewClient.sendImplementation({
+            sessionId,
+            ...(workspaceRoot ? { workspaceRoot } : {}),
+            prdRelativePath: INTERVIEW_PRD_REL_PATH,
+            mode: 'tutorial',
+            ...(options?.selectedRequirementIds ? { selectedRequirementIds: options.selectedRequirementIds } : {}),
+            ...(options?.note ? { note: options.note } : {}),
+            dispatchPrompt: true,
+          })
+          showChat(true)
+          await refreshInterview()
+        } catch (error) {
+          awaitingImplTurn = false
+          update(curr => ({ ...curr, pending: null }))
+          setLive({ actionError: error instanceof Error ? error.message : String(error) })
+        } finally {
+          setLive({ actionBusy: null })
+        }
+      })()
+    },
+    dismissV2Notice: () => {
+      update(now => ({ ...now, v2MigratedNotice: false, v2CompleterNeedsCh5: false }))
+    },
   } satisfies Omit<TutorialInjected, 'hooks'>
 
   const hooks = { tutorial: store, live }
@@ -1012,7 +1370,7 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
       if (!active()) return
       const goal = target()
       if (toward !== goal?.id) enterOnArrival = false
-      if (toward !== '' && toward !== goal?.id && state().pending === null) {
+      if (toward !== '' && toward !== 'fountain' && toward !== goal?.id && state().pending === null) {
         const chapter = CHAPTERS.findIndex((_, i) => targetOf(stepAt(firstStepOf(i)), deps.standing.getSnapshot()).id === toward)
         if (chapter >= 0) update(now => withStep(now, firstUndoneOf(chapter, activeDone(now))))
       }

@@ -330,7 +330,9 @@ export function Plaza(props: PlazaProps): ReactNode {
 
   const handleUse = (id: PlaceId): void => {
     if (id === 'fountain') {
-      setFestival(value => !value)
+      if (quest?.target?.id !== 'fountain') {
+        setFestival(value => !value)
+      }
       onUse('fountain')
       return
     }
@@ -565,6 +567,8 @@ export function Plaza(props: PlazaProps): ReactNode {
             const boat = site.boat !== undefined
             const portalVisited = portal !== undefined && done !== undefined && done.includes(portal.exit)
             const boatVisited = boat && done !== undefined && done.includes(site.id === 'pierisland' ? 'center' : 'island')
+            const fountainQuest = site.id === 'fountain' ? questMark('fountain') : undefined
+            const showFountainQuest = fountainQuest !== undefined
             return (
               <span key={site.id}>
                 <button
@@ -573,10 +577,10 @@ export function Plaza(props: PlazaProps): ReactNode {
                   data-walk={site.id}
                   tabIndex={-1}
                   style={{ left: site.badge.x, top: site.badge.y, width: w, height: h }}
-                  aria-pressed={site.id === 'fountain' ? festival : undefined}
-                  aria-label={site.id === 'fountain' ? t('lake.festival') : t('place.enter', { name: label })}
+                  aria-pressed={site.id === 'fountain' && !showFountainQuest ? festival : undefined}
+                  aria-label={site.id === 'fountain' && !showFountainQuest ? t('lake.festival') : t('place.enter', { name: label })}
                 />
-                {!site.hidden && (
+                {(!site.hidden || showFountainQuest) && (
                   <button
                     type="button"
                     className={portal !== undefined || boat ? `${css.badge} ${css.portalBadge}` : css.badge}
@@ -584,12 +588,15 @@ export function Plaza(props: PlazaProps): ReactNode {
                     data-label=""
                     data-portal={portal !== undefined || undefined}
                     data-boat={boat || undefined}
+                    data-quest-target={fountainQuest}
                     style={{ left: site.badge.x, top: site.badge.y }}
                     title={label}
                   >
+                    {showFountainQuest && chapterNumber('fountain') > 0 && <b>{chapterNumber('fountain')}</b>}
                     {portal !== undefined && <b>{PORTAL_ARROW[portal.dir]}</b>}
                     {boat && <LineIcon name="pin" size={14} />}
                     <span>{label}</span>
+                    {fountainQuest === 'go' && <QuestPin />}
                     {(portalVisited || boatVisited) && !lesson && <LineIcon name="check" size={14} />}
                   </button>
                 )}

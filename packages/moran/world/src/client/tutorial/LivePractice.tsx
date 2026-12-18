@@ -7,7 +7,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { LineIcon, PixelIcon } from '../icons.tsx'
 import { Card, observations, Pills } from './Book.tsx'
 import type { TutorialActions } from './contract.ts'
-import { chapterOf, stepAt } from './course.ts'
+import { chapterOf, stepAt, stepIndexOf } from './course.ts'
+import { InterviewLivePractice } from './InterviewLivePractice.tsx'
 import { Practice } from './Practice.tsx'
 import type { QuestTranslate } from './quest.ts'
 import { RealAppFrame } from './RealAppFrame.tsx'
@@ -42,6 +43,16 @@ export type LivePracticeProps = {
   | 'sendCoachPrompt'
   | 'recordPreviewEvent'
   | 'updateLive'
+  | 'completeIntroSkill'
+  | 'toggleInterviewPlugin'
+  | 'refreshInterview'
+  | 'startLiveInterview'
+  | 'openLiveInterviewReview'
+  | 'approveLivePrd'
+  | 'finishLiveDesignOnly'
+  | 'handoffLivePrdToCh6'
+  | 'sendApprovedPrdImplementation'
+  | 'updateSimInterview'
 >
 
 /**
@@ -54,6 +65,8 @@ export function LivePractice(props: LivePracticeProps): ReactNode {
     t, state, live, practice, verifyLiveStep, exhibit, openGallery, jump, openApp, openInBrowser,
     refreshPreview, refreshEnv, gitInspect, gitPrepare, gitCommit, gitCompare, vercelDeploy, vercelVerify,
     supabaseProvision, supabaseAudit, sendCoachPrompt, recordPreviewEvent, updateLive,
+    completeIntroSkill, toggleInterviewPlugin, refreshInterview, startLiveInterview, openLiveInterviewReview,
+    approveLivePrd, finishLiveDesignOnly, handoffLivePrdToCh6, sendApprovedPrdImplementation, updateSimInterview,
   } = props
   const step = stepAt(state.step)
   const { key } = step
@@ -154,11 +167,97 @@ export function LivePractice(props: LivePracticeProps): ReactNode {
 
   // 1·2·6장 및 3장 메모 작성: 실제 AI가 만든 school-bio-atlas/index.html 표시
   if (key === 'ask' && live.previewHtml === null) {
-    return <Practice t={t} state={state} practice={practice} exhibit={exhibit} openGallery={openGallery} jump={jump} />
+    return (
+      <Practice
+        t={t}
+        state={state}
+        practice={practice}
+        updateSimInterview={updateSimInterview}
+        exhibit={exhibit}
+        openGallery={openGallery}
+        jump={jump}
+      />
+    )
   }
 
-  if (key === 'ask' || key === 'edit' || key === 'feature' || key === 'bug' || key === 'memo' || key === 'own') {
+  if (key === 'introSkill' || key === 'enableInterview' || key === 'interview' || key === 'draftPrd' || key === 'approvePrd' || key === 'usePrd') {
+    return (
+      <InterviewLivePractice
+        t={t}
+        state={state}
+        live={live}
+        stepKey={key}
+        completeIntroSkill={completeIntroSkill}
+        toggleInterviewPlugin={toggleInterviewPlugin}
+        refreshInterview={refreshInterview}
+        startLiveInterview={startLiveInterview}
+        openLiveInterviewReview={openLiveInterviewReview}
+        approveLivePrd={approveLivePrd}
+        finishLiveDesignOnly={finishLiveDesignOnly}
+        handoffLivePrdToCh6={handoffLivePrdToCh6}
+        sendCoachPrompt={sendCoachPrompt}
+      />
+    )
+  }
+
+  if (key === 'ask' || key === 'edit' || key === 'feature' || key === 'bug' || key === 'memo') {
     return paper(t('tutorial.atlas.mine'), realFrame(), state.live.projectDir ?? undefined, 'leaf')
+  }
+
+  if (key === 'own') {
+    const li = state.liveInterview
+    const ch7Ready = live.previewChecks.some(c => c.id === 'campusMap' && c.ok)
+      && live.previewChecks.some(c => c.id === 'seasonFilter' && c.ok)
+      && live.previewChecks.some(c => c.id === 'distinctCounts' && c.ok)
+      && live.previewChecks.some(c => c.id === 'inquiryQuestion' && c.ok)
+    const canSendV2 = li.pluginEnabled && li.ch7ExtendedApprovedVersion >= 2 && !li.externalModified
+    return paper(t('tutorial.atlas.shared'), <>
+      <div className={css.envBanner}>
+        <div>
+          <strong>{t('tutorial.interview.ch7ExtendPrdTitle')}</strong>
+          <small>{t('tutorial.interview.ch7ExtendPrdBody')}</small>
+        </div>
+        <div className={css.liveActions}>
+          <button
+            type="button"
+            className={css.outline}
+            disabled={busy || !li.pluginEnabled}
+            onClick={() => {
+              startLiveInterview({
+                chapterScope: 'own',
+                extendApproved: true,
+                initialGoal: t('tutorial.interview.ch7LiveStartPrompt'),
+              })
+            }}
+          >
+            {t('tutorial.interview.startCh7InterviewBtn')}
+          </button>
+          <button
+            type="button"
+            className={css.outline}
+            disabled={busy || !li.prdExists}
+            onClick={() => { openLiveInterviewReview('diff') }}
+          >
+            {t('tutorial.interview.openEditorDiffBtn')}
+          </button>
+          <button
+            type="button"
+            className={css.solid}
+            disabled={busy || !canSendV2}
+            onClick={() => {
+              sendApprovedPrdImplementation({
+                note: t('tutorial.interview.ch7ImplNote'),
+              })
+            }}
+          >
+            {t('tutorial.interview.sendV2ImplBtn')}
+          </button>
+        </div>
+      </div>
+      {li.externalModified && <p className={css.task} role="alert">{t('tutorial.interview.externalModifiedAlert')}</p>}
+      {realFrame()}
+      {ch7Ready && <div className={css.result}><LineIcon name="check" />{t('tutorial.step.own.feedback')}</div>}
+    </>, state.live.projectDir ?? undefined, 'leaf')
   }
 
   if (key === 'open' || key === 'test' || key === 'verify' || key === 'explore') {
@@ -285,7 +384,7 @@ export function LivePractice(props: LivePracticeProps): ReactNode {
       <div className={css.finalBar}>
         <Card row={model.own} t={t} model={model} inspect={() => { practice({ inspected: true }) }} />
         {state.appPath === null
-          ? <button type="button" className={css.outline} onClick={() => { jump(23) }}>{t('tutorial.open.missing')}</button>
+          ? <button type="button" className={css.outline} onClick={() => { jump(stepIndexOf('own')) }}>{t('tutorial.open.missing')}</button>
           : (
             <button
               type="button"
@@ -638,11 +737,19 @@ export function LivePractice(props: LivePracticeProps): ReactNode {
   }
 
   if (key === 'permission') {
+    const li = state.liveInterview
     const appWired = live.previewChecks.some(c => c.id === 'supabaseSdk' && c.ok)
       && live.previewChecks.some(c => c.id === 'authAndReview' && c.ok)
+      && (!li.memoGuidanceCopy || live.previewChecks.some(c => c.id === 'memoGuidanceVisible' && c.ok))
       && live.secretIssues.length === 0
+    const prdReady = li.approvedVersion >= 1 && !li.externalModified
     return paper(t('tutorial.atlas.access'), <>
       {supaBanner}
+      <div className={css.urlCard}>
+        <b>{prdReady ? t('tutorial.interview.approvedSummaryBadge', { v: li.approvedVersion }) : t('tutorial.interview.prdUnapprovedWarn')}</b>
+        {li.memoGuidanceCopy && <code>{li.memoGuidanceCopy}</code>}
+        {li.externalModified && <p className={css.task} role="alert">{t('tutorial.interview.externalModifiedAlert')}</p>}
+      </div>
       <div className={css.gridTable}>
         <div><b>{t('tutorial.atlas.action')}</b><b>{t('tutorial.atlas.student')}</b><b>{t('tutorial.atlas.teacher')}</b></div>
         <div><span>{t('tutorial.atlas.submit')}</span><span>{t('tutorial.atlas.ownTeam')}</span><span><LineIcon name="check" size={14} /></span></div>
@@ -675,6 +782,18 @@ export function LivePractice(props: LivePracticeProps): ReactNode {
           }}
         >
           {t('tutorial.live.provisionSupabase')}
+        </button>
+        <button
+          type="button"
+          className={css.outline}
+          disabled={busy || state.live.classId === null || !prdReady}
+          onClick={() => {
+            sendApprovedPrdImplementation({
+              note: t('tutorial.live.wireSupabasePrompt'),
+            })
+          }}
+        >
+          {t('tutorial.interview.implementFromPrdBtn')}
         </button>
         <button
           type="button"

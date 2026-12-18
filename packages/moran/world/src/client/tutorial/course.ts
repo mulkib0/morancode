@@ -7,10 +7,10 @@
 export type ChapterIcon = 'quill' | 'leaf' | 'chest' | 'star' | 'gem' | 'book'
 
 /** 장 id(순서대로). */
-export type ChapterId = 'first' | 'catalog' | 'github' | 'vercel' | 'supabase' | 'own'
+export type ChapterId = 'first' | 'catalog' | 'github' | 'vercel' | 'interview' | 'supabase' | 'own'
 
 /** 장이 열리는 마을의 곳. `greenhouse`는 식물 온실 자리(플러그인이 꺼져 있어도 초가집은 지도에 있다). */
-export type TutorialSite = 'bench' | 'greenhouse' | 'library' | 'exhibit' | 'market' | 'school'
+export type TutorialSite = 'bench' | 'greenhouse' | 'library' | 'exhibit' | 'fountain' | 'market' | 'school'
 
 /** 걸음 id. */
 export type StepKey =
@@ -18,6 +18,7 @@ export type StepKey =
   | 'feature' | 'test' | 'bug' | 'verify'
   | 'prep' | 'commit' | 'memo' | 'second' | 'compare'
   | 'deploy' | 'garden' | 'pond' | 'devices'
+  | 'introSkill' | 'enableInterview' | 'interview' | 'draftPrd' | 'approvePrd' | 'usePrd'
   | 'table' | 'permission' | 'submit' | 'approve' | 'student' | 'publish'
   | 'own' | 'explore' | 'interpret' | 'question' | 'save'
 
@@ -43,7 +44,7 @@ const write = (key: StepKey, ...chips: ChipId[]): TutorialStep => ({ key, kind: 
 const step = (key: StepKey): TutorialStep => ({ key, kind: 'practice' })
 const exhibit = (key: StepKey): TutorialStep => ({ key, kind: 'exhibit' })
 
-/** 첫 관찰부터 학급 생태 지도까지 같은 앱을 고쳐 가는 여섯 장. */
+/** 첫 관찰부터 인터뷰 설계·공동 기록·학급 생태 지도까지 같은 앱을 고쳐 가는 일곱 장. */
 export const CHAPTERS: readonly TutorialChapter[] = [
   {
     id: 'first', site: 'bench', icon: 'quill',
@@ -60,6 +61,10 @@ export const CHAPTERS: readonly TutorialChapter[] = [
   {
     id: 'vercel', site: 'exhibit', icon: 'star',
     steps: [step('deploy'), step('garden'), step('pond'), step('devices')],
+  },
+  {
+    id: 'interview', site: 'fountain', icon: 'quill',
+    steps: [step('introSkill'), step('enableInterview'), step('interview'), step('draftPrd'), step('approvePrd'), step('usePrd')],
   },
   {
     id: 'supabase', site: 'market', icon: 'gem',
@@ -159,4 +164,24 @@ export function doneCountOf(chapter: number, done: Readonly<Partial<Record<StepK
  */
 export function chapterCleared(chapter: number, done: Readonly<Partial<Record<StepKey, number>>>): boolean {
   return doneCountOf(chapter, done) === (CHAPTERS[chapter]?.steps.length ?? 0)
+}
+
+/**
+ * Find the 0-based overall step index for a given {@link StepKey}.
+ * @param key - step identifier.
+ * @returns step index in `STEPS` (`0..33`), defaulting to `0` if unknown.
+ */
+export function stepIndexOf(key: StepKey): number {
+  const found = STEPS.findIndex(item => item.key === key)
+  return found >= 0 ? found : 0
+}
+
+/**
+ * Find the 0-based chapter index for a given {@link ChapterId}.
+ * @param id - chapter identifier.
+ * @returns chapter index in `CHAPTERS` (`0..6`), defaulting to `0` if unknown.
+ */
+export function chapterIndexOf(id: ChapterId): number {
+  const found = CHAPTERS.findIndex(item => item.id === id)
+  return found >= 0 ? found : 0
 }

@@ -2,12 +2,16 @@
  * Real tutorial workspace project setup, asset packing, and step-aware HTML inspection.
  * Ensures the teacher's `school-bio-atlas/` folder stays strictly separated from MoRanCode Desktop's own source tree.
  */
+import { createHash } from 'node:crypto'
 import { constants as fsConstants } from 'node:fs'
 import { access, copyFile, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import type { StepKey } from '../client/tutorial/course.ts'
 import type { TutorialAppCheck, TutorialAppInspection, TutorialProjectInfo } from '../types.ts'
 import { scanProjectForSecrets } from './secrets.ts'
+
+/** 튜토리얼 설계서(`PRD.md`) 전용 폴더 이름(`school-bio-atlas/` 바깥에 분리). */
+export const PLAN_DIR_NAME = 'school-bio-atlas-plan'
 
 /** Subdirectory under the tutorial workspace where the bio atlas web app lives. */
 export const PROJECT_DIR_NAME = 'school-bio-atlas'
@@ -267,7 +271,23 @@ function collectLocalScriptAndCssRefs(html: string): string[] {
   return [...new Set(refs)]
 }
 
-function evaluateStepChecks(step: StepKey, combined: string, secretCount: number): {
+function stripPlaceholderAttributes(html: string): string {
+  return html
+    .replace(/\bplaceholder\s*=\s*"[^"]*"/giu, ' ')
+    .replace(/\bplaceholder\s*=\s*'[^']*'/giu, ' ')
+}
+
+function evaluateStepChecks(
+  step: StepKey,
+  combined: string,
+  secretCount: number,
+  options?: {
+    readonly expectedMemoPrompt?: string
+    readonly hasPrdLeakInApp?: boolean
+    readonly visibleMemoGuidanceMatched?: boolean
+    readonly hasDistinctCounts?: boolean
+  },
+): {
   readonly checks: readonly TutorialAppCheck[]
   readonly missingReasons: readonly string[]
 } {
@@ -308,13 +328,24 @@ function evaluateStepChecks(step: StepKey, combined: string, secretCount: number
     case 'permission':
       add('supabaseSdk', /supabase-js|createClient|ATLAS_SUPABASE_CONFIG/iu.test(combined), 'supabase-client')
       add('authAndReview', (/signInWithPassword|auth/iu.test(combined)) && (/pending|approved|승인|검토/iu.test(combined)), 'auth-and-review')
+      if (options?.expectedMemoPrompt) {
+        add('memoGuidanceVisible', options.visibleMemoGuidanceMatched === true, 'memo-guidance-visible-above-input')
+      }
+      if (options?.hasPrdLeakInApp) {
+        add('prdIsolated', false, 'prd-leaked-into-app')
+      }
       add('noSecrets', secretCount === 0, 'no-secrets')
       break
     case 'own':
       add('keepCardsMemo', hasMemo && /화단/u.test(combined), 'memo-kept')
       add('campusMap', /화단/u.test(combined) && /연못/u.test(combined) && /운동장/u.test(combined), 'campus-places')
       add('seasonFilter', /봄/u.test(combined) && /여름/u.test(combined), 'season-filter')
+      add('distinctCounts', options?.hasDistinctCounts === true, 'distinct-counts-and-caution')
       add('inquiryQuestion', /질문|탐구|question|title|제목/iu.test(combined), 'inquiry-question')
+      if (options?.hasPrdLeakInApp) {
+        add('prdIsolated', false, 'prd-leaked-into-app')
+      }
+      add('noSecrets', secretCount === 0, 'no-secrets')
       break
     default:
       add('appExists', combined.trim().length > 0, 'html-present')
@@ -334,12 +365,14 @@ function evaluateStepChecks(step: StepKey, combined: string, secretCount: number
  * @param workspaceRoot - active tutorial workspace root.
  * @param requestedPath - optional path returned by turn detection.
  * @param step - current tutorial step key.
+ * @param expectedMemoPrompt - optional verbatim memo guidance text expected outside input placeholders.
  * @returns inspection summary and packed preview HTML.
  */
 export async function inspectTutorialApp(
   workspaceRoot: string,
   requestedPath: string | null,
   step: StepKey,
+  expectedMemoPrompt?: string,
 ): Promise<TutorialAppInspection> {
   const projectDir = await resolveTutorialProjectDir(workspaceRoot)
   const defaultApp = join(projectDir, 'index.html')
@@ -350,6 +383,7 @@ export async function inspectTutorialApp(
       appPath = candidate
     }
   }
+  const hasPrdLeakInApp = await exists(join(projectDir, 'PRD.md'))
   const info = await stat(appPath).catch(() => null)
   if (info === null || !info.isFile()) {
     return {
@@ -359,13 +393,18 @@ export async function inspectTutorialApp(
       packedHtml: null,
       byteSize: 0,
       version: null,
+      contentSha256: null,
+      hasPrdLeakInApp,
+      visibleMemoGuidanceMatched: false,
+      hasDistinctCounts: false,
       ready: false,
       secretIssues: [],
       checks: [],
-      missingReasons: ['missing-index-html'],
+      missingReasons: hasPrdLeakInApp ? ['missing-index-html', 'prd-leaked-into-app'] : ['missing-index-html'],
     }
   }
   const html = await readFile(appPath, 'utf8')
+  const contentSha256 = createHash('sha256').update(html, 'utf8').digest('hex')
   const localRefs = collectLocalScriptAndCssRefs(html)
   const extraTexts: string[] = []
   for (const ref of localRefs) {
@@ -373,11 +412,22 @@ export async function inspectTutorialApp(
     if (content !== null) extraTexts.push(content)
   }
   const combined = [html, ...extraTexts].join('\n')
+  const expectedTrimmed = expectedMemoPrompt?.trim() ?? ''
+  const visibleHtmlWithoutPlaceholders = stripPlaceholderAttributes(html)
+  const visibleMemoGuidanceMatched = expectedTrimmed !== '' && visibleHtmlWithoutPlaceholders.includes(expectedTrimmed)
+  const hasDistinctCounts = (/관찰/u.test(combined) && (/생물\s*이름/u.test(combined) || /종/u.test(combined)))
+    && (/해석|단정|예시/u.test(combined))
+
   const filesToScan = [...new Set([relative(projectDir, appPath).replaceAll('\\', '/'), ...localRefs, ...(await listProjectFiles(projectDir))])]
     .filter(rel => !rel.startsWith('supabase/'))
   const secrets = await scanProjectForSecrets(projectDir, filesToScan)
   const secretIssues = secrets.filter(s => s.kind === 'secret-value').map(s => `${s.file}: ${s.reason}`)
-  const { checks, missingReasons } = evaluateStepChecks(step, combined, secretIssues.length)
+  const { checks, missingReasons } = evaluateStepChecks(step, combined, secretIssues.length, {
+    ...(expectedTrimmed ? { expectedMemoPrompt: expectedTrimmed } : {}),
+    hasPrdLeakInApp,
+    visibleMemoGuidanceMatched,
+    hasDistinctCounts,
+  })
   const packedHtml = await packHtmlWithAssets(projectDir, html, true)
   return {
     exists: true,
@@ -386,6 +436,10 @@ export async function inspectTutorialApp(
     packedHtml,
     byteSize: info.size,
     version: Math.round(info.mtimeMs),
+    contentSha256,
+    hasPrdLeakInApp,
+    visibleMemoGuidanceMatched,
+    hasDistinctCounts,
     ready: secretIssues.length === 0 && missingReasons.length === 0,
     secretIssues,
     checks,
