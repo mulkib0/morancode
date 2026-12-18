@@ -13,6 +13,7 @@ import type {
   InterviewDecision,
   InterviewMode,
   InterviewPhase,
+  InterviewReadSnapshot,
   InterviewSessionState,
   PrdApprovalRecord,
   PrdApprovalSummary,
@@ -261,8 +262,19 @@ export class InterviewStore {
       return next
     }
 
-    const diskExists = existsSync(target.prdAbsolutePath)
     const fresh: StoredTargetRecord = {
+      ...this.emptyTarget(sessionId, target, mode, chapterScope),
+      preExistingPrdDetected: existsSync(target.prdAbsolutePath),
+      updatedAt: now,
+    }
+    this.data.targets[target.targetKey] = fresh
+    if (sessionId) this.data.sessionToTarget[sessionId] = target.targetKey
+    this.persist()
+    return fresh
+  }
+
+  private emptyTarget(sessionId: string, target: ResolvedPrdTarget, mode: InterviewMode, chapterScope?: string): StoredTargetRecord {
+    return {
       targetKey: target.targetKey,
       sessionId,
       workspaceRoot: target.workspaceRoot,
@@ -277,18 +289,27 @@ export class InterviewStore {
       latestApproval: null,
       history: [],
       prdCreatedByInterview: false,
-      preExistingPrdDetected: diskExists,
+      preExistingPrdDetected: false,
       selectedRequirementIds: [],
       lastClientRequestId: null,
       lastSentHash: null,
       lastSentAt: null,
       implementationSentCount: 0,
-      updatedAt: now,
+      updatedAt: 0,
     }
-    this.data.targets[target.targetKey] = fresh
-    if (sessionId) this.data.sessionToTarget[sessionId] = target.targetKey
-    this.persist()
-    return fresh
+  }
+
+  /**
+   * Observe a composer without joining another session's workspace interview.
+   * @param sessionId - Conversation being displayed.
+   * @param target - Resolved workspace document.
+   * @param mode - Workflow mode to use for an unbound conversation.
+   * @returns A bound snapshot, or an ephemeral idle snapshot without reading the document.
+   */
+  observeSession(sessionId: string, target: ResolvedPrdTarget, mode: InterviewMode): InterviewReadSnapshot {
+    const bound = this.getBySession(sessionId)
+    if (bound?.targetKey === target.targetKey) return this.reconcileWithDisk({ ...bound, sessionId })
+    return this.projectSnapshot(this.emptyTarget(sessionId, target, mode), false)
   }
 
   /**
@@ -360,8 +381,11 @@ export class InterviewStore {
     prdMarkdown: string
     diff: PrdDiffSummary
   } {
+    return this.projectSnapshot(record, existsSync(record.prdAbsolutePath))
+  }
+
+  private projectSnapshot(record: StoredTargetRecord, prdExists: boolean) {
     let working = record
-    const prdExists = existsSync(working.prdAbsolutePath)
     let prdMarkdown = ''
     let prdSha256: string | null = null
     let prdUpdatedAt: number | null = null

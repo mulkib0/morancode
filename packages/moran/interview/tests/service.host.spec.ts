@@ -320,6 +320,35 @@ describe('InterviewService confinement, approval, stale conflict, and deduplicat
     }
   })
 
+  it('does not join an existing interview when a new chat observes the same workspace', async () => {
+    const ws = makeTempDir('svc-passive-')
+    const h = await createServiceHarness({ cwd: ws })
+    try {
+      const request = { sessionId: 'sess-1', workspaceRoot: ws }
+      await h.service.start({ ...request, sessionId: 'other' })
+      const original = await h.service.savePrd({
+        ...request, sessionId: 'other',
+        markdown: '# Original\n## 요구사항\n- **R1. 공개**: 확인한 뒤 공개\n## 완료 기준\n- **C1** (R1): 공개 확인\n',
+      })
+      expect(original.state.phase).toBe('review')
+      const idle = await h.service.getState(request)
+      expect(idle.state).toMatchObject({ sessionId: 'sess-1', phase: 'idle', toolLocked: false, prdExists: false })
+      expect(idle.prdMarkdown).toBe('')
+      expect(new InterviewStore(h.stateRoot).getBySession('sess-1')).toBeUndefined()
+      expect(h.checkToolAllowed('write')).toBeUndefined()
+      const resumed = await h.service.getState({ ...request, sessionId: 'other' })
+      expect(resumed.state.phase).toBe('review')
+      expect(resumed.prdMarkdown).toBe(original.prdMarkdown)
+      await h.runPreStep('/interview 새 요구사항 정리')
+      expect(h.checkToolAllowed('write')).toBeDefined()
+      await h.runPreStep('/interview off')
+      expect((await h.service.getState(request)).state.phase).toBe('idle')
+      expect(h.checkToolAllowed('write')).toBeUndefined()
+    } finally {
+      await h.dispose()
+    }
+  })
+
   it('enforces approval SHA checks, unlocks on design-only finish, detects stale external edits, and deduplicates sends', async () => {
     const ws = makeTempDir('svc-flow-')
     const h = await createServiceHarness({ cwd: ws })
@@ -387,6 +416,13 @@ describe('InterviewService confinement, approval, stale conflict, and deduplicat
       expect(h.checkToolAllowed('write')).toBeUndefined()
       expect(h.promptCalls).toHaveLength(0)
 
+      const revision = {
+        sessionId: 'sess-1', workspaceRoot: ws, topic: '공개', question: '언제 공개할까요?', answer: '확인 후',
+        origin: 'userAnswer', status: 'revised',
+      } as const
+      const afterFinish = await h.service.recordDecision(revision)
+      expect(afterFinish.state).toMatchObject({ phase: 'done', toolLocked: false })
+
       // External edit after approval flips phase to stale and blocks prepare/send.
       const editedDisk = `${draft}- **R2. 별점 제외** [사용자 답 · 기준: C2]: 숫자 별점 대신 한 줄 소감만 저장\n`
       writeFileSync(join(ws, 'PRD.md'), editedDisk, 'utf8')
@@ -428,6 +464,9 @@ describe('InterviewService confinement, approval, stale conflict, and deduplicat
       expect(h.promptCalls[0]?.text).toContain('어떤 장면이 가장 인상 깊었나요?')
       expect(h.promptCalls[0]?.text).toContain('- 공개 랭킹')
       expect(h.promptCalls[0]?.text).not.toContain('R2 (별점 제외)')
+
+      const afterDispatch = await h.service.recordDecision({ ...revision, decisionId: 'D1' })
+      expect(afterDispatch.state).toMatchObject({ phase: 'implementing', toolLocked: false })
 
       const duplicateSend = await h.service.sendImplementation({
         sessionId: 'sess-1',

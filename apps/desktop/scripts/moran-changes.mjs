@@ -128,4 +128,7 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'feature', title: '모란월드 다섯 구역 확장 마을(분수 광장·노을 들판·등대 포구·별빛 숲·벚꽃 온천섬) 탐험·배 이동·마을 지도 적용' },
   { kind: 'feature', title: '질문 기반 설계·명시적 PRD.md 승인·구현 범위 선택을 지원하는 인터뷰(@morancode/interview) 플러그인 추가' },
   { kind: 'feature', title: '입력창의 구름섬에서 모모와 인터뷰를 시작하고 질문에 답하거나 설계서를 검토할 수 있어요' },
+  { kind: 'fix', title: '같은 폴더에 새 대화를 열어도 이전 대화의 인터뷰와 코드 수정 잠금이 따라오지 않도록 수정' },
+  { kind: 'fix', title: '대화 상단에서 인터뷰를 시작할 때도 작성 중인 주제와 첨부 파일을 함께 전송' },
+  { kind: 'fix', title: '구현 중이거나 마친 인터뷰의 답변을 고쳐도 진행 단계와 잠금 상태를 유지' },
 ])

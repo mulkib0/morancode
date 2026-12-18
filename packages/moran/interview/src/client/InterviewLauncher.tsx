@@ -6,7 +6,7 @@
 import { useState } from 'react'
 import { IconChevronDownOutlineRegular, IconQuestionOutlineRegular, IconPlanOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { useClientSnapshot, type InterviewClientService } from './service.ts'
 import css from './InterviewPanel.module.css'
 
@@ -19,6 +19,29 @@ export interface InterviewLauncherInjected {
 type StatusProps = PropsRuntime<'conversation.input.left'> & PropsLocale<'moran-interview'> & InterviewLauncherInjected
 type DraftProps = PropsRuntime<'conversation.input.right'> & PropsLocale<'moran-interview'> & InterviewLauncherInjected
 type HeaderProps = PropsRuntime<'conversation.session.header.actions'> & PropsLocale<'moran-interview'> & InterviewLauncherInjected
+
+/**
+ * Start from the live draft through the normal input pipeline, or ask an opening question.
+ * @param props - Composer actions and interview service for this session.
+ * @param input - Draft revision captured at render.
+ * @param cwd - Workspace of the current conversation.
+ */
+export function startInterview(
+  { sessionId, inputActions, service }: Pick<HeaderProps, 'sessionId' | 'inputActions' | 'service'>,
+  input: InputState,
+  cwd?: string,
+): void {
+  if (input.draft.trim() || input.attachmentIds.length > 0) {
+    // Prefix the live document rather than flattening its quotes, references or attachments.
+    if (!/^\s*\/interview(?:\s|$)/u.test(input.draft)
+      && !inputActions.insertText('/interview ', { start: 0, end: 0, draftRev: input.draftRev })) return
+    inputActions.submit()
+    return
+  }
+  void service.start({
+    sessionId, ...(cwd ? { workspaceRoot: cwd } : {}), mode: 'general', startTurn: true,
+  }).catch(() => { /* The composer surfaces RPC errors. */ })
+}
 
 /**
  * Open the decision list from the compact status button, without starting another turn.
@@ -82,7 +105,8 @@ export function InterviewDraft({ sessionId, t, useSession, useAccess, service }:
  * @param props - slot runtime, locale translator, and injected interview service.
  */
 export function InterviewHeaderButton(props: HeaderProps): React.JSX.Element | null {
-  const { sessionId, useSessions, useAccess, useSession, t, service } = props
+  const { sessionId, useSessions, useAccess, useSession, useInput, t, service } = props
+  const input = useInput(s => s)
   const cwd = useSessions(sessions => sessions.byId[sessionId]?.cwd)
   const snapshot = useClientSnapshot(service.store)
   const current = snapshot.bySession[sessionId]
@@ -97,17 +121,10 @@ export function InterviewHeaderButton(props: HeaderProps): React.JSX.Element | n
       <button
         type="button"
         className={css.headerBtn}
-        disabled={snapshot.busy || running}
+        disabled={snapshot.busy || running || input.phase !== 'plain'}
         title={t('launcher.heroHint')}
         data-testid="moran-interview-header-start"
-        onClick={() => {
-          void service.start({
-            sessionId,
-            ...(cwd ? { workspaceRoot: cwd } : {}),
-            mode: 'general',
-            startTurn: true,
-          }).catch(() => { /* The composer surfaces RPC errors. */ })
-        }}
+        onClick={() => { startInterview(props, input, cwd) }}
       >
         <span>{t('launcher.start')}</span>
       </button>

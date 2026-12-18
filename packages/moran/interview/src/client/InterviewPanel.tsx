@@ -5,6 +5,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
+import { startInterview } from './InterviewLauncher.tsx'
 import { CloudIsland } from './CloudIsland.tsx'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import { createPortal } from 'react-dom'
@@ -104,18 +105,6 @@ export function InterviewPanel(props: DockProps): React.JSX.Element | null {
 
   if (!current || (phase === 'idle' && !current.state.prdExists && current.state.decisions.length === 0)) {
     if (variant !== 'hero' || !input) return snapshot.error ? <div className={css.errBox} role="alert">{snapshot.error}</div> : null
-    const start = (): void => {
-      if (input.draft.trim() || input.attachmentIds.length > 0) {
-        // Prefix the live document rather than flattening its quotes, references or attachments.
-        if (!/^\s*\/interview(?:\s|$)/u.test(input.draft)
-          && !inputActions.insertText('/interview ', { start: 0, end: 0, draftRev: input.draftRev })) return
-        inputActions.submit()
-        return
-      }
-      void service.start({
-        sessionId, ...(cwd ? { workspaceRoot: cwd } : {}), mode: 'general', startTurn: true,
-      }).catch(() => { /* The alert below shows the RPC failure. */ })
-    }
     return (
       <>
         <CloudIsland
@@ -125,7 +114,7 @@ export function InterviewPanel(props: DockProps): React.JSX.Element | null {
           pose="invite"
           disabled={locked || running || snapshot.busy || input.phase !== 'plain'}
           testId="moran-interview-hero-start"
-          onClick={start}
+          onClick={() => { startInterview({ sessionId, inputActions, service }, input, cwd) }}
         />
         {snapshot.error && <div className={css.errBox} role="alert">{snapshot.error}</div>}
       </>
