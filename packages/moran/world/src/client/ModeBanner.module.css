@@ -1,0 +1,66 @@
+/* 시안 C의 밝은 구름섬 삽화와 글자색은 어두운 화면에서도 한 세트로 유지한다. */
+.banner {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  width: 100%;
+  min-height: 88px;
+  padding: 10px 24px;
+  gap: 2px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 10px;
+  background: #ddecff;
+  color: #152e50;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.banner img,
+.banner::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+}
+
+.banner img {
+  object-fit: cover;
+  object-position: center 33%;
+  transform: scaleX(-1);
+}
+
+.banner::after {
+  content: '';
+  background: linear-gradient(90deg, #eff8ff, #eff8ffed 32%, #eff8ff00 74%);
+}
+
+.banner:hover,
+.banner:focus-visible {
+  outline: 2px solid #205d9f;
+  outline-offset: -2px;
+}
+
+.name {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.hint {
+  max-width: 60%;
+  color: #385475;
+  font-size: 12px;
+  line-height: 16px;
+  text-wrap: balance;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .banner img { transition: transform 350ms; }
+  .banner:hover img { transform: scale(-1.05, 1.05); }
+}

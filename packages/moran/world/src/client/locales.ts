@@ -9,6 +9,8 @@ export const NS = 'moran-world'
 /** English baseline; every other locale mirrors its keys. */
 export const en = {
   'panel': 'MoRan Village',
+  'mode.name': 'MoRan World mode',
+  'mode.hint': 'Explore the village and complete quests',
   'top.places': 'Go to a place',
   'top.square': 'Fountain Square',
   'top.views': 'Screen layout',
@@ -159,6 +161,8 @@ export type WorldKey = keyof typeof en
 /** Korean (the adopted preview's copy). */
 export const ko: Record<WorldKey, string> = {
   'panel': '모란 마을',
+  'mode.name': '모란월드 모드',
+  'mode.hint': '마을 탐험과 미션 수행',
   'top.places': '장소 이동',
   'top.square': '분수 광장',
   'top.views': '화면 배치',
@@ -306,6 +310,8 @@ export const ko: Record<WorldKey, string> = {
 /** Simplified Chinese. */
 export const zh: Record<WorldKey, string> = {
   'panel': '墨兰村',
+  'mode.name': '墨兰世界模式',
+  'mode.hint': '探索村庄，完成任务',
   'top.places': '前往地点',
   'top.square': '喷泉广场',
   'top.views': '界面布局',
@@ -453,6 +459,8 @@ export const zh: Record<WorldKey, string> = {
 /** Japanese. */
 export const ja: Record<WorldKey, string> = {
   'panel': 'モラン村',
+  'mode.name': 'モランワールドモード',
+  'mode.hint': '村を探索してミッションに挑戦',
   'top.places': '場所を移動',
   'top.square': '噴水広場',
   'top.views': '画面レイアウト',
@@ -600,6 +608,8 @@ export const ja: Record<WorldKey, string> = {
 /** Spanish. */
 export const es: Record<WorldKey, string> = {
   'panel': 'Aldea MoRan',
+  'mode.name': 'Modo MoRan World',
+  'mode.hint': 'Explora la aldea y completa misiones',
   'top.places': 'Ir a un lugar',
   'top.square': 'Plaza de la fuente',
   'top.views': 'Disposición de pantalla',
@@ -747,6 +757,8 @@ export const es: Record<WorldKey, string> = {
 /** French. */
 export const fr: Record<WorldKey, string> = {
   'panel': 'Village MoRan',
+  'mode.name': 'Mode MoRan World',
+  'mode.hint': 'Explorez le village et accomplissez des missions',
   'top.places': 'Aller à un lieu',
   'top.square': 'Place de la fontaine',
   'top.views': 'Disposition de l’écran',
@@ -894,6 +906,8 @@ export const fr: Record<WorldKey, string> = {
 /** German. */
 export const de: Record<WorldKey, string> = {
   'panel': 'MoRan-Dorf',
+  'mode.name': 'MoRan World-Modus',
+  'mode.hint': 'Dorf erkunden und Aufgaben lösen',
   'top.places': 'Zu einem Ort gehen',
   'top.square': 'Brunnenplatz',
   'top.views': 'Bildschirmaufteilung',
@@ -1041,6 +1055,8 @@ export const de: Record<WorldKey, string> = {
 /** Russian. */
 export const ru: Record<WorldKey, string> = {
   'panel': 'Деревня MoRan',
+  'mode.name': 'Режим MoRan World',
+  'mode.hint': 'Исследуйте деревню и выполняйте задания',
   'top.places': 'Перейти к месту',
   'top.square': 'Площадь с фонтаном',
   'top.views': 'Расположение экрана',
@@ -1188,6 +1204,8 @@ export const ru: Record<WorldKey, string> = {
 /** Portuguese. */
 export const pt: Record<WorldKey, string> = {
   'panel': 'Vila MoRan',
+  'mode.name': 'Modo MoRan World',
+  'mode.hint': 'Explore a vila e cumpra missões',
   'top.places': 'Ir para um lugar',
   'top.square': 'Praça da fonte',
   'top.views': 'Disposição da tela',

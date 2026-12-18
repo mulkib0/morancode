@@ -32,6 +32,7 @@ import { LOTS, warpSpotOf, type PlaceId, type ResidentId, type SiteId } from './
 import { Guide } from './Guide.tsx'
 import { createPlazaLink } from './link.ts'
 import { de, en, es, fr, ja, ko, NS, pt, ru, zh } from './locales.ts'
+import { ModeBanner } from './ModeBanner.tsx'
 import { PLUGINS_PANEL_ID, WORLD_PANEL_ID } from './panels.ts'
 import plazaCss from './Plaza.module.css'
 import { WorldRailIcon } from './RailIcon.tsx'
@@ -826,10 +827,13 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
     }
     link.engine?.stop()
   }
-  const tab = (): void => {
-    if (inWorld()) { chooseView('work'); focusComposer(); return }
+  const openVillage = (): void => {
     chooseView('world')
     link.whenReady((engine) => { engine.focus() })
+  }
+  const tab = (): void => {
+    if (inWorld()) { chooseView('work'); focusComposer(); return }
+    openVillage()
   }
   // 입력창에 초점이 가면 걷기를 멈추고 말풍선을 닫는다.
   ctx.effect(() => {
@@ -977,6 +981,9 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
   // 플러그인 화면의 두 줄과 저장된 진행·전시·마지막 화면은 남는다.
   const mountVillage = (): (() => void) => {
     const offs = [
+      ctx.slots.inject('conversation.hero.modeBanner', () => ctx.slots.register({
+        name: 'conversation.hero.modeBanner', locale: NS, inject: () => ({ openVillage }),
+      }, ModeBanner)),
       ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: WORLD_PANEL_ID }, WorldPanel)),
       ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
         name: 'sidebar.panellist',
@@ -1033,7 +1040,7 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
   const townItem: TownItemInjected = {
     hooks: { on: villageOn },
     setOn: (on) => { setVillage(on) },
-    openVillage: () => { chooseView('world') },
+    openVillage,
   }
   ctx.slots.inject('plugins.item', () => ctx.slots.register({
     name: 'plugins.item', id: TOWN_ITEM, order: TOWN_ITEM_ORDER, label: () => t('panel'), locale: NS, inject: () => townItem,

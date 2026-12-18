@@ -14,7 +14,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import {
   IconAgentPresetOutlineRegular, IconChevronDownOutlineRegular, IconWarningOutlineRegular, Menu, Toast,
 } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -46,7 +46,10 @@ function moveInGrid(event: React.KeyboardEvent<HTMLButtonElement>, index: number
     default: return
   }
   event.preventDefault()
-  const target = event.currentTarget.parentElement?.children[next]
+  const grid = event.currentTarget.parentElement
+  const target = event.key === 'ArrowUp' && next < 0
+    ? grid?.previousElementSibling?.querySelector('button')
+    : grid?.children[next]
   if (target instanceof HTMLButtonElement) target.focus()
 }
 
@@ -109,6 +112,7 @@ function introStaggerMs(count: number): number {
 /** Full component props. */
 export type AgentPresetSeatProps =
   PropsRuntime<'conversation.hero.agentPreset'>
+  & PropsRenderSlots<'conversation.hero.modeBanner'>
   & PropsLocale<'settings.agentPreset'>
   & InjectFace<AgentPresetSeatInjected>
 
@@ -118,7 +122,8 @@ export type AgentPresetSeatProps =
  * @returns The chip and any pending selection refusal, or null outside the main view.
  */
 export function AgentPresetSeat({
-  sessionId, useSessionRetainInfo, load, select, dismissRefusal, introduced, resolveText, useAgentPresetSeat, useDeveloperTools, t,
+  sessionId, useSessionRetainInfo, renderSlot, load, select, dismissRefusal, introduced, resolveText,
+  useAgentPresetSeat, useDeveloperTools, t,
 }: AgentPresetSeatProps) {
   const developerTools = useDeveloperTools(value => value)
   const state = useAgentPresetSeat(snapshot => snapshot)
@@ -226,6 +231,9 @@ export function AgentPresetSeat({
           </button>
         )}
       >
+        <div className={css.banner} role="presentation">
+          {renderSlot('conversation.hero.modeBanner', { closeMenu: () => { setOpen(false) } })}
+        </div>
         <div className={css.grid} role="presentation">
           {options.map((option, index) => {
             const text = presetDisplayText(option, t, resolveText)

@@ -8,6 +8,7 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { OwnerOf } from '@deepseek-ai/dsh-client-ui-slots'
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionRetainInfo } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -58,6 +59,7 @@ function renderSeat(
   select: () => Promise<string | undefined> = () => Promise.resolve(undefined),
   session?: { id: string; retainInfo: SessionRetainInfo | undefined },
   enabled = true,
+  renderSlot: (key: 'conversation.hero.modeBanner', owner: OwnerOf<'conversation.hero.modeBanner'>) => React.ReactNode = () => null,
 ) {
   const store = createSnapshotStore<AgentPresetSeatState>({ ...SEAT_READY, ...state })
   const developerTools = createSnapshotStore(enabled)
@@ -71,6 +73,7 @@ function renderSeat(
   }
   const props = {
     ...actions,
+    renderSlot,
     sessionId: session === undefined ? undefined : SessionId(session.id),
     useDeveloperTools: bindSnapshotSelector(developerTools),
     useAgentPresetSeat: bindSnapshotSelector(store),
@@ -217,6 +220,32 @@ describe('the new-session chip', () => {
     // in for the name.
     expect(screen.getByText(en.noDescription)).toBeTruthy()
     expect(screen.getByText('mine')).toBeTruthy()
+  })
+
+  it('reaches the optional banner from either column without switching the session preset', () => {
+    const actions = renderSeat({}, undefined, undefined, false, (_key, { closeMenu }) =>
+      <button type="button" role="menuitem" onClick={closeMenu}>Village</button>)
+    const trigger = screen.getByRole('button')
+    trigger.focus()
+    fireEvent.click(trigger)
+    const [banner, left, right] = screen.getAllByRole('menuitem')
+    expect(banner?.textContent).toBe('Village')
+    const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key })
+    press('ArrowDown')
+    expect(document.activeElement).toBe(banner)
+    press('ArrowDown')
+    expect(document.activeElement).toBe(left)
+    press('ArrowRight')
+    expect(document.activeElement).toBe(right)
+    press('ArrowUp')
+    expect(document.activeElement).toBe(banner)
+    press('ArrowDown')
+    press('ArrowUp')
+    expect(document.activeElement).toBe(banner)
+    fireEvent.click(screen.getByText('Village'))
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(actions.select).not.toHaveBeenCalled()
+    expect(trigger.textContent).toContain(en.presetStandardName)
   })
 
   it('moves between illustrated modes by column and row before selecting', async () => {
