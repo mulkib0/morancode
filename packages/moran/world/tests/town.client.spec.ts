@@ -4,14 +4,14 @@ import { blocked, bothLawnsBuilt, LOTS, SHOP_SLOTS, warpSpotOf } from '../src/cl
 import { createWorldRegistry, standingBuildings, type WorldBuilding } from '../src/client/service.ts'
 import { DEFAULT_WORLD_STATE, withQuest, type WorldState } from '../src/client/state.ts'
 import {
-  computeTown, EMPTY_TOWN, folderLabel, greenhouseOf, isDefaultWorkspace, momoStep, placeList, sameTown, shopIdOf,
+  computeTown, EMPTY_TOWN, greenhouseOf, momoStep, placeList, sameTown, shopIdOf,
   workspaceIdOfShop, type TownWorkspace,
 } from '../src/client/town.ts'
 
-const folder = (id: string, createdAt: string, sessionIds: string[] = [], path = `/docs/${id}`): TownWorkspace => ({
-  workspaceId: id, path, title: id, sessionIds, createdAt,
+const folder = (id: string, createdAt: string, sessionIds: string[] = []): TownWorkspace => ({
+  workspaceId: id, title: id, sessionIds, createdAt,
 })
-const base = folder('base', '2026-01-01T00:00:00Z', ['s0'], '/docs/MoRanCode/default-workspace')
+const base: TownWorkspace = { ...folder('base', '2026-01-01T00:00:00Z', ['s0']), isDefault: true }
 const ready = <T>(items: T) => ({ items, phase: 'ready' as const })
 
 describe('computeTown', () => {
@@ -21,13 +21,8 @@ describe('computeTown', () => {
   })
 
   it('makes the default folder the workshop bench and builds no shop for it', () => {
-    const town = computeTown(ready([{ ...base, title: 'default-workspace' }]), { byId: { s0: { running: true, updatedAt: 5 } }, phase: 'ready' })
+    const town = computeTown(ready([{ ...base, title: '수업 준비' }]), { byId: { s0: { running: true, updatedAt: 5 } }, phase: 'ready' })
     expect(town).toMatchObject({ ready: true, defaultWorkspaceId: 'base', benchRunning: true, shops: [], hasStudio: false })
-    expect(isDefaultWorkspace({ path: 'C:\\Users\\t\\Documents\\MoRanCode\\default-workspace\\', title: 'x' })).toBe(true)
-    expect(isDefaultWorkspace({ path: '/docs/science', title: 'default-workspace' })).toBe(true)
-    expect(isDefaultWorkspace({ path: '/docs/science', title: 'science' })).toBe(false)
-    expect(folderLabel('default-workspace', '기본 작업 폴더')).toBe('기본 작업 폴더')
-    expect(folderLabel('과학 수업', '기본 작업 폴더')).toBe('과학 수업')
   })
 
   it('stands the three most recently used folders, placed in the order they were added', () => {

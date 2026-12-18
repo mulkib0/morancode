@@ -21,9 +21,34 @@ import {
 // Type-only: pulls the ui-conversation SlotMap merge (the hero seat).
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { AgentPresetSeatState } from './seat-store.ts'
-import { presetDisplayText, type PresetLocalizedText } from './locales.ts'
+import { PresetIllustration } from './PresetIllustration.tsx'
+import { isBuiltInPreset, presetDisplayText, type AgentPresetSettingsKey, type PresetLocalizedText } from './locales.ts'
 import { isListed, requiresCodingTools } from './settings-store.ts'
 import css from './AgentPresetSeat.module.css'
+
+const modeHints: Readonly<Partial<Record<string, AgentPresetSettingsKey>>> = {
+  standard: 'presetStandardHint',
+  ptc: 'presetPtcHint',
+  minimal: 'presetMinimalHint',
+  cordis: 'presetCordisHint',
+}
+
+// The shared Menu handles entering the grid, Home/End, activation and dismissal.
+// Within a pair of columns, vertical arrows move a whole row at a time.
+function moveInGrid(event: React.KeyboardEvent<HTMLButtonElement>, index: number) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return
+  let next: number
+  switch (event.key) {
+    case 'ArrowDown': next = index + 2; break
+    case 'ArrowUp': next = index - 2; break
+    case 'ArrowRight': next = index + 1; break
+    case 'ArrowLeft': next = index - 1; break
+    default: return
+  }
+  event.preventDefault()
+  const target = event.currentTarget.parentElement?.children[next]
+  if (target instanceof HTMLButtonElement) target.focus()
+}
 
 /* jscpd:ignore-start -- the same padlock is drawn in ui-permission-presets and desktop-model-picker;
    it moves to a shared ui-primitives product icon once one is approved. */
@@ -178,25 +203,7 @@ export function AgentPresetSeat({
       {ready && <Menu
         open={open && options.length > 0}
         onClose={() => { setOpen(false) }}
-        items={options.map((option) => {
-          const text = presetDisplayText(option, t, resolveText)
-          return {
-            id: option.id,
-            // Name and description together: the id alone never says what a
-            // preset does, which is why the roster carries display copy.
-            label: (
-              <span className={css.item}>
-                <span className={css.itemName}>{text.name}</span>
-                <span className={css.itemDesc}>{text.description ?? t('noDescription')}</span>
-              </span>
-            ),
-          }
-        })}
-        selectedId={state.current}
-        onSelect={(id) => {
-          setOpen(false)
-          void select(id)
-        }}
+        listClassName={css.picker}
         align="start"
         portal
         className={css.menuAnchor}
@@ -218,7 +225,39 @@ export function AgentPresetSeat({
               : <IconChevronDownOutlineRegular className={css.chevron} />}
           </button>
         )}
-      />}
+      >
+        <div className={css.grid} role="presentation">
+          {options.map((option, index) => {
+            const text = presetDisplayText(option, t, resolveText)
+            const mode = isBuiltInPreset(option) ? option.id : 'custom'
+            const hint = modeHints[mode]
+            const selected = option.id === state.current
+            return <button
+              key={option.id}
+              type="button"
+              role="menuitem"
+              className={css.item}
+              data-mode={mode}
+              aria-current={selected}
+              title={text.description}
+              onKeyDown={(event) => { moveInGrid(event, index) }}
+              onClick={() => {
+                setOpen(false)
+                void select(option.id)
+              }}
+            >
+              <PresetIllustration mode={mode} />
+              <span className={css.itemName}>{text.name}</span>
+              <span className={css.itemDesc}>{hint === undefined ? text.description ?? t('noDescription') : t(hint)}</span>
+              {selected && <svg aria-hidden="true" className={css.check} viewBox="0 0 16 16">
+                <circle cx="8" cy="8" r="8" fill="currentColor" />
+                <path d="m4.5 8 2.3 2.2 4.7-4.5" fill="none" stroke="var(--dsw-alias-bg-base)"
+                  strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>}
+            </button>
+          })}
+        </div>
+      </Menu>}
       {toast !== null && (
         <Toast
           key={toast.seq}

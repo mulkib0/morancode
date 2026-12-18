@@ -93,7 +93,7 @@
     model: !!js "process.env.MORAN_DESKTOP_LOCAL === '1' ? undefined : 'aux'"
 
 # ── 기본 작업 폴더 ────────────────────────────────────────────────
-# 격리 실행(검수 도구)이 문서 폴더를 MORAN_DOCUMENTS_DIR로 돌린다. 없으면 undefined라 지금처럼 OS 문서 폴더를 쓴다.
+# Desktop이 OS 문서 폴더를, 격리 실행(검수 도구)이 자기 폴더를 MORAN_DOCUMENTS_DIR로 넣는다. 없으면 undefined라 Host가 OS 문서 폴더를 찾는다.
 # base(packages/bundle/web-app/cordis.patch.yml)의 이 행에는 config가 없어 덮어도 잃는 값이 없다. 설정 화면에 없는 행이다.
 - id: workspace-controller
   config:

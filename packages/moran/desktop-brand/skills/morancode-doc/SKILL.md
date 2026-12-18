@@ -49,7 +49,7 @@ Full access asks for confirmation before it turns on. The default for new conver
 
 - App data, such as conversations, plugins, and settings: `~/.moran/accounts/<key>/desktop` per account, or `~/.moran/local/desktop` without signing in. The environment variable `MORAN_HOME` replaces `~/.moran`. `~/.moran/credentials.json` holds the sign-in; never read or print it.
 - An installation updated from an older version may also have a folder or link named `dsh` beside `desktop`.
-- A new task without a chosen folder uses `MoRanCode/default-workspace` in the Documents folder.
+- A new task without a chosen folder uses `MoRanCode/my-workspace` in the Documents folder. Installations first used on 1.0.107 or earlier keep `MoRanCode/default-workspace`.
 - Conversation download: the conversation header menu item 대화 기록 내려받기 saves a ZIP named `morancode-session-<id>.zip` with the conversation, its child conversations, and attachments. The same menu copies the conversation as Markdown.
 
 ## Deeper technical facts

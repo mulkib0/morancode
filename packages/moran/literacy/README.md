@@ -67,7 +67,7 @@ AI 리터러시 공식 호스트 플러그인이다. 수업 파일 묶음을 읽
 | `check.judgeMaxTokens` | `400` | 판정 답의 출력 토큰 상한 |
 | `check.modelJudge` | `true` | 수업 모델에게 묻는 기본 판정기를 올릴지. 끄면 다른 플러그인이 `lessonCheck.registerJudge`로 판정기를 등록해야 한다 |
 
-`<문서>`는 `MORAN_DOCUMENTS_DIR`(Desktop 격리 실행)이 있으면 그것, 없으면 `<홈>/Documents`다. 설정한 경로가 절대 경로가 아니면 행을 올릴 때 실패한다.
+`<문서>`는 `MORAN_DOCUMENTS_DIR`(Desktop이 OS 문서 폴더를 넣는다)이 있으면 그것, 없으면 `<홈>/Documents`다. 루트가 아직 없고 1.0.107까지 쓰던 자리(`MORAN_LEGACY_DOCUMENTS_DIR`)에 있으면 그 자리를 계속 쓴다. 설정한 경로가 절대 경로가 아니면 행을 올릴 때 실패한다.
 
 계정 역할은 `src/account.ts` 한 곳에서 `credentials.json`(`version: 1`, 비지 않은 `token`)의 `role` · `name` · `username` · `organization`과 연수 코드 표시 `kind`를 읽는다. 토큰은 돌려주지 않는다.
 

@@ -601,6 +601,26 @@ describe('first-use Remote', () => {
     expect(await controller.initializeDefault(signal)).toEqual(result)
   })
 
+  it('marks the default Workspace in every projection, also after a rename and beside a folder of the same name', async () => {
+    const { controller, ctx, root } = await harness()
+    const abort = new AbortController()
+    const iterator = controller.follow(abort.signal)[Symbol.asyncIterator]()
+    await nextFrame(iterator)
+    const created = (await controller.initializeDefault(abort.signal))!.workspace
+    expect(created.isDefault).toBe(true)
+    await expect(nextFrame(iterator)).resolves.toMatchObject({ type: 'upsert', workspace: { isDefault: true } })
+    await nextFrame(iterator)
+    const renamed = await controller.rename({ workspaceId: created.workspaceId, title: 'lessons' })
+    expect(renamed.workspace).toMatchObject({ title: 'lessons', isDefault: true })
+    await expect(nextFrame(iterator)).resolves.toMatchObject({ type: 'upsert', workspace: { title: 'lessons', isDefault: true } })
+    const namesake = await controller.create({ path: stageDir(root, DEFAULT_WORKSPACE_DIRECTORY) })
+    expect(namesake.workspace).not.toHaveProperty('isDefault')
+    expect(new WorkspaceFeed(ctx).baseline().items.map(item => [item.title, item.isDefault]))
+      .toEqual([[DEFAULT_WORKSPACE_DIRECTORY, undefined], ['lessons', true]])
+    abort.abort()
+    await iterator.return?.()
+  })
+
   it('skips ineligible first use and propagates preparation failures', async () => {
     const { controller, ctx, root } = await harness()
     await ctx.workspaceRegistry.create(root)

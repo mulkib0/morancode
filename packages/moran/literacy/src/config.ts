@@ -62,7 +62,8 @@ export interface LiteracySpec {
 export type LiteracyEnv = Readonly<Record<string, string | undefined>>
 
 /**
- * 비운 칸의 기본값을 정한다. 문서 폴더는 `MORAN_DOCUMENTS_DIR`(Desktop 격리 실행이 정한다)이 있으면 그것, 없으면 `<홈>/Documents`.
+ * 비운 칸의 기본값을 정한다. 문서 폴더는 `MORAN_DOCUMENTS_DIR`(Desktop이 OS 문서 폴더를, 격리 실행이 자기 폴더를 넣는다)이 있으면 그것,
+ * 없으면 `<홈>/Documents`. 루트가 아직 없고 옛 자리(`MORAN_LEGACY_DOCUMENTS_DIR`, 1.0.107까지 쓰던 `<홈>/Documents`)에 있으면 옛 자리를 계속 쓴다.
  * @param config - 검증한 설정.
  * @param env - 환경 변수.
  * @param home - 사용자 홈. 기본은 `os.homedir()`.
@@ -75,10 +76,17 @@ export function resolveLiteracySpec(config: Config, env: LiteracyEnv, home: stri
     if (value !== undefined && !isAbsolute(value)) throw new TypeError(`moran-literacy: config.${key} must be an absolute path, got ${JSON.stringify(value)}`)
   }
   const documents = env.MORAN_DOCUMENTS_DIR || join(home, 'Documents')
+  const legacy = env.MORAN_LEGACY_DOCUMENTS_DIR
+  const rootOf = (name: string): string => {
+    const root = join(documents, 'MoRanCode', name)
+    if (!legacy || existsSync(root)) return root
+    const legacyRoot = join(legacy, 'MoRanCode', name)
+    return existsSync(legacyRoot) ? legacyRoot : root
+  }
   const moranHome = config.moranHome ?? moranHomeOf(env, home)
   return {
-    lessonsRoot: config.lessonsRoot ?? join(documents, 'MoRanCode', 'lesson-plugins'),
-    studentLessonsRoot: config.studentLessonsRoot ?? join(documents, 'MoRanCode', 'lessons'),
+    lessonsRoot: config.lessonsRoot ?? rootOf('lesson-plugins'),
+    studentLessonsRoot: config.studentLessonsRoot ?? rootOf('lessons'),
     credentialsPath: join(moranHome, 'credentials.json'),
     ...config.roleOverride === undefined ? {} : { roleOverride: config.roleOverride },
   }

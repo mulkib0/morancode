@@ -42,7 +42,11 @@ describe('main.ts MoRan wiring', () => {
 
   it('로컬 모드: 계정 동작에 모드를 넘기고 Host 환경에 MORAN_DESKTOP_LOCAL을 맞춘다', () => {
     expect(main).toContain('localMode: moranLocalMode')
-    expect(main).toContain('{ ...moranHostEnvironment(hostEnvironment, moranLocalMode()), DSH_CLIENT_VERSION: desktopClientVersion() }')
+    expect(main).toContain('moranHostEnvironment(hostEnvironment, moranLocalMode())')
+  })
+
+  it('Host에 OS 문서 폴더를 넘긴다', () => {
+    expect(main).toContain("...moranDocumentsEnvironment(moranHostEnvironment(hostEnvironment, moranLocalMode()), () => app.getPath('documents'), homedir())")
   })
 
   it('제품 분석을 보내지 않는다', () => {
