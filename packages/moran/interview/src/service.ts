@@ -19,7 +19,7 @@ import type {} from '@deepseek-ai/dsh-tools'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { createInterviewTools, guardInterviewToolCall, isInterviewToolVisible } from './confinement.ts'
 import { buildImplementationPrompt, parsePrdMarkdown, sha256Hex } from './prd.ts'
-import { canonicalizeWorkspacePath, InterviewStore, isPhaseDesignLocked, resolvePrdTarget, type StoredTargetRecord } from './storage.ts'
+import { canonicalizeWorkspacePath, InterviewStore, resolvePrdTarget, type StoredTargetRecord } from './storage.ts'
 import type {
   InterviewApproveRequest,
   InterviewApproveResult,
@@ -278,13 +278,13 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
     }
   }
 
-  private resolveBoundOrExplicitTarget(req: {
+  private resolveTarget(req: {
     readonly sessionId?: string
     readonly workspaceRoot?: string
     readonly prdRelativePath?: string
     readonly mode?: InterviewMode
     readonly chapterScope?: string
-  }): StoredTargetRecord {
+  }) {
     const existingBySession = req.sessionId ? this.store.getBySession(req.sessionId) : undefined
     const mode: InterviewMode = req.mode ?? existingBySession?.mode ?? 'general'
     const rawRoot = this.resolveWorkspaceRoot(req.sessionId, req.workspaceRoot)
@@ -293,13 +293,16 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
       ?? (existingBySession && (!req.workspaceRoot || existingBySession.workspaceRoot === canonicalEffective)
         ? existingBySession.prdRelativePath
         : undefined)
-    const resolved = resolvePrdTarget(rawRoot, requestedPath, mode)
-    return this.store.ensureTarget(
-      req.sessionId ?? existingBySession?.sessionId ?? '',
-      resolved,
+    return {
+      target: resolvePrdTarget(rawRoot, requestedPath, mode),
       mode,
-      req.chapterScope ?? existingBySession?.chapterScope,
-    )
+      chapterScope: req.chapterScope ?? existingBySession?.chapterScope,
+    }
+  }
+
+  private resolveBoundOrExplicitTarget(req: InterviewStateRequest): StoredTargetRecord {
+    const { target, mode, chapterScope } = this.resolveTarget(req)
+    return this.store.ensureTarget(req.sessionId ?? '', target, mode, chapterScope)
   }
 
   private buildSystemSection(sessionId: string): string {
@@ -354,8 +357,14 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
   @Remote
   getState(req: InterviewStateRequest): Promise<InterviewReadSnapshot> {
     return promiseTry(() => {
-      const record = this.resolveBoundOrExplicitTarget(req)
-      const { state, prdMarkdown, diff } = this.store.reconcileWithDisk(record)
+      // The resident composer polls even in a normal chat. Only explicit activation
+      // may bind it to a project. Tutorial/document lookups are explicit requests.
+      if (req.sessionId && !req.prdRelativePath && req.mode !== 'tutorial') {
+        const { target, mode } = this.resolveTarget(req)
+        const { state, prdMarkdown, diff } = this.store.observeSession(req.sessionId, target, mode)
+        return { state, prdMarkdown, diff }
+      }
+      const { state, prdMarkdown, diff } = this.store.reconcileWithDisk(this.resolveBoundOrExplicitTarget(req))
       return { state, prdMarkdown, diff }
     })
   }
@@ -429,7 +438,7 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
       const updated = this.store.saveTarget({
         ...record,
         decisions,
-        phase: isPhaseDesignLocked(record.phase) ? record.phase : 'interviewing',
+        phase: record.phase === 'idle' ? 'interviewing' : record.phase,
       })
       const { state, prdMarkdown, diff } = this.store.reconcileWithDisk(updated)
       return { state, prdMarkdown, diff }

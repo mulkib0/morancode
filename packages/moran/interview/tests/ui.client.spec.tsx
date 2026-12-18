@@ -108,8 +108,8 @@ function makeSnapshot(overrides: Partial<InterviewSessionState> = {}, prdMarkdow
 }
 
 // This unit fixture supplies only the slot hooks these four components consume.
-function composer(service: PanelProps['service'], draft = '', response = '') {
-  const input = { phase: 'plain', draft, draftRev: 4, attachmentIds: [] }
+function composer(service: PanelProps['service'], draft = '', response = '', attachmentIds: string[] = []) {
+  const input = { phase: 'plain', draft, draftRev: 4, attachmentIds }
   const inputActions = { insertText: vi.fn(() => true), submit: vi.fn() }
   const setPlaceholder = vi.fn()
   const hook = <T,>(value: T) => <R,>(select: (state: T) => R) => select(value)
@@ -148,6 +148,19 @@ describe('@morancode/interview client launcher & panel UI', () => {
     expect(inputActions.submit).toHaveBeenCalledTimes(1)
     rerender(<InterviewPanel {...panel} variant="composer" />)
     expect(screen.queryByTestId('moran-interview-island')).toBeNull()
+  })
+
+  it.each([
+    ['공동 도감', [], true],
+    ['', ['photo'], true],
+    ['/interview 공동 도감', ['photo'], false],
+  ] as const)('starts a header interview through the same composer for %s', (text, attachments, shouldPrefix) => {
+    const service = createInterviewClientService(() => undefined)
+    const { props, inputActions } = composer(service, text, '', [...attachments])
+    render(<InterviewHeaderButton {...props} />)
+    fireEvent.click(screen.getByTestId('moran-interview-header-start'))
+    expect(inputActions.insertText).toHaveBeenCalledTimes(shouldPrefix ? 1 : 0)
+    expect(inputActions.submit).toHaveBeenCalledOnce()
   })
 
   it('keeps the current question, deferral, draft action and decision review available during an interview', async () => {
