@@ -231,6 +231,7 @@ export function apply(ctx: ClientContext): void {
       creatorDraft = startCreatorDraft
       const chip = scope.slots.register({
         name: 'conversation.hero.agentPreset',
+        children: { 'conversation.hero.modeBanner': { kind: 'single', scope: 'root' } },
         locale: 'settings.agentPreset',
         inject: seatInjected,
       }, AgentPresetSeat)
