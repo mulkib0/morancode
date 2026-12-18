@@ -866,6 +866,7 @@ export async function mountWorld(ctx: Context): Promise<void> {
     nothingNear: () => { say(t('notice.spaceHint')) },
     escape,
     tab,
+    openLibrary: () => { openDialog('library') },
     openPlaces: () => { openDialog('places') },
     openHelp: () => { openDialog('help') },
   }

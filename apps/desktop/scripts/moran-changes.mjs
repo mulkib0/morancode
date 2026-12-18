@@ -117,4 +117,5 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'feature', title: '새 작업의 모드 선택 메뉴에 그림과 한 줄 설명을 두 칸씩 배치' },
   { kind: 'feature', title: '플러그인 화면: 플러그인 추가 옆에 플러그인 만들기 버튼' },
   { kind: 'feature', title: '기본 작업 폴더를 문서 폴더의 MoRanCode/my-workspace로, 수업 폴더도 같은 문서 폴더로' },
+  { kind: 'feature', title: '모란 마을: 작업 탭에서는 대화 서재, 함께 보기와 마을 탭에서는 분수 광장 열기' },
 ])
