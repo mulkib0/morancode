@@ -1383,6 +1383,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     declaredBy: 'factory \'conversation.content\' (client-ui-conversation), so it exists while that definition is registered',
     occupants: [
       'experimental-client-ui-forge WorktreeToggle id \'forge-panel.worktree\'',
+      '@morancode/interview InterviewHeroChip id \'moran-interview-hero-start\'',
       '@morancode/world-greenhouse ExampleChip id \'moran-world-greenhouse-example\'',
     ],
     replaceRisk: 'none',
@@ -1614,6 +1615,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-goal GoalDock id \'goal\'',
       'experimental-client-ui-claude-code-mods Band id \'claude-code-mods\'',
       'experimental-client-ui-forge WorktreeProgress id \'forge-panel.worktree\'',
+      '@morancode/interview InterviewPanel id \'moran-interview-dock\'',
       '@morancode/literacy LessonDock id \'moran-literacy.lesson\'',
       '@morancode/literacy SubmitPanel',
     ],
@@ -2299,6 +2301,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-jobs JobListAction id \'job-list\'',
       'client-ui-sidebar-terminal AgentTerminalOpener id \'agent-terminals\'',
       'client-ui-subagent SubagentCatalogAction id \'subagent-catalog\'',
+      '@morancode/interview InterviewHeaderButton id \'moran-interview-header-action\'',
       '@morancode/literacy LessonSeeChip id \'moran-literacy.lesson-see\'',
       '@morancode/literacy StudioOpener id \'moran-literacy.studio-open\'',
       '@morancode/literacy AuthoringChip id \'moran-literacy.authoring\'',

@@ -609,6 +609,7 @@
     // MoRan: MoRanCode Desktop host plugin.
     { "path": "./packages/moran/desktop-brand/tsconfig.host.json" },
     { "path": "./packages/moran/desktop-models" },
+    { "path": "./packages/moran/interview/tsconfig.host.json" },
     { "path": "./packages/moran/literacy/tsconfig.host.json" },
     { "path": "./packages/moran/literacy-local" },
     { "path": "./packages/moran/literacy-moran-school" },
