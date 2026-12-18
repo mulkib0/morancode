@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Interview",
+    "description": "Stellt eine Frage nach der anderen, sperrt Codeänderungen bis zur Freigabe und erstellt PRD.md."
+  }
+}

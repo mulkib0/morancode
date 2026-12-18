@@ -1,0 +1,141 @@
+/* The sky and its ink stay together in both app themes, as in World’s mode picker. */
+.island {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 98px;
+  box-sizing: border-box;
+  margin-top: -8px;
+  padding: 12px 19px 12px 23px;
+  overflow: hidden;
+  border-radius: var(--dsw-radius-panel) var(--dsw-radius-panel) 0 0;
+  background: #eff8ff;
+  color: #182d4d;
+  text-align: start;
+}
+
+.scene {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: -1;
+  width: 56%;
+  background: url('./assets/mode-banner.webp') 65% 51% / cover no-repeat;
+  mask-image: linear-gradient(90deg, transparent, #000 43%);
+  pointer-events: none;
+}
+
+.message {
+  flex: 1;
+  min-width: 0;
+  max-width: 47%;
+  margin-right: auto;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.message strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -.032em;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.detail {
+  margin-top: 4px;
+  color: #425e80;
+  font-size: 13px;
+  line-height: 1.5;
+  letter-spacing: -.015em;
+}
+
+.action {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 34%;
+  min-height: 34px;
+  box-sizing: border-box;
+  border: 1px solid #ffffffc7;
+  border-radius: 18px;
+  padding: 5px 10px 5px 14px;
+  background: #243d74;
+  color: white;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 18px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  box-shadow: 0 2px 8px #122d672d;
+}
+
+.action svg { flex: none; }
+.action:disabled { opacity: .65; cursor: default; }
+.action:hover:not(:disabled) { filter: brightness(1.1); }
+.action:focus-visible { outline: 2px solid #182d4d; outline-offset: 2px; }
+
+.character {
+  position: relative;
+  flex: 0 0 24%;
+  height: 74px;
+  align-self: flex-end;
+  pointer-events: none;
+}
+
+.momo {
+  position: absolute;
+  bottom: -12px;
+  left: clamp(0px, 1.8cqi, 18px);
+  width: 95px;
+  height: 95px;
+  background: url('./assets/momo-wave.webp') 50% 50% / 300% 100% no-repeat;
+  filter: drop-shadow(0 0 1px white) drop-shadow(0 2px 3px #1c33598c);
+}
+
+.island[data-pose="review"] .momo { background-position-x: 100%; }
+.island[data-pose="ask"] .message strong { font-size: 15px; }
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .island:hover .momo { animation: wave .86s steps(1, end) both; }
+  .action svg { transition: transform .17s; }
+  .action:hover:not(:disabled) svg { transform: translateX(2px); }
+}
+
+@keyframes wave {
+  0%, 88% { background-position-x: 0; }
+  15%, 50% { background-position-x: 50%; }
+  32%, 66%, 100% { background-position-x: 100%; }
+}
+
+@container (max-width: 555px) {
+  .character { flex-basis: 20%; }
+  .momo { width: 87px; height: 87px; left: auto; right: 0; }
+  .message { max-width: 52%; }
+  .message strong { font-size: 14.5px; }
+  .detail { font-size: 12px; }
+  .scene { width: 49%; }
+  .action { padding: 4px 8px 4px 12px; gap: 4px; font-size: 12.5px; }
+}
+
+@container (max-width: 440px) {
+  .message { flex-basis: 100%; max-width: 68%; margin-bottom: 38px; }
+  .message strong { font-size: 13.5px; }
+  .detail { font-size: 11.5px; }
+  .action { position: absolute; bottom: 10px; left: 20px; max-width: 63%; min-height: 29px; padding: 4px 10px; font-size: 12px; }
+  .action svg { display: none; }
+  .character { flex-basis: 28%; }
+  .momo { width: min(87px, 32cqi); height: min(87px, 32cqi); }
+  .scene { width: 48%; background-position: 74% 35%; mask-image: linear-gradient(90deg, transparent, #000 53%); }
+}

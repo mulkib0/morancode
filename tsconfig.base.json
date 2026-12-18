@@ -422,6 +422,9 @@
       "@deepseek-ai/dsh-message-quotes/client": ["./packages/session/message-quotes/src/client/index.ts"],
       "@deepseek-ai/dsh-ptc-runtime-node/configuration": ["./packages/ptc-runtime/ptc-runtime-node/src/configuration.ts"],
       // Fork packages under packages/moran use the @morancode scope, which the generator does not map.
+      "@morancode/interview": ["./packages/moran/interview/src"],
+      "@morancode/interview/client": ["./packages/moran/interview/src/client/index.ts"],
+      "@morancode/interview/types": ["./packages/moran/interview/src/types.ts"],
       "@morancode/literacy": ["./packages/moran/literacy/src"],
       "@morancode/literacy/classroom": ["./packages/moran/literacy/src/classroom/index.ts"],
       "@morancode/literacy/types": ["./packages/moran/literacy/src/types.ts"],

@@ -350,6 +350,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@morancode/desktop-models` | no | MoRanCode Desktop: MoRan gateway LLM adapter and the app-owned profile layer (moran.patch.yml) |
 | `@morancode/desktop-shell` | no | MoRanCode Desktop: sidebar slot owner replacing ui-sidebar |
 | `@morancode/desktop-theme` | no | MoRanCode Desktop: theme token overrides and the KoPub and Fredoka font faces |
+| `@morancode/interview` | yes | Ask one focused question at a time, lock code edits before approval, and pass approved PRD.md requirements into implementation |
 | `@morancode/literacy-local` | yes | MoRanCode Desktop: file-backed AI literacy classroom provider for development, tests, and serverless teacher-to-student runs on one computer |
 | `@morancode/literacy-moran-school` | yes | MoRanCode Desktop: moran.school HTTP provider of the AI literacy classroom service |
 | `@morancode/world` | no | MoRanCode Desktop: the fountain square above the work area, its view switch, the sidebar first-steps section, and the vibe-coding tutorial |

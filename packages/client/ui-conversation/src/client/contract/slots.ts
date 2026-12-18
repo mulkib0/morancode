@@ -324,6 +324,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
      * the document body because the docked composer contains them.
      */
     'conversation.input.overlay': { kind: 'list'; scope: 'session' }
+    /** In-flow rows inside the card above the editor. Empty contributions reserve no space. */
+    'conversation.input.banner': { kind: 'list'; scope: 'session'; owner: InputControlOwnerProps & Pick<ComposerBarOwnerProps, 'variant'> }
     /**
      * Ambient entries below the composer card; fixed overlays must portal to the document body
      * because the docked composer contains them.
@@ -683,7 +685,7 @@ export interface InputActivityOwnerProps extends InputControlOwnerProps {
 export type ComposerBarProps =
   PropsRuntime<'conversation.composer.bar'>
   & PropsRenderSlots<
-    | 'conversation.input.attachments' | 'conversation.input.overlay'
+    | 'conversation.input.attachments' | 'conversation.input.overlay' | 'conversation.input.banner'
     | 'conversation.input.permission'
     | 'conversation.input.left' | 'conversation.input.plan'
     | 'conversation.input.right' | 'conversation.input.model' | 'conversation.input.activity'
