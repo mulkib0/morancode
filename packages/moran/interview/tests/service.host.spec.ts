@@ -339,10 +339,16 @@ describe('InterviewService confinement, approval, stale conflict, and deduplicat
       const resumed = await h.service.getState({ ...request, sessionId: 'other' })
       expect(resumed.state.phase).toBe('review')
       expect(resumed.prdMarkdown).toBe(original.prdMarkdown)
+      const joined = await h.service.start({ ...request, startTurn: true })
+      expect(joined.state.phase).toBe('review')
+      expect(h.promptCalls).toHaveLength(0)
+      expect((await h.service.reset(request)).state.phase).toBe('idle')
+      expect((await h.service.getState({ ...request, sessionId: 'other' })).state.phase).toBe('review')
       await h.runPreStep('/interview 새 요구사항 정리')
       expect(h.checkToolAllowed('write')).toBeDefined()
       await h.runPreStep('/interview off')
       expect((await h.service.getState(request)).state.phase).toBe('idle')
+      expect((await h.service.getState({ ...request, sessionId: 'other' })).state.phase).toBe('review')
       expect(h.checkToolAllowed('write')).toBeUndefined()
     } finally {
       await h.dispose()
@@ -465,6 +471,11 @@ describe('InterviewService confinement, approval, stale conflict, and deduplicat
       expect(h.promptCalls[0]?.text).toContain('- 공개 랭킹')
       expect(h.promptCalls[0]?.text).not.toContain('R2 (별점 제외)')
 
+      const joined = await h.service.start({ sessionId: 'second', workspaceRoot: ws, startTurn: true })
+      expect(joined.state).toMatchObject({ phase: 'implementing', toolLocked: false })
+      expect(h.promptCalls).toHaveLength(1)
+      await h.service.reset({ sessionId: 'second', workspaceRoot: ws })
+      expect(h.checkToolAllowed('write')).toBeUndefined()
       const afterDispatch = await h.service.recordDecision({ ...revision, decisionId: 'D1' })
       expect(afterDispatch.state).toMatchObject({ phase: 'implementing', toolLocked: false })
 
