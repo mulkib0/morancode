@@ -127,24 +127,98 @@
   color: var(--dsw-alias-label-caption);
 }
 
-/* Menu rows carry the name over its description: the id alone never said what
-   a preset does, which is why the metadata exists. */
+.seat[aria-expanded='true'] .chevron {
+  transform: rotate(180deg);
+}
+
+.picker[role='menu'] {
+  width: min(378px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  padding: 10px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
 .item {
+  --mode-color: var(--dsw-alias-label-secondary);
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  max-width: 280px;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 105px;
+  padding: 8px;
+  border: none;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--mode-color) 7%, var(--dsw-alias-bg-base));
+  color: var(--mode-color);
+  cursor: pointer;
+  text-align: center;
+  font: inherit;
+}
+
+.item:only-child { grid-column: 1 / -1; }
+.item[data-mode='standard'] { --mode-color: #3565d9; }
+.item[data-mode='ptc'] { --mode-color: #7a50c9; }
+.item[data-mode='minimal'] { --mode-color: #0e826d; }
+.item[data-mode='cordis'] { --mode-color: #c16923; }
+
+:global(body[data-ds-dark-theme]) .item {
+  background: color-mix(in srgb, var(--mode-color) 14%, var(--dsw-alias-bg-base));
+}
+
+:global(body[data-ds-dark-theme]) .item[data-mode='standard'] { --mode-color: #8dafff; }
+:global(body[data-ds-dark-theme]) .item[data-mode='ptc'] { --mode-color: #c19dfa; }
+:global(body[data-ds-dark-theme]) .item[data-mode='minimal'] { --mode-color: #64d4b4; }
+:global(body[data-ds-dark-theme]) .item[data-mode='cordis'] { --mode-color: #ffb479; }
+
+.item[aria-current='true'],
+.item:hover {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.item:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .item > svg:first-child { transition: transform 180ms; }
+  .item:hover > svg:first-child { transform: translateY(-3px); }
+}
+
+.itemName,
+.itemDesc {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .itemName {
-  font-size: 13px;
+  margin-top: 4px;
+  font-size: 14px;
   line-height: 20px;
+  font-weight: 600;
   color: var(--dsw-alias-label-primary);
 }
 
 .itemDesc {
+  margin: 1px 0 2px;
   font-size: 12px;
   line-height: 16px;
-  color: var(--dsw-alias-label-caption);
-  white-space: normal;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.check {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 16px;
+  height: 16px;
 }

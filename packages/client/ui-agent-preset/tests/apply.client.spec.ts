@@ -23,6 +23,7 @@ import { AgentPresetSeat } from '../src/client/AgentPresetSeat.tsx'
 import type { AgentPresetSeatInjected } from '../src/client/AgentPresetSeat.tsx'
 import { AgentPresetSeatController } from '../src/client/seat-store.ts'
 import { PresetGuideDialog, presetGuide, trapPresetReaderTab } from '../src/client/PresetGuideDialog.tsx'
+import { CreatePluginButton } from '../src/client/CreatePluginButton.tsx'
 import { CreatePluginMenuItem, type CreatePluginMenuItemInjected } from '../src/client/CreatePluginMenuItem.tsx'
 import { AgentPresetSectionController } from '../src/client/section-store.ts'
 import { apply as hostApply } from '../src/index.ts'
@@ -399,6 +400,7 @@ describe('ui-agent-preset apply', () => {
           'settings.section': { kind: 'list', scope: 'root' },
           conversation: { kind: 'single', scope: 'root' },
           'plugins.add.actions': { kind: 'list', scope: 'root' },
+          'plugins.toolbar.actions': { kind: 'list', scope: 'root' },
         },
       } as never, () => null)
       declareConversation(slots)
@@ -423,8 +425,17 @@ describe('ui-agent-preset apply', () => {
       expect(uiWorkspace.starts).toHaveLength(1)
       expect(ctx.configForms.developerTools.enabled.getSnapshot()).toBe(false)
 
+      // The toolbar button shares the menu row's roster and Creator flow.
+      const toolbar = slots.entries('plugins.toolbar.actions')[0]!
+      expect(toolbar.component).toBe(CreatePluginButton)
+      const toolbarAction: Partial<CreatePluginMenuItemInjected> | undefined = toolbar.inject?.()
+      expect(toolbarAction?.hooks?.agentPresets).toBe(action.hooks.agentPresets)
+      toolbarAction?.startCreatorDraft?.()
+      expect(uiWorkspace.starts).toHaveLength(2)
+
       await feature.dispose()
       expect(slots.entries('plugins.add.actions')).toHaveLength(0)
+      expect(slots.entries('plugins.toolbar.actions')).toHaveLength(0)
     } finally {
       await ctx.fiber.dispose()
     }

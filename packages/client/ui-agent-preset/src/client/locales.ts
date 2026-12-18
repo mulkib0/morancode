@@ -14,6 +14,10 @@ export type AgentPresetSettingsKey =
   | 'sectionIntro'
   | 'setDefault'
   | 'view'
+  | 'presetStandardHint'
+  | 'presetPtcHint'
+  | 'presetMinimalHint'
+  | 'presetCordisHint'
   | 'presetStandardName'
   | 'presetStandardDescription'
   | 'presetPtcName'
@@ -30,6 +34,7 @@ export type AgentPresetSettingsKey =
   | 'close'
   | 'creatorDraft'
   | 'createPlugin'
+  | 'createPluginShort'
   | 'createPluginDescription'
   | 'createPluginChecking'
   | 'createPluginUnavailable'
@@ -49,6 +54,10 @@ export const en: Record<AgentPresetSettingsKey, string> = {
   setDefault: 'Set as new task default',
   view: 'View configuration',
 
+  presetStandardHint: 'Code, files, and search',
+  presetPtcHint: 'Batch tasks and results',
+  presetMinimalHint: 'Terminal-based tasks',
+  presetCordisHint: 'Build plugins and modes',
   presetStandardName: 'Standard mode',
   presetStandardDescription:
     'Work with code, files, and information. Suitable for most tasks, with search, editing, terminal commands, and other tools available as needed.',
@@ -74,6 +83,7 @@ export const en: Record<AgentPresetSettingsKey, string> = {
 
   creatorDraft: 'Let the agent help me create a preset',
   createPlugin: 'Let the agent create a plugin',
+  createPluginShort: 'Create plugin',
   createPluginDescription: 'Enter Creator mode and make your own MoRanCode plugin',
   createPluginChecking: 'Checking whether Creator mode is available',
   createPluginUnavailable: 'Temporarily unavailable. Reopen this menu to retry',
@@ -95,6 +105,10 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
   setDefault: '设为新任务默认',
   view: '查看配置',
 
+  presetStandardHint: '编程、文件编辑和搜索',
+  presetPtcHint: '批量处理并整理结果',
+  presetMinimalHint: '以终端操作为主',
+  presetCordisHint: '创建插件和模式',
   presetStandardName: '标准模式',
   presetStandardDescription: '处理代码、文件和资料，适合大多数任务。Agent 会按需使用检索、编辑和终端等工具。',
   presetPtcName: 'PTC 模式',
@@ -116,6 +130,7 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
 
   creatorDraft: '让 Agent 帮我创建预设模式',
   createPlugin: '让 Agent 创建插件',
+  createPluginShort: '创建插件',
   createPluginDescription: '进入创造模式，制作属于你的 MoRanCode 插件',
   createPluginChecking: '正在确认创造模式是否可用',
   createPluginUnavailable: '暂时不可用，请重新打开菜单重试',
@@ -141,6 +156,10 @@ export const ja = {
   'nav': 'エージェントプリセット',
   'setDefault': '新しいタスクの既定に設定',
   'view': '設定を表示',
+  presetStandardHint: 'コード・ファイル編集・検索',
+  presetPtcHint: '一括処理と結果の整理',
+  presetMinimalHint: 'ターミナル中心の作業',
+  presetCordisHint: 'プラグインとモードの作成',
   'presetStandardName': '標準モード',
   'presetStandardDescription': 'コード、ファイル、情報を扱います。検索、編集、ターミナルコマンドなどのツールを必要に応じて利用でき、ほとんどのタスクに適しています。',
   'presetPtcName': 'PTC モード',
@@ -157,6 +176,7 @@ export const ja = {
   'close': '閉じる',
   'creatorDraft': 'エージェントにプリセット作成を手伝ってもらう',
   'createPlugin': 'エージェントにプラグインを作成してもらう',
+  'createPluginShort': 'プラグインを作成',
   'createPluginDescription': 'クリエイターモードに入り、独自の MoRanCode プラグインを作成',
   'createPluginChecking': 'クリエイターモードが利用可能か確認中',
   'createPluginUnavailable': '一時的に利用できません。このメニューを開き直して再試行してください',
@@ -177,6 +197,10 @@ export const es = {
   setDefault: 'Establecer como nueva tarea predeterminada',
   view: 'Ver configuración',
 
+  presetStandardHint: 'Código, archivos y búsqueda',
+  presetPtcHint: 'Tareas por lotes y resúmenes',
+  presetMinimalHint: 'Trabajo en la terminal',
+  presetCordisHint: 'Crear plugins y modos',
   presetStandardName: 'Modo estándar',
   presetStandardDescription:
     'Trabaje con código, archivos e información. Adecuado para la mayoría de las tareas, con búsqueda, edición, comandos de terminal y otras herramientas disponibles según sea necesario.',
@@ -202,6 +226,7 @@ export const es = {
 
   creatorDraft: 'Deja que el agente me ayude a crear un preset',
   createPlugin: 'Deje que el agente cree un complemento',
+  createPluginShort: 'Crear complemento',
   createPluginDescription: 'Ingrese al modo Creador y cree su propio complemento MoRanCode',
   createPluginChecking: 'Comprobando si el modo Creador está disponible',
   createPluginUnavailable: 'Temporalmente no disponible. Vuelve a abrir este menú para volver a intentarlo.',
@@ -223,6 +248,10 @@ export const fr = {
   setDefault: 'Définir comme nouvelle tâche par défaut',
   view: 'Afficher la configuration',
 
+  presetStandardHint: 'Code, fichiers et recherche',
+  presetPtcHint: 'Traitement par lots',
+  presetMinimalHint: 'Travail en terminal',
+  presetCordisHint: 'Créer des plugins et modes',
   presetStandardName: 'Mode standard',
   presetStandardDescription:
     'Travaillez avec du code, des fichiers et des informations. Convient à la plupart des tâches, avec recherche, édition, commandes de terminal et autres outils disponibles selon les besoins.',
@@ -248,6 +277,7 @@ export const fr = {
 
   creatorDraft: "Laissez l'agent m'aider à créer un préréglage",
   createPlugin: "Laissez l'agent créer un plugin",
+  createPluginShort: 'Créer un plugin',
   createPluginDescription: 'Entrez en mode Créateur et créez votre propre plugin MoRanCode',
   createPluginChecking: 'Vérifier si le mode Créateur est disponible',
   createPluginUnavailable: 'Temporairement indisponible. Rouvrez ce menu pour réessayer',
@@ -269,6 +299,10 @@ export const de = {
   setDefault: 'Als Standard für neue Aufgabe festlegen',
   view: 'Konfiguration anzeigen',
 
+  presetStandardHint: 'Code, Dateien und Suche',
+  presetPtcHint: 'Stapelverarbeitung',
+  presetMinimalHint: 'Arbeit im Terminal',
+  presetCordisHint: 'Plugins und Modi erstellen',
   presetStandardName: 'Standardmodus',
   presetStandardDescription:
     'Arbeiten Sie mit Code, Dateien und Informationen. Geeignet für die meisten Aufgaben, da bei Bedarf Suche, Bearbeitung, Terminalbefehle und andere Tools verfügbar sind.',
@@ -294,6 +328,7 @@ export const de = {
 
   creatorDraft: 'Lassen Sie sich vom Agenten beim Erstellen einer Voreinstellung helfen',
   createPlugin: 'Lassen Sie den Agenten ein Plugin erstellen',
+  createPluginShort: 'Plugin erstellen',
   createPluginDescription: 'Wechseln Sie in den Erstellermodus und erstellen Sie Ihr eigenes MoRanCode-Plugin',
   createPluginChecking: 'Prüfen, ob der Creator-Modus verfügbar ist',
   createPluginUnavailable: 'Vorübergehend nicht verfügbar. Öffnen Sie dieses Menü erneut, um es erneut zu versuchen',
@@ -315,6 +350,10 @@ export const ru = {
   setDefault: 'Установить в качестве новой задачи по умолчанию',
   view: 'Посмотреть конфигурацию',
 
+  presetStandardHint: 'Код, файлы и поиск',
+  presetPtcHint: 'Пакетная обработка',
+  presetMinimalHint: 'Работа в терминале',
+  presetCordisHint: 'Создание плагинов и режимов',
   presetStandardName: 'Стандартный режим',
   presetStandardDescription:
     'Работайте с кодом, файлами и информацией. Подходит для большинства задач, с поиском, редактированием, командами терминала и другими инструментами, доступными по мере необходимости.',
@@ -340,6 +379,7 @@ export const ru = {
 
   creatorDraft: 'Позвольте агенту помочь мне создать пресет',
   createPlugin: 'Позвольте агенту создать плагин',
+  createPluginShort: 'Создать плагин',
   createPluginDescription: 'Войдите в режим Creator и создайте свой собственный плагин MoRanCode.',
   createPluginChecking: 'Проверка доступности режима Creator',
   createPluginUnavailable: 'Временно недоступен. Откройте это меню еще раз, чтобы повторить попытку.',
@@ -361,6 +401,10 @@ export const pt = {
   setDefault: 'Definir como nova tarefa padrão',
   view: 'Ver configuração',
 
+  presetStandardHint: 'Código, arquivos e busca',
+  presetPtcHint: 'Tarefas em lote e resumos',
+  presetMinimalHint: 'Trabalho no terminal',
+  presetCordisHint: 'Criar plugins e modos',
   presetStandardName: 'Modo padrão',
   presetStandardDescription:
     'Trabalhe com código, arquivos e informações. Adequado para a maioria das tarefas, com pesquisa, edição, comandos de terminal e outras ferramentas disponíveis conforme necessário.',
@@ -386,6 +430,7 @@ export const pt = {
 
   creatorDraft: 'Deixe o agente me ajudar a criar uma predefinição',
   createPlugin: 'Deixe o agente criar um plugin',
+  createPluginShort: 'Criar plug-in',
   createPluginDescription: 'Entre no modo Criador e crie seu próprio plug-in MoRanCode',
   createPluginChecking: 'Verificando se o modo Criador está disponível',
   createPluginUnavailable: 'Temporariamente indisponível. Reabra este menu para tentar novamente',
