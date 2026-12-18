@@ -13,7 +13,9 @@ import type {
   CoachProps, TutorialDialogKind, TutorialDialogProps, TutorialGuideProps,
 } from '../src/client/tutorial/contract.ts'
 import { Book, observations } from '../src/client/tutorial/Book.tsx'
-import { STEPS } from '../src/client/tutorial/course.ts'
+import { STEPS, stepIndexOf } from '../src/client/tutorial/course.ts'
+import { InterviewLivePractice, type InterviewLivePracticeProps } from '../src/client/tutorial/InterviewLivePractice.tsx'
+import { InterviewSimPractice, type InterviewSimPracticeProps } from '../src/client/tutorial/InterviewSimPractice.tsx'
 import { TUTORIAL_DICTS, type TutorialKey } from '../src/client/tutorial/locales/index.ts'
 import { DEFAULT_TUTORIAL_STATE, type TutorialState } from '../src/client/tutorial/state.ts'
 import { INITIAL_LIVE, type TutorialLive } from '../src/client/tutorial/talk.ts'
@@ -48,6 +50,9 @@ const ACTIONS = [
   'openInBrowser', 'confirmStep', 'exhibit', 'clearTrouble', 'nextChapter', 'openGallery', 'closeDialog',
   'refreshPreview', 'refreshEnv', 'gitInspect', 'gitPrepare', 'gitCommit', 'gitCompare', 'vercelDeploy', 'vercelVerify',
   'supabaseProvision', 'supabaseAudit', 'sendCoachPrompt', 'recordPreviewEvent', 'updateLive',
+  'completeIntroSkill', 'updateSimInterview', 'refreshInterview', 'toggleInterviewPlugin',
+  'startLiveInterview', 'openLiveInterviewReview', 'approveLivePrd', 'finishLiveDesignOnly',
+  'handoffLivePrdToCh6', 'sendApprovedPrdImplementation', 'dismissV2Notice',
 ] as const
 const actions = () => Object.fromEntries(ACTIONS.map(name => [name, vi.fn()])) as Record<typeof ACTIONS[number], ReturnType<typeof vi.fn>>
 
@@ -135,27 +140,27 @@ describe('school guide studio', () => {
   })
 
   it('checks permissions, rejects an early publication, and requires both filters', () => {
-    const { fn, update } = coach({ track: 'sim', step: 18 })
+    const { fn, update } = coach({ track: 'sim', step: stepIndexOf('permission') })
     fireEvent.click(button('누구나'))
     fireEvent.click(button('설정하고 다시 배포하기'))
     expect(fn.practice).not.toHaveBeenCalled()
     fireEvent.click(button('선생님만'))
     fireEvent.click(button('설정하고 다시 배포하기'))
     expect(fn.practice).toHaveBeenLastCalledWith({}, true)
-    update({ step: 20 })
+    update({ step: stepIndexOf('approve') })
     fireEvent.click(button('연못 기록 승인'))
     expect(fn.practice).toHaveBeenCalledTimes(1)
     fireEvent.click(button('화단 기록 승인'))
     expect(fn.practice).toHaveBeenLastCalledWith({ approved: 1 }, true)
-    update({ step: 24 })
+    update({ step: stepIndexOf('explore') })
     fireEvent.click(button('봄'))
     expect(fn.practice).toHaveBeenLastCalledWith({ zone: -1, season: 0 }, false)
-    update({ step: 24, atlas: { ...active.atlas, season: 0 } })
+    update({ step: stepIndexOf('explore'), atlas: { ...active.atlas, season: 0 } })
     fireEvent.click(screen.getByRole('button', { name: /^화단/ }))
     expect(fn.practice).toHaveBeenLastCalledWith({ zone: 0, season: 0 }, true)
   })
 
-  it('switches between live and simulation tracks and renders RealAppFrame & step-19 deploy gate', () => {
+  it('switches between live and simulation tracks and renders RealAppFrame & permission deploy gate', () => {
     const { fn, update } = coach(
       { step: 1, appPath: '/work/school-bio-atlas/index.html', track: 'live' },
       {
@@ -171,7 +176,7 @@ describe('school guide studio', () => {
     expect(fn.setTrack).toHaveBeenLastCalledWith('sim')
 
     update({
-      step: 18,
+      step: stepIndexOf('permission'),
       live: {
         ...active.live,
         classId: '11111111-1111-4111-8111-111111111111',
@@ -179,6 +184,100 @@ describe('school guide studio', () => {
       },
     })
     expect((button(t('tutorial.live.confirmSupabaseReady')) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('renders Ch5 simulated and live interview flows, memo guidance above input, and v2 completer notice', () => {
+    const updateSimInterview = vi.fn()
+    const practice = vi.fn()
+    const view = render(
+      <InterviewSimPractice
+        {...partial<InterviewSimPracticeProps>({
+          t,
+          state: { ...active, track: 'sim', step: stepIndexOf('interview') },
+          stepKey: 'interview',
+          practice,
+          updateSimInterview,
+        })}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(t('tutorial.interview.visOptTeacherOnly')) }))
+    expect(updateSimInterview).toHaveBeenLastCalledWith(
+      expect.objectContaining({ visibilityAnswer: t('tutorial.interview.visOptTeacherOnly'), currentQuestion: 2 }),
+    )
+
+    view.rerender(
+      <InterviewSimPractice
+        {...partial<InterviewSimPracticeProps>({
+          t,
+          state: {
+            ...active,
+            track: 'sim',
+            step: stepIndexOf('interview'),
+            simInterview: { ...active.simInterview, currentQuestion: 2, visibilityAnswer: '교사 승인 전 비공개' },
+          },
+          stepKey: 'interview',
+          practice,
+          updateSimInterview,
+        })}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(t('tutorial.interview.memoOptAction')) }))
+    expect(updateSimInterview).toHaveBeenLastCalledWith(
+      expect.objectContaining({ memoChoice: 'action', memoText: '무엇을 하고 있었나요?', currentQuestion: 3 }),
+    )
+    cleanup()
+
+    const { fn } = coach({ v2CompleterNeedsCh5: true, step: stepIndexOf('introSkill') })
+    expect(screen.getByText(t('tutorial.v2.completerNotice'))).toBeTruthy()
+    fireEvent.click(button(t('dialog.close')))
+    expect(fn.dismissV2Notice).toHaveBeenCalledTimes(1)
+    cleanup()
+
+    const data = { ...active.atlas, photo: 'bird' as const, place: 0, memo: '' }
+    render(<Book t={t} data={data} full memoGuidance="어떤 색과 무늬가 보이나요?" showDistinctCounts />)
+    fireEvent.click(button('봄'))
+    fireEvent.click(screen.getByRole('button', { name: /^화단/ }))
+    expect(screen.getByText('관찰 2건 · 서로 다른 생물 이름 1개')).toBeTruthy()
+    expect(screen.getByText(t('tutorial.interview.c8Caution'))).toBeTruthy()
+    fireEvent.click(button('관찰 등록'))
+    expect(screen.getByText('어떤 색과 무늬가 보이나요?')).toBeTruthy()
+    cleanup()
+
+    const liveFns = actions()
+    render(
+      <InterviewLivePractice
+        {...partial<InterviewLivePracticeProps>({
+          t,
+          state: {
+            ...active,
+            track: 'live',
+            step: stepIndexOf('approvePrd'),
+            liveInterview: {
+              ...active.liveInterview,
+              pluginEnabled: true,
+              prdExists: true,
+              approvedVersion: 1,
+              externalModified: true,
+              memoGuidanceCopy: '무엇을 하고 있었나요?',
+            },
+          },
+          live: { ...INITIAL_LIVE },
+          stepKey: 'approvePrd',
+          completeIntroSkill: liveFns.completeIntroSkill,
+          toggleInterviewPlugin: liveFns.toggleInterviewPlugin,
+          refreshInterview: liveFns.refreshInterview,
+          startLiveInterview: liveFns.startLiveInterview,
+          openLiveInterviewReview: liveFns.openLiveInterviewReview,
+          approveLivePrd: liveFns.approveLivePrd,
+          finishLiveDesignOnly: liveFns.finishLiveDesignOnly,
+          handoffLivePrdToCh6: liveFns.handoffLivePrdToCh6,
+          sendCoachPrompt: liveFns.sendCoachPrompt,
+        })}
+      />,
+    )
+    expect(screen.getByRole('alert').textContent).toBe(t('tutorial.interview.externalModifiedAlert'))
+    fireEvent.click(button(t('tutorial.interview.approveLiveBtn', { v: 2 })))
+    expect(liveFns.approveLivePrd).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -200,10 +299,10 @@ describe('TutorialGuide', () => {
     expect(finished.openDialog).toHaveBeenCalledWith('journey')
   })
 
-  it('lists six chapters with the current step and the cleared ones', () => {
+  it('lists seven chapters with the current step and the cleared ones', () => {
     const fn = guide({ step: 6, done: { ask: 1, open: 1, edit: 1, exhibit: 1, feature: 1 } })
     const rows = [...document.querySelectorAll('li button')]
-    expect(rows).toHaveLength(6)
+    expect(rows).toHaveLength(7)
     expect(rows.map(row => `${row.hasAttribute('data-done')}:${row.getAttribute('aria-current')}`).slice(0, 3))
       .toEqual(['true:null', 'false:step', 'false:null'])
     expect(rows[1]?.textContent).toContain(t('tutorial.guide.step', { order: 3, count: 4, short: ko['tutorial.step.bug.short'] ?? '' }))
@@ -230,7 +329,7 @@ describe('TutorialDialog', () => {
     cleanup()
     const fn = dialog('journey', { step: 2, done: { ask: 1, open: 2 } })
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(t('tutorial.journey'))
-    expect(document.querySelectorAll('header + div section')).toHaveLength(6)
+    expect(document.querySelectorAll('header + div section')).toHaveLength(7)
     fireEvent.click(button(ko['tutorial.journey.pause'] ?? ''))
     fireEvent.click(button(ko['tutorial.journey.skip'] ?? ''))
     fireEvent.click(button(ko['tutorial.journey.reset'] ?? ''))
@@ -280,7 +379,7 @@ describe('TutorialDialog', () => {
     fireEvent.click(button(ko['tutorial.end.gallery'] ?? ''))
     expect([end.nextChapter.mock.calls.length, end.openGallery.mock.calls.length]).toEqual([1, 1])
     cleanup()
-    dialog('end', { step: 27, chapterEnd: true })
+    dialog('end', { step: 33, chapterEnd: true })
     expect(button(ko['tutorial.end.finish'] ?? '')).toBeTruthy()
     cleanup()
     dialog('design')
@@ -314,7 +413,7 @@ describe('WorldAbove with the tutorial', () => {
     fireEvent.click(button(ko['tutorial.mode.studio'] ?? ''))
     fireEvent.click(button(ko['tutorial.mode.town'] ?? ''))
     expect(fn.setMode.mock.calls).toEqual([['studio'], ['town']])
-    fireEvent.click(button(t('tutorial.journey.label', { total: 28 })))
+    fireEvent.click(button(t('tutorial.journey.label', { total: 34 })))
     expect(fn.openDialog).toHaveBeenLastCalledWith('journey')
     // 목적지 간판과 모모의 안내창, 현재 위치 표시.
     expect(document.querySelector('[data-quest-target="go"]')?.textContent).toContain(ko['place.bench'])

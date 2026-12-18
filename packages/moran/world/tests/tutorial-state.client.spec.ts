@@ -14,11 +14,11 @@ afterEach(() => { localStorage.clear() })
 const active: TutorialState = { ...DEFAULT_TUTORIAL_STATE, status: 'active' }
 
 describe('course', () => {
-  it('keeps the six chapters and twenty-eight steps of the approved preview', () => {
-    expect(CHAPTERS.map(chapter => chapter.steps.length)).toEqual([4, 4, 5, 4, 6, 5])
-    expect(STEPS).toHaveLength(28)
-    expect(CHAPTERS.map(chapter => chapter.site)).toEqual(['bench', 'greenhouse', 'library', 'exhibit', 'market', 'school'])
-    expect(new Set(STEPS.map(step => step.key)).size).toBe(28)
+  it('keeps the seven chapters and thirty-four steps of the curriculum', () => {
+    expect(CHAPTERS.map(chapter => chapter.steps.length)).toEqual([4, 4, 5, 4, 6, 6, 5])
+    expect(STEPS).toHaveLength(34)
+    expect(CHAPTERS.map(chapter => chapter.site)).toEqual(['bench', 'greenhouse', 'library', 'exhibit', 'fountain', 'market', 'school'])
+    expect(new Set(STEPS.map(step => step.key)).size).toBe(34)
     expect(STEPS.map(step => step.index)).toEqual(STEPS.map((_, index) => index))
   })
 
@@ -39,8 +39,8 @@ describe('course', () => {
   })
 
   it('asks for a created file only where the step makes or changes the app', () => {
-    expect(STEPS.filter(step => step.kind === 'write').map(step => step.index + 1)).toEqual([1, 3, 5, 7, 11, 24])
-    expect(STEPS.filter(step => step.kind === 'exhibit').map(step => step.index + 1)).toEqual([4, 28])
+    expect(STEPS.filter(step => step.kind === 'write').map(step => step.index + 1)).toEqual([1, 3, 5, 7, 11, 30])
+    expect(STEPS.filter(step => step.kind === 'exhibit').map(step => step.index + 1)).toEqual([4, 34])
   })
 })
 
@@ -120,9 +120,9 @@ describe('progress', () => {
   it('goes to the next chapter in the village and finishes after the last one', () => {
     const ended: TutorialState = { ...active, step: 3, chapterEnd: true, mode: 'studio', opened: true, trouble: 'nofile', talkFolded: true }
     expect(withNextChapter(ended)).toMatchObject({ step: 4, chapterEnd: false, mode: 'town', opened: false, trouble: null, talkFolded: false })
-    expect(withNextChapter({ ...active, step: 27, chapterEnd: true }).step).toBe(0)
+    expect(withNextChapter({ ...active, step: 33, chapterEnd: true }).step).toBe(0)
     const done = Object.fromEntries(STEPS.map(item => [item.key, 1]))
-    expect(withNextChapter({ ...active, step: 27, chapterEnd: true, done })).toMatchObject({ status: 'finished', chapterEnd: false, mode: 'town' })
+    expect(withNextChapter({ ...active, step: 33, chapterEnd: true, done })).toMatchObject({ status: 'finished', chapterEnd: false, mode: 'town' })
   })
 
   it('jumps to a step and keeps the drafts of every step', () => {
@@ -130,7 +130,7 @@ describe('progress', () => {
     expect(withStep(state, 3)).toBe(state)
     expect(withStep(state, 1)).toMatchObject({ step: 1, opened: false, trouble: null, drafts: { edit: '버튼' } })
     expect(withStep({ ...state, chapterEnd: true }, 3)).toMatchObject({ step: 3, chapterEnd: false })
-    expect(withStep(state, 99).step).toBe(27)
+    expect(withStep(state, 99).step).toBe(33)
   })
 
   it('saves a draft with its caret and leaves an equal value alone', () => {
@@ -174,6 +174,73 @@ describe('store', () => {
     expect(createTutorialStore('moran.world.atlas.teacher').getSnapshot()).toMatchObject({ status: 'active', step: 2, drafts: { edit: '버튼을 크게' } })
     localStorage.setItem('moran.world.atlas.other', JSON.stringify({ state: { version: 2, status: 'active', step: 400 }, version: 0 }))
     const repaired = createTutorialStore('moran.world.atlas.other').getSnapshot()
-    expect(repaired.status === 'active' ? repaired.step : 27).toBe(27)
+    expect(repaired.status === 'active' ? repaired.step : 33).toBe(33)
+  })
+})
+
+describe('v2 -> v3 migration & interview track isolation', () => {
+  it('shifts active v2 progress past Ch4 by +6 steps and lands 28/28 completers on Ch5', () => {
+    const midV2 = normalizeTutorialState({
+      version: 2,
+      status: 'active',
+      step: 17,
+      done: { ask: 10, prep: 20 },
+      passed: { ask: true, prep: true },
+      drafts: { permission: '승인 대기', own: '지도 확장' },
+      live: { projectDir: '/tmp/work/school-bio-atlas', vercelUrl: 'https://atlas.example/' },
+    })
+    expect(midV2).toMatchObject({
+      version: 3,
+      status: 'active',
+      step: 23,
+      v2MigratedNotice: true,
+      v2CompleterNeedsCh5: false,
+      done: { ask: 10, prep: 20 },
+      drafts: { permission: '승인 대기', own: '지도 확장' },
+      live: { projectDir: '/tmp/work/school-bio-atlas', vercelUrl: 'https://atlas.example/' },
+    })
+
+    const earlyV2 = normalizeTutorialState({ version: 2, status: 'active', step: 12, done: { ask: 1 } })
+    expect(earlyV2.step).toBe(12)
+    expect(earlyV2.v2MigratedNotice).toBe(true)
+
+    const nonCh5Keys = STEPS.filter(s => s.chapter !== 4).map(s => s.key)
+    const done28 = Object.fromEntries(nonCh5Keys.map((k, idx) => [k, idx + 1]))
+    const completerV2 = normalizeTutorialState({
+      version: 2,
+      status: 'finished',
+      step: 27,
+      done: done28,
+      passed: Object.fromEntries(nonCh5Keys.map(k => [k, true])),
+    })
+    expect(completerV2).toMatchObject({
+      version: 3,
+      status: 'active',
+      step: 17,
+      v2MigratedNotice: true,
+      v2CompleterNeedsCh5: true,
+    })
+    expect(Object.keys(completerV2.done)).toHaveLength(28)
+
+    const ch5Done = {
+      ...completerV2.done,
+      introSkill: 1,
+      enableInterview: 2,
+      interview: 3,
+      draftPrd: 4,
+      approvePrd: 5,
+      usePrd: 6,
+    }
+    const finishedAgain = withNextChapter({
+      ...completerV2,
+      step: 22,
+      chapterEnd: true,
+      done: ch5Done,
+    })
+    expect(finishedAgain).toMatchObject({
+      status: 'finished',
+      v2CompleterNeedsCh5: false,
+      chapterEnd: false,
+    })
   })
 })
