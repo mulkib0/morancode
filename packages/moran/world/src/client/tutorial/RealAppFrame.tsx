@@ -30,6 +30,9 @@ const CHECK_DETAIL_KEYS = {
   'campus-places': 'tutorial.live.check.campusPlaces',
   'season-filter': 'tutorial.live.check.seasonFilter',
   'inquiry-question': 'tutorial.live.check.inquiryQuestion',
+  'memo-guidance-visible-above-input': 'tutorial.live.check.memoGuidanceVisible',
+  'prd-leaked-into-app': 'tutorial.live.check.prdIsolated',
+  'distinct-counts-and-caution': 'tutorial.live.check.distinctCounts',
   'html-present': 'tutorial.live.check.htmlPresent',
   'missing-index-html': 'tutorial.live.check.missingIndexHtml',
 } as const satisfies Record<string, TutorialKey>

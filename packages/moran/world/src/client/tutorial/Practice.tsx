@@ -2,19 +2,24 @@ import { useState, type ReactNode } from 'react'
 import { LineIcon, PixelIcon } from '../icons.tsx'
 import { Book, Card, observations, Picker, Pills, ReviewRow, type Observation } from './Book.tsx'
 import type { TutorialActions } from './contract.ts'
-import type { TutorialState } from './state.ts'
-import { chapterOf, stepAt } from './course.ts'
+import { activePassed, type TutorialState } from './state.ts'
+import { chapterIndexOf, chapterOf, stepAt, stepIndexOf } from './course.ts'
+import { InterviewSimPractice } from './InterviewSimPractice.tsx'
 import type { QuestTranslate } from './quest.ts'
 import css from './Atlas.module.css'
 
 /** The interactive right side of a lesson. No service credentials or student data are needed. */
-export function Practice({ t, state, practice, exhibit, openGallery, jump }: {
+export function Practice({ t, state, practice, updateSimInterview, exhibit, openGallery, jump }: {
   t: QuestTranslate
   state: TutorialState
-} & Pick<TutorialActions, 'practice' | 'exhibit' | 'openGallery' | 'jump'>) {
+} & Pick<TutorialActions, 'practice' | 'updateSimInterview' | 'exhibit' | 'openGallery' | 'jump'>) {
   const step = stepAt(state.step)
   const { key } = step
-  const ok = state.passed[key] === true
+  const ok = activePassed(state)[key] === true
+  const interviewChapter = chapterIndexOf('interview')
+  const hasApprovedSimPrd = state.simInterview.approvedVersion >= 1
+  const simMemo = state.simInterview.memoText || (hasApprovedSimPrd ? t('tutorial.interview.memoPromptColor') : '')
+  const showSimMemoGuidance = step.chapter >= interviewChapter && simMemo !== ''
   const data = state.atlas
   const model = observations(t, data)
   const { own, rows, types, places, seasons, group, record } = model
@@ -66,6 +71,7 @@ export function Practice({ t, state, practice, exhibit, openGallery, jump }: {
   const file = state.appPath?.split(/[\\/]/).pop() || 'index.html'
   const repo = <><div className={css.tiny}>{account} / {repository}</div><div className={css.fileline}>{file}<span>{t('tutorial.atlas.code')}</span></div></>
   const memo = <label className={css.phoneNote}>{t('tutorial.atlas.memo')}
+    {showSimMemoGuidance && <span className={css.tiny} data-testid="sim-memo-guidance">{simMemo}</span>}
     <textarea rows={2} maxLength={key === 'second' || key === 'compare' ? 150 : 65} value={text}
       onChange={(e) => { setText(e.target.value); if (key === 'second' || key === 'compare') practice({ memo: e.target.value }) }} /></label>
   const mobile = (row: Observation, i: number) => {
@@ -141,12 +147,20 @@ export function Practice({ t, state, practice, exhibit, openGallery, jump }: {
     case 'garden': case 'pond': return <div className={css.phoneSolo}>{teams.map((row, i) => i === (key === 'garden' ? 0 : 1) ? mobile(row, i) : null)}</div>
     case 'devices': return paper(t('tutorial.atlas.devices'), <><div className={css.duo}>{teams.map(mobile)}</div>
       {quiz([t('tutorial.atlas.urls'), t('tutorial.atlas.connect'), t('tutorial.atlas.colors')], 1)}</>, t('tutorial.atlas.compare'))
+    case 'introSkill': case 'enableInterview': case 'interview': case 'draftPrd': case 'approvePrd': case 'usePrd':
+      return <InterviewSimPractice t={t} state={state} stepKey={key} practice={practice} updateSimInterview={updateSimInterview} />
     case 'table': return paper(t('tutorial.atlas.table'), <>
       <div className={css.tiny}>{repository} · {t('tutorial.atlas.oneRow')}</div>
       {choices([[t('tutorial.atlas.fields'), t('tutorial.atlas.fromCard')], [t('tutorial.atlas.privateFields'), t('tutorial.atlas.names')],
         [t('tutorial.atlas.path'), t('tutorial.atlas.storage')], [t('tutorial.atlas.status'), t('tutorial.atlas.review')]],
       [0, 2, 3], t('tutorial.atlas.checkTable'))}</>, 'Supabase')
     case 'permission': return paper(t('tutorial.atlas.access'), <>
+      {hasApprovedSimPrd && (
+        <div className={css.urlCard}>
+          <b>{t('tutorial.interview.approvedSummaryBadge', { v: state.simInterview.approvedVersion })}</b>
+          <span data-testid="sim-perm-guidance">{simMemo}</span>
+        </div>
+      )}
       <div className={css.gridTable}>
         <div><b>{t('tutorial.atlas.action')}</b><b>{t('tutorial.atlas.student')}</b><b>{t('tutorial.atlas.teacher')}</b></div>
         <div><span>{t('tutorial.atlas.submit')}</span><span>{t('tutorial.atlas.ownTeam')}</span><span>✓</span></div>
@@ -159,7 +173,9 @@ export function Practice({ t, state, practice, exhibit, openGallery, jump }: {
       {ok ? result : <button type="button" className={`${css.solid} ${css.full}`}
         onClick={() => { if (permission === 2) pass(); else setWrong(true) }}>{t('tutorial.atlas.redeploy')}</button>}
     </>, 'Supabase')
-    case 'submit': return paper(t('tutorial.atlas.teamSubmit'), <><div className={css.duo}>{teams.map(mobile)}</div>
+    case 'submit': return paper(t('tutorial.atlas.teamSubmit'), <>
+      {simMemo !== '' && <div className={css.tiny} data-testid="sim-submit-guidance">{simMemo}</div>}
+      <div className={css.duo}>{teams.map(mobile)}</div>
       <p className={css.result}>{t('tutorial.atlas.inbox')} {data.submitted === 3 ? 2 : data.submitted === 0 ? 0 : 1} · {t('tutorial.atlas.publicCards')} 0</p></>, t('tutorial.atlas.student'))
     case 'student': return paper(t('tutorial.atlas.shared'), <>
       {teams.slice(0, 1).map(row => <Card key={row.src} row={row} model={model} t={t} wide />)}
@@ -182,15 +198,32 @@ export function Practice({ t, state, practice, exhibit, openGallery, jump }: {
       </div>)}{count === 2 && <button type="button" className={`${css.solid} ${css.full}`} onClick={pass}>{t('tutorial.atlas.viewStudent')}</button>}</>,
       t('tutorial.atlas.review') + ' ' + String(2 - count))
     }
-    case 'own': return ok ? <Book t={t} data={data} /> : paper(t('tutorial.atlas.shared'),
-      teams.map(row => <ReviewRow key={row.src} row={row} model={model} />), t('tutorial.atlas.count', { n: 2 }), 'leaf')
-    case 'explore': return <Book t={t} data={data} explore={(zone, season) => { practice({ zone, season }, zone === 0 && season === 0) }} />
+    case 'own': return ok ? <Book t={t} data={data} memoGuidance={simMemo} showDistinctCounts /> : paper(t('tutorial.atlas.shared'), <>
+      <div className={css.urlCard}>
+        <b>{t('tutorial.interview.ch7ExtendPrdTitle')}</b>
+        <span>{t('tutorial.interview.ch7ExtendPrdBody')}</span>
+        {!state.simInterview.ch7ExtendedApproved ? (
+          <button
+            type="button"
+            className={css.solid}
+            onClick={() => { updateSimInterview({ ch7ExtendedApproved: true, approvedVersion: 2 }) }}
+          >
+            {t('tutorial.interview.approveV2Btn')}
+          </button>
+        ) : (
+          <span className={css.result}><LineIcon name="check" />{t('tutorial.interview.approvedV2Badge')}</span>
+        )}
+      </div>
+      {teams.map(row => <ReviewRow key={row.src} row={row} model={model} />)}
+    </>, t('tutorial.atlas.count', { n: 2 }), 'leaf')
+    case 'explore': return <Book t={t} data={data} memoGuidance={simMemo} showDistinctCounts explore={(zone, season) => { practice({ zone, season }, zone === 0 && season === 0) }} />
     case 'interpret': return paper([places[0], seasons[0]].join(' · '), <>
       <div className={css.cards}>{rows.filter(r => r.place === 0 && r.season === 0).map(row => (
         <Card key={row.src} row={row} t={t} model={model} />))}</div>
+      <div className={css.tiny}>{t('tutorial.interview.c8Caution')}</div>
       <p className={css.fieldname}>{t('tutorial.atlas.distinct')}</p>{quiz([t('tutorial.atlas.oneName'), t('tutorial.atlas.twoNames')], 0)}
     </>, t('tutorial.atlas.compare'), 'leaf')
-    case 'question': return ok ? <Book data={data} t={t} /> : paper(t('tutorial.atlas.custom'), <>
+    case 'question': return ok ? <Book data={data} t={t} memoGuidance={simMemo} showDistinctCounts /> : paper(t('tutorial.atlas.custom'), <>
       <label><span className={css.fieldname}>{t('tutorial.atlas.bookTitle')}</span><input maxLength={36} value={title} onChange={(e) => { setTitle(e.target.value) }} /></label>
       <label><span className={css.fieldname}>{t('tutorial.atlas.question')}</span><textarea maxLength={120} rows={3} value={text} onChange={(e) => { setText(e.target.value) }} /></label>
       <button type="button" className={`${css.solid} ${css.full}`} disabled={!title.trim() || text.trim().length < 5}
@@ -198,9 +231,9 @@ export function Practice({ t, state, practice, exhibit, openGallery, jump }: {
     </>, undefined, 'leaf')
     case 'save': return <>
       <div className={css.finalBar}><Card row={own} t={t} model={model} inspect={() => { practice({ inspected: true }) }} />
-        {state.appPath === null ? showFileStep(23) : <button type="button" disabled={!data.inspected} className={css.solid}
+        {state.appPath === null ? showFileStep(stepIndexOf('own')) : <button type="button" disabled={!data.inspected} className={css.solid}
           onClick={ok ? openGallery : exhibit}><PixelIcon name="star" size={16} />{t(ok ? 'tutorial.end.gallery' : 'tutorial.exhibit.cta')}</button>}</div>
-      <Book data={data} t={t} inspect={() => { practice({ inspected: true }) }} />
+      <Book data={data} t={t} memoGuidance={simMemo} showDistinctCounts inspect={() => { practice({ inspected: true }) }} />
     </>
     case 'test': case 'bug': case 'verify': break
   }

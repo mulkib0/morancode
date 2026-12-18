@@ -23,7 +23,7 @@ export function Coach(props: CoachProps): ReactNode {
 
 function Studio(props: CoachProps) {
   const { t, children, useLive, useTutorial, useInput, useBlock, showChat, openDialog, jump, setMode, setTrack, confirmStep,
-    retry, saveDraft, inputActions, clearTrouble, openApp, openInBrowser } = props
+    retry, saveDraft, inputActions, clearTrouble, openApp, openInBrowser, dismissV2Notice } = props
   const state = useTutorial(now => now)
   const live = useLive(now => now)
   const input = useInput(now => now)
@@ -153,6 +153,14 @@ function Studio(props: CoachProps) {
                   onClick={retry}><LineIcon name="reset" size={14} />{t('tutorial.atlas.retry')}</button>}
               </div>
             </div>
+            {state.v2CompleterNeedsCh5 && state.v2MigratedNotice && (
+              <div className={css.task}>
+                <span>{t('tutorial.v2.completerNotice')}</span>
+                <button type="button" className={css.txt} onClick={dismissV2Notice}>
+                  {t('dialog.close')}
+                </button>
+              </div>
+            )}
             {state.appPath !== null && <div className={css.row}>
               <button type="button" data-coach-open="" className={css.outline} onClick={openApp}>
                 <LineIcon name="external" size={15} />{t('tutorial.atlas.file')}</button>
@@ -170,9 +178,9 @@ function Studio(props: CoachProps) {
       </section>
       <section className={css.preview}>
         <div className={css.previewHead}><b><LineIcon name="eye" size={18} />
-          {item.chapter === 2 || item.chapter === 3 || item.chapter === 4
+          {chapter.id === 'github' || chapter.id === 'vercel' || chapter.id === 'interview' || chapter.id === 'supabase'
             ? t(state.track === 'live' ? 'tutorial.live.serviceHead' : 'tutorial.atlas.simulation', {
-              service: ['GitHub', 'Vercel', 'Supabase'][item.chapter - 2] ?? '',
+              service: { github: 'GitHub', vercel: 'Vercel', interview: t('tutorial.chapter.interview.serviceName'), supabase: 'Supabase' }[chapter.id],
             })
             : t('tutorial.atlas.preview')}</b>
         <div className={css.line}>
@@ -189,7 +197,7 @@ function Studio(props: CoachProps) {
           </button>
         </div>
         </div>
-        <div className={css.sandbox}><div className={`${css.play} ${index === 16 ? css.devices : ''}`}>
+        <div className={css.sandbox}><div className={`${css.play} ${key === 'devices' ? css.devices : ''}`}>
           {state.track === 'live'
             ? <LivePractice {...props} state={state} live={live} />
             : <Practice {...props} state={state} />}

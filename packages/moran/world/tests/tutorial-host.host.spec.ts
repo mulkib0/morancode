@@ -106,6 +106,17 @@ describe('지침 글', () => {
     }
     expect(tutorContext({ step: 'ask', appPath: null })).toContain('「써 보기」')
     expect(tutorContext({ step: 'save', appPath: null })).toContain('마지막 걸음이다')
+    expect(STEPS).toHaveLength(34)
+    expect(tutorContext({
+      step: 'interview',
+      appPath: '/work/school-bio-atlas/index.html',
+      mode: 'live',
+    })).toContain('interview_record')
+    expect(tutorContext({
+      step: 'draftPrd',
+      appPath: '/work/school-bio-atlas/index.html',
+      mode: 'live',
+    })).toContain('school-bio-atlas-plan/PRD.md')
     expect(tutorContext({
       step: 'permission',
       appPath: '/work/school-bio-atlas/index.html',

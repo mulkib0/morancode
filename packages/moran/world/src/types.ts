@@ -55,6 +55,8 @@ export interface TutorialInspectRequest extends TutorialSessionRequest {
   readonly step: string
   /** 턴에서 감지한 앱 파일 경로(있을 때). */
   readonly appPath: string | null
+  /** 승인된 PRD에서 기대하는 고정 메모 안내 문구 원문(있을 때 입력칸 위 표시 여부를 확인). */
+  readonly expectedMemoPrompt?: string
 }
 
 /** 실제 앱 파일의 단계별 기능 점검 항목 하나. */
@@ -81,6 +83,14 @@ export interface TutorialAppInspection {
   readonly byteSize: number
   /** 파일 수정 시각 기반 버전 토큰(ms). */
   readonly version: number | null
+  /** HTML 원문의 SHA-256 해시(파일이 없으면 null). */
+  readonly contentSha256?: string | null
+  /** `PRD.md`가 `school-bio-atlas/` 안에 잘못 섞여 있는지. */
+  readonly hasPrdLeakInApp?: boolean
+  /** 기대한 메모 안내 문구가 `placeholder` 바깥에 실제로 보이는지. */
+  readonly visibleMemoGuidanceMatched?: boolean
+  /** 7장에서 관찰 건수와 서로 다른 생물 이름 수를 구분하고 해석 주의를 안내하는지. */
+  readonly hasDistinctCounts?: boolean
   /** 비밀정보 유출 없이 현재 걸음의 필수 요구사항을 모두 만족했는지. */
   readonly ready: boolean
   /** 발견된 비밀정보·민감정보 목록. */

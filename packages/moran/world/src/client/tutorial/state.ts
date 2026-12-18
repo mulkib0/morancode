@@ -5,11 +5,137 @@
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { EMPTY_ATLAS, readAtlas, type AtlasProgress } from './atlas.ts'
 import {
-  CHAPTER_IDS, chapterOf, CHAPTERS, firstStepOf, STEP_KEYS, stepAt, STEPS, type ChapterId, type StepKey,
+  CHAPTER_IDS, chapterCleared, chapterIndexOf, chapterOf, CHAPTERS, firstStepOf, stepIndexOf, STEP_KEYS, stepAt, STEPS,
+  type ChapterId, type StepKey,
 } from './course.ts'
 
-/** 저장 형식 판. */
-export const TUTORIAL_STATE_VERSION = 2
+/** 저장 형식 판. v2에서 개편된 v3(7장 34걸음)로 옮겨 온다. */
+export const TUTORIAL_STATE_VERSION = 3
+
+const CH5_KEYS: readonly StepKey[] = [
+  'introSkill', 'enableInterview', 'interview', 'draftPrd', 'approvePrd', 'usePrd',
+]
+
+/** 5장 오프라인 모의 연습에서 선택하는 메모 안내 문구 방식. */
+export type SimInterviewMemoChoice = 'color' | 'action' | 'custom'
+
+/** 5·6·7장 오프라인 모의 연습(`sim`) 전용 인터뷰·PRD 상태(실전 파일·플러그인과 분리). */
+export interface SimInterviewState {
+  /** 18걸음 비교 문제 통과 여부. */
+  readonly step18Checked: boolean
+  /** 19걸음 모의 인터뷰 플러그인 켜짐 여부. */
+  readonly enabled: boolean
+  /** 20걸음 현재 진행 중인 모의 질문 번호(1~4). */
+  readonly currentQuestion: number
+  /** 20걸음 학생 기록 공개 방식 답안. */
+  readonly visibilityAnswer: string
+  /** 20걸음 선택한 메모 안내 유형. */
+  readonly memoChoice: SimInterviewMemoChoice | null
+  /** 20걸음 확정한 메모 안내 문구 원문. */
+  readonly memoText: string
+  /** 20걸음 보류 기록 예시. */
+  readonly deferredTopic: string
+  /** 20걸음 이전 결정 수정 경험 여부. */
+  readonly revisedOnce: boolean
+  /** 21걸음 모의 PRD 초안 생성 여부. */
+  readonly draftGenerated: boolean
+  /** 22걸음 모의 PRD 직접 수정 경험 여부. */
+  readonly draftEdited: boolean
+  /** 22·30걸음 승인한 모의 PRD 버전 (`0` = 미승인, `1` = 5장 승인, `2` = 7장 확장 승인). */
+  readonly approvedVersion: number
+  /** 마지막 승인한 모의 PRD 마크다운 스냅샷. */
+  readonly approvedMarkdown: string
+  /** 23·25걸음 구현 요청에 선택된 요구사항 코드. */
+  readonly selectedReqIds: readonly string[]
+  /** 23걸음 '승인만 하고 여기서 마치기' 체험 여부. */
+  readonly finishedDesignOnlyOnce: boolean
+  /** 23걸음 6장 전달 준비 완료 여부. */
+  readonly handoffPrepared: boolean
+  /** 30걸음 7장 지도 확장 모의 PRD 승인 여부. */
+  readonly ch7ExtendedApproved: boolean
+  /** 30걸음 모의 지도 탐구 질문 문구. */
+  readonly ch7MapQuestion: string
+}
+
+/** 5·6·7장 실전 연동(`live`) 인터뷰·디스크 PRD 브리지 상태. */
+export interface LiveInterviewBridgeState {
+  /** 18걸음 사전 질문 이유 점검 완료 여부. */
+  readonly introChecked: boolean
+  /** 실제 `@morancode/interview` 플러그인 활성화 확인 여부. */
+  readonly pluginEnabled: boolean
+  /** 실제 인터뷰 워크플로 단계. */
+  readonly phase: string
+  /** 실제 세션에서 기록된 결정 건수. */
+  readonly decisionCount: number
+  /** 실제 목표 PRD 상대 경로 (`school-bio-atlas-plan/PRD.md`). */
+  readonly prdPath: string
+  /** 디스크 PRD 존재 여부. */
+  readonly prdExists: boolean
+  /** 현재 디스크 PRD SHA-256. */
+  readonly prdSha256: string | null
+  /** 승인된 최신 버전 번호. */
+  readonly approvedVersion: number
+  /** 승인된 버전의 SHA-256. */
+  readonly approvedSha256: string | null
+  /** 승인 후 디스크 PRD가 외부에서 변경됐는지 여부. */
+  readonly externalModified: boolean
+  /** 디스크 PRD에서 읽은 고정 메모 안내 문구 원문. */
+  readonly memoGuidanceCopy: string
+  /** 디스크 PRD 요구사항 개수. */
+  readonly requirementsCount: number
+  /** 디스크 PRD 완료 기준 개수. */
+  readonly criteriaCount: number
+  /** 승인 후 6장으로 전달 준비를 마쳤는지 여부. */
+  readonly handedOffToCh6: boolean
+  /** 실제 구현 요청 전송 횟수. */
+  readonly handoffSentCount: number
+  /** 승인 전 `school-bio-atlas/index.html` 해시 기록(불변 검증용). */
+  readonly appHashBeforeApproval: string | null
+  /** 7장 확장 버전 승인 번호. */
+  readonly ch7ExtendedApprovedVersion: number
+}
+
+/** 기본 오프라인 모의 인터뷰 상태. */
+export const INITIAL_SIM_INTERVIEW: SimInterviewState = {
+  step18Checked: false,
+  enabled: false,
+  currentQuestion: 1,
+  visibilityAnswer: '',
+  memoChoice: null,
+  memoText: '',
+  deferredTopic: '',
+  revisedOnce: false,
+  draftGenerated: false,
+  draftEdited: false,
+  approvedVersion: 0,
+  approvedMarkdown: '',
+  selectedReqIds: ['R1', 'R2', 'R3', 'R4'],
+  finishedDesignOnlyOnce: false,
+  handoffPrepared: false,
+  ch7ExtendedApproved: false,
+  ch7MapQuestion: '',
+}
+
+/** 기본 실전 인터뷰 브리지 상태. */
+export const INITIAL_LIVE_INTERVIEW: LiveInterviewBridgeState = {
+  introChecked: false,
+  pluginEnabled: false,
+  phase: 'idle',
+  decisionCount: 0,
+  prdPath: 'school-bio-atlas-plan/PRD.md',
+  prdExists: false,
+  prdSha256: null,
+  approvedVersion: 0,
+  approvedSha256: null,
+  externalModified: false,
+  memoGuidanceCopy: '',
+  requirementsCount: 0,
+  criteriaCount: 0,
+  handedOffToCh6: false,
+  handoffSentCount: 0,
+  appHashBeforeApproval: null,
+  ch7ExtendedApprovedVersion: 0,
+}
 
 /**
  * 튜토리얼이 어디까지 왔는지.
@@ -127,6 +253,14 @@ export interface TutorialState {
   opened: boolean
   /** 마을의 모모 안내창을 접었는지. */
   talkFolded: boolean
+  /** 오프라인 모의 연습(`sim`) 인터뷰 상태. */
+  simInterview: SimInterviewState
+  /** 실전 연동(`live`) 인터뷰 브리지 상태. */
+  liveInterview: LiveInterviewBridgeState
+  /** v2 저장에서 v3으로 옮겨 왔는지 여부. */
+  v2MigratedNotice: boolean
+  /** v2 28걸음 완주자가 새 5장 여섯 걸음만 추가로 진행 중인지 여부. */
+  v2CompleterNeedsCh5: boolean
 }
 
 /** 처음 여는 사람의 상태. */
@@ -153,6 +287,10 @@ export const DEFAULT_TUTORIAL_STATE: TutorialState = {
   appPath: null,
   opened: false,
   talkFolded: false,
+  simInterview: INITIAL_SIM_INTERVIEW,
+  liveInterview: INITIAL_LIVE_INTERVIEW,
+  v2MigratedNotice: false,
+  v2CompleterNeedsCh5: false,
 }
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
@@ -210,15 +348,69 @@ function readPending(value: unknown): PendingRequest | null {
   return { step: v.step, sessionId: v.sessionId, text: v.text.slice(0, DRAFT_LIMIT), since: v.since }
 }
 
+function readSimInterview(value: unknown): SimInterviewState {
+  const v = record(value)
+  const memoChoice = v.memoChoice === 'color' || v.memoChoice === 'action' || v.memoChoice === 'custom'
+    ? v.memoChoice
+    : null
+  const selected = Array.isArray(v.selectedReqIds)
+    ? v.selectedReqIds.filter((item): item is string => text(item) && item !== '')
+    : INITIAL_SIM_INTERVIEW.selectedReqIds
+  return {
+    step18Checked: v.step18Checked === true,
+    enabled: v.enabled === true,
+    currentQuestion: finite(v.currentQuestion) ? Math.max(1, Math.min(4, Math.floor(v.currentQuestion))) : 1,
+    visibilityAnswer: text(v.visibilityAnswer) ? v.visibilityAnswer : '',
+    memoChoice,
+    memoText: text(v.memoText) ? v.memoText.slice(0, 400) : '',
+    deferredTopic: text(v.deferredTopic) ? v.deferredTopic.slice(0, 400) : '',
+    revisedOnce: v.revisedOnce === true,
+    draftGenerated: v.draftGenerated === true,
+    draftEdited: v.draftEdited === true,
+    approvedVersion: finite(v.approvedVersion) ? Math.max(0, Math.floor(v.approvedVersion)) : 0,
+    approvedMarkdown: text(v.approvedMarkdown) ? v.approvedMarkdown.slice(0, 16000) : '',
+    selectedReqIds: selected.length > 0 ? selected : INITIAL_SIM_INTERVIEW.selectedReqIds,
+    finishedDesignOnlyOnce: v.finishedDesignOnlyOnce === true,
+    handoffPrepared: v.handoffPrepared === true,
+    ch7ExtendedApproved: v.ch7ExtendedApproved === true,
+    ch7MapQuestion: text(v.ch7MapQuestion) ? v.ch7MapQuestion.slice(0, 400) : '',
+  }
+}
+
+function readLiveInterview(value: unknown): LiveInterviewBridgeState {
+  const v = record(value)
+  return {
+    introChecked: v.introChecked === true,
+    pluginEnabled: v.pluginEnabled === true,
+    phase: text(v.phase) ? v.phase : 'idle',
+    decisionCount: finite(v.decisionCount) ? Math.max(0, Math.floor(v.decisionCount)) : 0,
+    prdPath: text(v.prdPath) ? v.prdPath : INITIAL_LIVE_INTERVIEW.prdPath,
+    prdExists: v.prdExists === true,
+    prdSha256: readOptText(v.prdSha256, 128),
+    approvedVersion: finite(v.approvedVersion) ? Math.max(0, Math.floor(v.approvedVersion)) : 0,
+    approvedSha256: readOptText(v.approvedSha256, 128),
+    externalModified: v.externalModified === true,
+    memoGuidanceCopy: text(v.memoGuidanceCopy) ? v.memoGuidanceCopy.slice(0, 400) : '',
+    requirementsCount: finite(v.requirementsCount) ? Math.max(0, Math.floor(v.requirementsCount)) : 0,
+    criteriaCount: finite(v.criteriaCount) ? Math.max(0, Math.floor(v.criteriaCount)) : 0,
+    handedOffToCh6: v.handedOffToCh6 === true,
+    handoffSentCount: finite(v.handoffSentCount) ? Math.max(0, Math.floor(v.handoffSentCount)) : 0,
+    appHashBeforeApproval: readOptText(v.appHashBeforeApproval, 128),
+    ch7ExtendedApprovedVersion: finite(v.ch7ExtendedApprovedVersion) ? Math.max(0, Math.floor(v.ch7ExtendedApprovedVersion)) : 0,
+  }
+}
+
 /**
- * 저장소에서 읽은 값을 지금 판의 상태로 고른다. 판이 다르거나 모양이 깨졌으면 기본값, 칸 하나만 이상하면 그 칸만 기본값.
+ * 저장소에서 읽은 값을 지금 판(v3)의 상태로 고른다. v2 저장본은 걸음·통과 기록·쓰던 글·대화·실전 연동 상태를
+ * 모두 보존한 채 7장 34걸음 인덱스로 안전하게 이전한다.
  * @param raw - localStorage에서 되살린 값.
  * @returns 쓸 수 있는 상태.
  */
 export function normalizeTutorialState(raw: unknown): TutorialState {
   if (typeof raw !== 'object' || raw === null) return DEFAULT_TUTORIAL_STATE
   const v = raw as Record<string, unknown>
-  if (v.version !== TUTORIAL_STATE_VERSION) return DEFAULT_TUTORIAL_STATE
+  if (v.version !== TUTORIAL_STATE_VERSION && v.version !== 2) return DEFAULT_TUTORIAL_STATE
+  const isV2 = v.version === 2
   const d = DEFAULT_TUTORIAL_STATE
   const passed: Partial<Record<StepKey, true>> = {}
   const simPassed: Partial<Record<StepKey, true>> = {}
@@ -247,16 +439,50 @@ export function normalizeTutorialState(raw: unknown): TutorialState {
   }
   const arrived: Partial<Record<ChapterId, true>> = {}
   for (const id of CHAPTER_IDS) if (rawArrived[id] === true) arrived[id] = true
+
+  let status = STATUSES.find(item => item === v.status) ?? d.status
+  const track = v.track === 'sim' ? 'sim' : 'live'
+  const rawStep = finite(v.step) ? Math.floor(v.step) : 0
+  let step = stepAt(rawStep).index
+  let chapterEnd = v.chapterEnd === true
+  let v2MigratedNotice = v.v2MigratedNotice === true
+  let v2CompleterNeedsCh5 = v.v2CompleterNeedsCh5 === true
+
+  if (isV2) {
+    const hasProgress = status === 'active' || status === 'paused' || status === 'finished'
+      || Object.keys(done).length > 0 || Object.keys(simDone).length > 0
+      || Object.keys(drafts).length > 0
+    if (hasProgress) v2MigratedNotice = true
+    const v2Keys = STEP_KEYS.filter(key => !CH5_KEYS.includes(key))
+    const doneMap = track === 'sim' ? simDone : done
+    const isCompleter = status === 'finished' || v2Keys.every(key => doneMap[key] !== undefined)
+    if (isCompleter) {
+      const ch5Remaining = CH5_KEYS.some(key => doneMap[key] === undefined)
+      if (ch5Remaining) {
+        status = 'active'
+        step = stepIndexOf('introSkill')
+        chapterEnd = false
+        v2CompleterNeedsCh5 = true
+        v2MigratedNotice = true
+      }
+    } else {
+      // v2의 0..16걸음(1~4장)은 그대로 두고, 17..27걸음(구 5·6장)만 6칸(+6) 뒤로 옮긴다.
+      const shifted = rawStep >= 17 ? rawStep + CH5_KEYS.length : rawStep
+      step = stepAt(shifted).index
+      v2CompleterNeedsCh5 = false
+    }
+  }
+
   return {
     version: TUTORIAL_STATE_VERSION,
-    status: STATUSES.find(item => item === v.status) ?? d.status,
+    status,
     mode: v.mode === 'studio' ? 'studio' : 'town',
-    track: v.track === 'sim' ? 'sim' : 'live',
-    step: finite(v.step) ? stepAt(v.step).index : 0,
+    track,
+    step,
     done,
     simDone,
     arrived,
-    chapterEnd: v.chapterEnd === true,
+    chapterEnd,
     passed,
     simPassed,
     atlas: readAtlas(v.atlas),
@@ -270,6 +496,10 @@ export function normalizeTutorialState(raw: unknown): TutorialState {
     appPath: text(v.appPath) && v.appPath !== '' ? v.appPath : null,
     opened: v.opened === true,
     talkFolded: v.talkFolded === true,
+    simInterview: readSimInterview(v.simInterview),
+    liveInterview: readLiveInterview(v.liveInterview),
+    v2MigratedNotice,
+    v2CompleterNeedsCh5,
   }
 }
 
@@ -310,6 +540,26 @@ export function withTrack(state: TutorialState, track: TutorialTrack): TutorialS
 export function withLivePatch(state: TutorialState, patch: Partial<LiveIntegrationState>): TutorialState {
   const next = { ...state.live, ...patch }
   return { ...state, live: next }
+}
+
+/**
+ * 오프라인 모의 인터뷰 상태(`simInterview`)를 부분 갱신한다. 실전 연동 상태에는 손대지 않는다.
+ * @param state - 지금 상태.
+ * @param patch - 바꿀 필드.
+ * @returns 바뀐 상태.
+ */
+export function withSimInterviewPatch(state: TutorialState, patch: Partial<SimInterviewState>): TutorialState {
+  return { ...state, simInterview: { ...state.simInterview, ...patch } }
+}
+
+/**
+ * 실전 연동 인터뷰 브리지 상태(`liveInterview`)를 부분 갱신한다. 오프라인 모의 상태에는 손대지 않는다.
+ * @param state - 지금 상태.
+ * @param patch - 바꿀 필드.
+ * @returns 바뀐 상태.
+ */
+export function withLiveInterviewPatch(state: TutorialState, patch: Partial<LiveInterviewBridgeState>): TutorialState {
+  return { ...state, liveInterview: { ...state.liveInterview, ...patch } }
 }
 
 /**
@@ -394,6 +644,17 @@ export function withStepDone(state: TutorialState, key: StepKey, now: number): T
 export function withNextChapter(state: TutorialState): TutorialState {
   const chapter = stepAt(state.step).chapter
   const doneMap = activeDone(state)
+  const interviewChapter = chapterIndexOf('interview')
+  const allCleared = STEPS.every(item => doneMap[item.key] !== undefined)
+  if (allCleared && (chapter >= CHAPTERS.length - 1 || (chapter === interviewChapter && state.v2CompleterNeedsCh5))) {
+    return {
+      ...state,
+      status: state.track === 'live' ? 'finished' : state.status,
+      chapterEnd: false,
+      mode: 'town',
+      v2CompleterNeedsCh5: false,
+    }
+  }
   if (chapter >= CHAPTERS.length - 1) {
     const missing = STEPS.find(item => doneMap[item.key] === undefined)
     return missing === undefined
@@ -402,10 +663,21 @@ export function withNextChapter(state: TutorialState): TutorialState {
         status: state.track === 'live' ? 'finished' : state.status,
         chapterEnd: false,
         mode: 'town',
+        v2CompleterNeedsCh5: false,
       }
       : withStep(state, missing.index)
   }
-  return { ...state, step: firstStepOf(chapter + 1), chapterEnd: false, opened: false, trouble: null, mode: 'town', talkFolded: false }
+  const ch5StillCleared = chapter === interviewChapter && chapterCleared(interviewChapter, doneMap)
+  return {
+    ...state,
+    step: firstStepOf(chapter + 1),
+    chapterEnd: false,
+    opened: false,
+    trouble: null,
+    mode: 'town',
+    talkFolded: false,
+    v2CompleterNeedsCh5: ch5StillCleared ? false : state.v2CompleterNeedsCh5,
+  }
 }
 
 /**

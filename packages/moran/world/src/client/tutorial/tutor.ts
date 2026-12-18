@@ -47,6 +47,7 @@ const CHAPTER_NAMES: Readonly<Record<ChapterId, readonly [string, string]>> = {
   catalog: ['분류하고 찾아보기', '식물 온실'],
   github: ['버전 남기기', '대화 서재'],
   vercel: ['학생에게 공유하기', '전시관'],
+  interview: ['만들기 전에 충분히 질문하기', '분수 광장'],
   supabase: ['모둠 기록 모으기', '물가 장터'],
   own: ['학교 생태 지도', '호수 정자'],
 }
@@ -139,6 +140,36 @@ const TUTOR_STEPS = {
     scope: NO_CHANGE,
     verify: '배포한 주소는 같은 앱을 열어 줘요. 앱을 사용하는 사람이 새로 쓴 관찰은 어디로 보낼지 따로 정해야 해요.', user: '두 화면을 비교하고 필요한 기능을 고르세요.',
   },
+  introSkill: {
+    name: '알아보기', goal: '바로 만들면 왜 엇갈릴까요?',
+    scope: NO_CHANGE,
+    verify: '코드를 고치기 전에 질문 몇 개로 규칙을 먼저 맞추는 이유를 비교해 봐요.', user: '규칙 없이 만든 결과와 먼저 질문해 합의한 결과를 비교하세요.',
+  },
+  enableInterview: {
+    name: '켜기', goal: '인터뷰 플러그인을 준비해요',
+    scope: NO_CHANGE,
+    verify: '플러그인 목록에서 인터뷰(@morancode/interview) 플러그인이 켜져 있는지 확인해요.', user: '인터뷰 플러그인을 켜고 분수 광장에서 대화를 준비하세요.',
+  },
+  interview: {
+    name: '인터뷰', goal: '한 번에 한 질문씩 규칙을 정해요',
+    scope: '코드를 절대 수정하지 않는다. 한 번에 한 질문씩 묻고 사용자 답변을 기다린 뒤 예외·보류·수정을 반영해 interview_record로 출처(userAnswer/lessonConstraint/aiSuggestion)를 기록한다.',
+    verify: '학생 기록 공개 범위, 관찰 메모 안내 문구 원문, 교사 승인 권한, 제외 범위를 한 번에 한 질문씩 정해요.', user: 'AI의 질문에 한 가지씩 답하고 원하는 메모 안내 문구를 확정하세요.',
+  },
+  draftPrd: {
+    name: '초안 작성', goal: '답변을 설계서 PRD.md로 정리해요',
+    scope: 'school-bio-atlas/index.html 등 앱 코드는 수정하지 않는다. interview_write_prd로 school-bio-atlas-plan/PRD.md만 작성·저장하고 결정과 요구사항(R#)·완료 기준(C#) 연결을 설명한다.',
+    verify: '저장된 school-bio-atlas-plan/PRD.md에 내가 정한 답, 수업 조건, 유지 기능, 제외 범위가 빠짐없이 담겼는지 확인해요.', user: '설계서 초안을 만들고 파일에서 내 답변과 요구사항 연결을 확인하세요.',
+  },
+  approvePrd: {
+    name: '검토·승인', goal: '직접 고치고 버전을 승인해요',
+    scope: 'school-bio-atlas/index.html은 수정하지 않는다. 사용자가 PRD.md를 검토·수정하고 명시적으로 승인 버튼을 누를 때까지 기다린다.',
+    verify: '어느 답변이 R#과 C#가 됐는지 확인하고 필요하면 직접 고친 뒤 명시적으로 승인해요.', user: '변경점을 확인하고 설계서를 v1으로 승인하세요.',
+  },
+  usePrd: {
+    name: '구현 준비', goal: '승인한 설계서로 6장 요청을 챙겨요',
+    scope: 'school-bio-atlas/index.html은 아직 고치지 않는다. 승인한 요구사항과 제외 범위, 완료 기준을 정리해 6장으로 넘긴다.',
+    verify: '구현에 넘길 요구사항 범위와 제외할 기능을 확인하고 6장 물가 장터로 이어 가요.', user: '승인만 하고 마치거나 6장에 넘길 구현 요청 범위를 확인하세요.',
+  },
   table: {
     name: '저장 설계', goal: '관찰 한 건을 어디에 담을까요?',
     scope: NO_CHANGE,
@@ -224,11 +255,23 @@ const TUTOR_STEPS_LIVE: Readonly<Partial<Record<StepKey, Partial<TutorStep>>>> =
   deploy: {
     verify: '오른쪽 패널에서 공개 범위를 확인한 뒤 실제 Vercel 프로덕션 배포를 실행하고 학생이 로그인 없이 열 수 있는 실제 URL을 확인한다.',
   },
+  interview: {
+    scope: '5장 인터뷰 문답 단계다. `school-bio-atlas/index.html`이나 소스 코드는 절대 수정하지 마라. 한 번에 한 질문씩 묻고, 교사 답변을 기다린 뒤 `interview_record`로 출처(`userAnswer` / `lessonConstraint` / `aiSuggestion`)를 기록하라. 특히 관찰 메모 안내 문구를 교사가 고르거나 입력하면 글자 한 자 바꾸지 말고 원문 그대로 기록하라.',
+  },
+  draftPrd: {
+    scope: '`school-bio-atlas/index.html`은 절대 건드리지 말고 `interview_write_prd` 도구를 호출해 `school-bio-atlas-plan/PRD.md`에 설계서 초안을 저장하라. 결정 사항, 요구사항(R#), 유지할 기존 기능, 제외 범위, 완료 기준(C#), 보류 항목을 빠짐없이 담고 어느 답변이 어느 요구사항·기준이 됐는지 설명하라.',
+  },
+  approvePrd: {
+    scope: '사용자가 `school-bio-atlas-plan/PRD.md`를 직접 읽고 수정하거나 승인 버튼을 누르는 단계다. `school-bio-atlas/index.html`은 수정하지 말고 요청된 경우에만 `school-bio-atlas-plan/PRD.md` 문안을 함께 다듬어라. 스스로 승인하지 마라.',
+  },
+  usePrd: {
+    scope: '승인된 `school-bio-atlas-plan/PRD.md`의 요구사항과 제외 범위를 확인하는 단계다. 아직 `school-bio-atlas/index.html`을 고치지 마라.',
+  },
   permission: {
-    scope: '`school-bio-atlas/index.html`을 Supabase와 연결한다. `<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>`와 `<script src="./supabase-config.js"></script>`(`window.ATLAS_SUPABASE_CONFIG = { url, publishableKey, classId }`)를 불러와 (1) 교사·학생 이메일/비밀번호 로그인(`signInWithPassword` 완료와 `onAuthStateChange`가 겹쳐 세션 조회가 중단되지 않게 단일 흐름으로 처리), (2) 학생 관찰 제출(`atlas-photos` 비공개 버킷 `${classId}/${user.id}/...` 업로드 + `atlas_observations`에 `status: "pending"` insert), (3) 학생 화면(`공동 도감`은 `status = "approved"`만 `createSignedUrl`로 사진 표시 + `내 모둠 제출 상태`), (4) 교사 검토함(대기 중인 기록 승인 `status: "approved"` 및 반려 `status: "rejected"`)을 모두 구현한다. 비밀 키나 비밀번호를 HTML에 넣지 마라.',
+    scope: '`school-bio-atlas-plan/PRD.md`에서 승인된 요구사항(R1~R4, C1~C6)과 고정 메모 안내 문구 원문, 유지 기능, 제외 범위를 그대로 반영해 `school-bio-atlas/index.html`을 Supabase와 연결한다. (1) 교사가 승인한 메모 안내 문구는 반드시 `placeholder` 속성이 아니라 입력칸 위(또는 밖)에 항상 보이는 라벨·안내 요소로 렌더링해 입력 중에도 지워지지 않게 한다. (2) `<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>`와 `<script src="./supabase-config.js"></script>`를 불러와 교사·학생 로그인, (3) 학생 관찰 제출(`atlas-photos` 비공개 버킷 `${classId}/${user.id}/...` + `status: "pending"`), (4) 학생 공동 도감(`status = "approved"`만 `createSignedUrl`로 표시) + 내 모둠 제출 상태, (5) 교사 검토함 승인/반려를 모두 구현한다. 비밀 키·비밀번호·`PRD.md`를 `school-bio-atlas/` 안에 넣지 마라.',
   },
   own: {
-    scope: '기존 `school-bio-atlas/index.html`의 카드·메모(및 연결된 경우 Supabase 로그인·제출·승인) 기능을 유지하면서 (1) `화단`·`연못`·`운동장`을 누를 수 있는 학교 생태 지도와 계절(`전체`·`봄`·`여름`·`가을`·`겨울`) 복합 필터, (2) `관찰 건수`와 `서로 다른 생물 이름 수(종 수)`를 함께 구분해 보여 주는 통계, (3) 교사가 도감 제목과 수업 탐구 질문을 편집·저장(`atlas_classes` update 또는 `localStorage` 반영)하고 선생님 첫 카드도 지도에서 확인할 수 있는 기능을 추가한다.',
+    scope: '7장 확장 단계다. 설계서 인터뷰/검토가 아직 진행 중이라면 `school-bio-atlas/index.html`을 수정하지 말고 `school-bio-atlas-plan/PRD.md`에 학교 생태 지도·계절 필터·관찰 건수 vs 생물 이름 수 구분(예시 vs 실제 학급 집계 분리 및 해석 주의)·탐구 질문 요구를 추가하고 차이를 검토하게 하라. 승인된 `v2` 구현 요청을 받은 뒤에는 기존 `school-bio-atlas/index.html`의 카드·메모·고정 메모 안내 문구(및 연결된 경우 Supabase 로그인·제출·승인) 기능을 그대로 유지하면서 (1) `화단`·`연못`·`운동장` 생태 지도와 계절(`전체`·`봄`·`여름`·`가을`·`겨울`) 복합 필터, (2) `관찰 건수`와 `서로 다른 생물 이름 수(종 수)` 구분 통계 및 "관찰 수와 종 수는 다를 수 있음(예시와 실제 학급 집계 분리)" 해석 주의 안내, (3) 교사의 도감 제목·수업 탐구 질문 편집 및 선생님 첫 카드 확인을 구현하라.',
   },
   question: {
     scope: '사용자가 도감 제목이나 수업 탐구 질문 반영을 요청하면 `school-bio-atlas/index.html`의 기본 제목과 탐구 질문 텍스트·초기값을 실제로 수정한다(재배포 시 학생 기기에서도 새 제목과 질문이 보이도록 한다). 기존 카드·메모·지도·필터와 저장된 관찰 기록은 그대로 유지한다.',

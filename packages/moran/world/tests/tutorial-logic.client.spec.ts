@@ -155,7 +155,10 @@ describe('quest', () => {
       id: 'closed-greenhouse', spot: LOTS['east-lawn'].spot, badge: LOTS['east-lawn'].badge, door: LOTS['east-lawn'].door,
     })
     expect(targetOf(stepAt(5), [greenhouse]).id).toBe('greenhouse')
-    expect(targetOf(stepAt(27), []).id).toBe('school')
+    expect(targetOf(stepAt(17), [])).toMatchObject({ id: 'fountain' })
+    expect(targetOf(stepAt(17), []).door).toHaveLength(4)
+    expect(targetOf(stepAt(23), []).id).toBe('market')
+    expect(targetOf(stepAt(29), []).id).toBe('school')
   })
 
   it('builds the village guide for each status', () => {
@@ -180,5 +183,6 @@ describe('quest', () => {
     expect(later?.talk.text).toContain(dict['tutorial.step.edit.title'])
     expect(questOf(t, { ...active, step: 4, chapterEnd: true }, live, [])?.info?.step).toBe(dict['tutorial.info.review'])
     expect(questOf(t, { ...active, step: 4 }, live, [greenhouse])).toMatchObject({ place: '식물 온실', target: { id: 'greenhouse' } })
+    expect(questOf(t, { ...active, step: 17 }, live, [])).toMatchObject({ place: t('site.fountain.name'), target: { id: 'fountain' } })
   })
 })

@@ -2,6 +2,7 @@
  * 모모의 상황별 안내를 고른다. 진행 상태와 지금 형편(목적지 앞인지, 걷는 중인지, AI가 일하는 중인지, 실전 연동 미리보기 상태)만
  * 보고 마을 안내창과 실습 화면의 안내 카드가 보여 줄 것을 정한다. 문구는 사전 키로만 돌려주고, 화면과 서비스를 모르는 순수 모듈이다.
  */
+import type { InterviewReadSnapshot } from '@morancode/interview/types'
 import type {
   TutorialAppCheck,
   TutorialEnvStatus,
@@ -74,6 +75,8 @@ export interface TutorialLive {
   readonly supabaseAudit: TutorialSupabaseAuditResult | null
   /** 실전 연동: 방금 만든 실습용 교사·모둠 계정(메모리 전용). */
   readonly demoCredentials: DemoAccountCredentials | null
+  /** 실전 연동: 실제 `@morancode/interview` 상태 및 디스크 PRD 스냅샷. */
+  readonly interviewSnapshot: InterviewReadSnapshot | null
 }
 
 /** 처음 형편. */
@@ -97,6 +100,7 @@ export const INITIAL_LIVE: TutorialLive = {
   gitCompare: null,
   supabaseAudit: null,
   demoCredentials: null,
+  interviewSnapshot: null,
 }
 
 /** 마을 안내창의 큰 단추가 하는 일. */
@@ -126,7 +130,13 @@ export interface TownTalk {
 /** 안내가 쓰는 사전 키(마을 사전의 `tutorial.*`와 장소 이름). */
 export type TalkKey = WorldKey | TutorialKey
 
-const placeOf = (site: TutorialSite): TalkKey => (site === 'greenhouse' ? 'greenhouse.name' : `place.${site}`)
+const placeOf = (site: TutorialSite): TalkKey => (
+  site === 'greenhouse'
+    ? 'greenhouse.name'
+    : site === 'fountain'
+      ? 'site.fountain.name'
+      : `place.${site}`
+)
 
 /**
  * 장소 이름의 사전 키.

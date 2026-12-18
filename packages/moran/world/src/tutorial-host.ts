@@ -130,7 +130,7 @@ export class WorldTutorial extends TypertRemoteService {
   async inspectApp(request: TutorialInspectRequest): Promise<TutorialAppInspection> {
     const workspaceRoot = this.resolveWorkspaceRoot(request)
     const step = isStepKey(request.step) ? request.step : 'ask'
-    return await inspectTutorialApp(workspaceRoot, request.appPath, step)
+    return await inspectTutorialApp(workspaceRoot, request.appPath, step, request.expectedMemoPrompt)
   }
 
   /**

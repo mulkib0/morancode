@@ -2,7 +2,7 @@
  * 마을 탐험 화면의 길 안내 한 벌을 만든다: 목적지 건물의 자리, 왼쪽 위 현재 위치 표시, 모모의 안내창. 진행 상태와 지금 형편,
  * 광장에 선 건물만 보고 정하며, 문구는 넘겨받은 `t`로 푼다. 화면과 서비스를 모르는 순수 모듈이다.
  */
-import { BUILDINGS, LOTS, type PlaceId } from '../engine/map.ts'
+import { BUILDINGS, EXPLORE_BY_ID, LOTS, type PlaceId } from '../engine/map.ts'
 import type { WorldKey } from '../locales.ts'
 import type { WorldBuilding } from '../service.ts'
 import { greenhouseOf } from '../town.ts'
@@ -37,6 +37,13 @@ export function targetOf(item: CourseStep, buildings: readonly WorldBuilding[]):
   if (site === 'greenhouse') {
     const lot = LOTS['east-lawn']
     return { id: greenhouseOf(buildings)?.id ?? 'closed-greenhouse', spot: lot.spot, badge: lot.badge, door: lot.door }
+  }
+  if (site === 'fountain') {
+    const fountain = EXPLORE_BY_ID.get('fountain')
+    if (fountain) {
+      const [w, h] = fountain.hit ?? [125, 76]
+      return { id: 'fountain', spot: fountain.spot, badge: fountain.badge, door: [fountain.badge.x, fountain.badge.y, w, h] }
+    }
   }
   // 장의 곳은 모두 처음부터 있는 건물이다.
   const building = BUILDINGS.find(entry => entry.id === site) as (typeof BUILDINGS)[number]

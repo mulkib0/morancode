@@ -272,3 +272,71 @@ describe('supabase RLS & private storage SQL policy audit', () => {
     })
   })
 })
+
+describe('inspectTutorialApp interview PRD checks', () => {
+  it('requires visible memo guidance above input, sibling plan isolation, distinct counts, and deterministic sha256', async () => {
+    const ws = await mkdtemp(join(tmpdir(), 'moran-world-ops-prd-'))
+    const appDir = join(ws, 'school-bio-atlas')
+    await mkdir(appDir, { recursive: true })
+    try {
+      const placeholderOnlyHtml = [
+        '<!doctype html><html><body>',
+        '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>',
+        '<script>supabase.auth.signInWithPassword(); const status="pending"; const list="승인 검토";</script>',
+        '<textarea placeholder="어떤 색과 무늬가 보이나요?"></textarea>',
+        '</body></html>',
+      ].join('\n')
+      await writeFile(join(appDir, 'index.html'), placeholderOnlyHtml, 'utf8')
+      const placeholderCheck = await inspectTutorialApp(ws, null, 'permission', '어떤 색과 무늬가 보이나요?')
+      expect(placeholderCheck.visibleMemoGuidanceMatched).toBe(false)
+      expect(placeholderCheck.ready).toBe(false)
+      expect(placeholderCheck.missingReasons).toContain('memo-guidance-visible-above-input')
+      expect(placeholderCheck.contentSha256).toMatch(/^[a-f0-9]{64}$/u)
+
+      const visibleLabelHtml = placeholderOnlyHtml.replace(
+        '<textarea',
+        '<label for="memo">어떤 색과 무늬가 보이나요?</label>\n<textarea id="memo"',
+      )
+      await writeFile(join(appDir, 'index.html'), visibleLabelHtml, 'utf8')
+      await writeFile(join(appDir, 'PRD.md'), '# leaked PRD\n', 'utf8')
+      const leakedCheck = await inspectTutorialApp(ws, null, 'permission', '어떤 색과 무늬가 보이나요?')
+      expect(leakedCheck.visibleMemoGuidanceMatched).toBe(true)
+      expect(leakedCheck.hasPrdLeakInApp).toBe(true)
+      expect(leakedCheck.ready).toBe(false)
+      expect(leakedCheck.missingReasons).toContain('prd-leaked-into-app')
+
+      await rm(join(appDir, 'PRD.md'))
+      await mkdir(join(ws, 'school-bio-atlas-plan'), { recursive: true })
+      await writeFile(join(ws, 'school-bio-atlas-plan', 'PRD.md'), '# isolated plan\n', 'utf8')
+      const cleanPerm = await inspectTutorialApp(ws, null, 'permission', '어떤 색과 무늬가 보이나요?')
+      expect(cleanPerm.hasPrdLeakInApp).toBe(false)
+      expect(cleanPerm.visibleMemoGuidanceMatched).toBe(true)
+      expect(cleanPerm.ready).toBe(true)
+
+      const encodedLabelHtml = placeholderOnlyHtml.replace(
+        '<textarea',
+        '<label for="memo">색 &amp; 무늬를 적어&#32;주세요</label>\n<textarea id="memo"',
+      )
+      await writeFile(join(appDir, 'index.html'), encodedLabelHtml, 'utf8')
+      const encodedCheck = await inspectTutorialApp(ws, null, 'permission', '색 & 무늬를 적어 주세요')
+      expect(encodedCheck.visibleMemoGuidanceMatched).toBe(true)
+      expect(encodedCheck.ready).toBe(true)
+
+      const mapHtml = [
+        '<!doctype html><html><body>',
+        '<button>화단</button><button>연못</button><button>운동장</button>',
+        '<button>봄</button><button>여름</button>',
+        '<div>관찰 2건 · 생물 이름 1개 (예시와 실제 학급 집계를 구분해 해석하세요)</div>',
+        '<h1>봄 화단 탐구 질문</h1>',
+        '<textarea id="memo">무엇을 하고 있었나요?</textarea>',
+        '</body></html>',
+      ].join('\n')
+      await writeFile(join(appDir, 'index.html'), mapHtml, 'utf8')
+      const ownCheck = await inspectTutorialApp(ws, null, 'own')
+      expect(ownCheck.hasDistinctCounts).toBe(true)
+      expect(ownCheck.ready).toBe(true)
+    } finally {
+      await rm(ws, { recursive: true, force: true })
+    }
+  })
+})

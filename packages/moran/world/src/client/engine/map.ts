@@ -334,7 +334,8 @@ export const EXPLORE_SITES: readonly ExploreSite[] = [
   site('green', 'island', 1237, 657, 1236, 566, { hit: [199, 134] }),
 ]
 
-const EXPLORE_BY_ID = new Map<string, ExploreSite>(EXPLORE_SITES.map(entry => [entry.id, entry]))
+/** 탐험 명소·포털·선착장 id 조회 맵. */
+export const EXPLORE_BY_ID = new Map<string, ExploreSite>(EXPLORE_SITES.map(entry => [entry.id, entry]))
 
 /**
  * id로 탐험 명소·포털·선착장을 찾는다.

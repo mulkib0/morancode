@@ -4,6 +4,8 @@
  * 장 넘기기, Host에 걸음 알리기. 앱 서비스는 필요한 얼굴만 가진 가짜로 댄다.
  */
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { InterviewClientService } from '@morancode/interview/client'
+import type { InterviewPhase } from '@morancode/interview/types'
 import type { TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BUILDINGS, FOUNTAIN_SPOT } from '../src/client/engine/map.ts'
@@ -13,6 +15,7 @@ import type { TurnResult } from '../src/client/results.ts'
 import { DEFAULT_WORLD_STATE, type WorldState } from '../src/client/state.ts'
 import { EMPTY_TOWN, type Town } from '../src/client/town.ts'
 import { mountTutorial } from '../src/client/tutorial/controller.ts'
+import { stepIndexOf } from '../src/client/tutorial/course.ts'
 import { TUTORIAL_DICTS } from '../src/client/tutorial/locales/index.ts'
 import type { QuestTranslate } from '../src/client/tutorial/quest.ts'
 
@@ -33,6 +36,8 @@ function setup(options: {
   files?: readonly string[]
   services?: boolean
   remote?: Record<string, unknown>
+  interview?: InterviewClientService
+  pluginManager?: Record<string, unknown>
 } = {}) {
   vi.stubGlobal('requestAnimationFrame', (run: () => void) => { run(); return 0 })
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
@@ -73,10 +78,17 @@ function setup(options: {
     get: (name: string) => services[name],
     inject: (names: readonly string[], run: (scope: unknown) => void) => {
       if (options.services === false && names.some(name => name !== 'remote' && !name.startsWith('remote.'))) return
+      if (names.includes('interview') && !options.interview) return
+      if (names.includes('remote.pluginManager') && !options.pluginManager) return
       run({
         ...ctx,
         ...services,
-        remote: { $mount: vi.fn(async () => async () => {}), worldTutorial: { setStep, ...(options.remote ?? {}) } },
+        ...(options.interview ? { interview: options.interview } : {}),
+        remote: {
+          $mount: vi.fn(async () => async () => {}),
+          worldTutorial: { setStep, ...(options.remote ?? {}) },
+          ...(options.pluginManager ? { pluginManager: options.pluginManager } : {}),
+        },
       })
     },
   }
@@ -313,6 +325,8 @@ describe('mountTutorial', () => {
     expect(setStep).toHaveBeenLastCalledWith({ sessionId: SESSION, step: 'feature', appPath: null, mode: 'live' })
     act.openChapter(5)
     expect(state().step).toBe(23)
+    act.openChapter(6)
+    expect(state().step).toBe(29)
     act.enterStudio()
     await flush()
     expect(state().mode).toBe('studio')
@@ -372,7 +386,7 @@ describe('mountTutorial', () => {
     expect(setStep).toHaveBeenCalled()
   })
 
-  it('gates live steps on inspectApp feature/secret checks and requires redeploy for step 19', async () => {
+  it('gates live steps on inspectApp feature/secret checks and requires redeploy for permission step', async () => {
     let inspection = {
       exists: true, projectDir: '/work/school-bio-atlas', appPath: APP, packedHtml: '<html>ok</html>',
       byteSize: 20, version: 1, ready: false, secretIssues: [] as string[],
@@ -438,7 +452,7 @@ describe('mountTutorial', () => {
     expect(state().trouble).toBe('secret')
 
     // Permission step stays incomplete until Vercel redeploy succeeds after Supabase wiring
-    act.jump(18)
+    act.jump(stepIndexOf('permission'))
     await flush()
     act.supabaseProvision({ projectRef: 'abcdefghijklmnopqrst' })
     await flush()
@@ -460,5 +474,329 @@ describe('mountTutorial', () => {
     await flush()
     expect(state().live.supabaseDeployed).toBe(true)
     expect(state().passed.permission).toBe(true)
+  })
+
+  it('keeps Ch5 interview Q&A separate from settle(), enforces app immutability before approval, and sends approved implementation', async () => {
+    let appSha = 'sha-initial-ch4'
+    const inspectApp = vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        exists: true,
+        projectDir: '/work/school-bio-atlas',
+        appPath: APP,
+        packedHtml: '<html>v1</html>',
+        byteSize: 16,
+        version: 1,
+        contentSha256: appSha,
+        hasPrdLeakInApp: false,
+        visibleMemoGuidanceMatched: true,
+        hasDistinctCounts: true,
+        ready: true,
+        secretIssues: [] as string[],
+        checks: [{ id: 'authAndReview', ok: true, detail: 'ok' }],
+        missingReasons: [] as string[],
+      },
+    }))
+    let snap = {
+      state: {
+        sessionId: SESSION,
+        workspaceRoot: '/work',
+        prdRelativePath: 'school-bio-atlas-plan/PRD.md',
+        prdAbsolutePath: '/work/school-bio-atlas-plan/PRD.md',
+        mode: 'tutorial' as const,
+        phase: 'interviewing' as InterviewPhase,
+        toolLocked: true,
+        shadowedBy: null,
+        forceBuiltinSkill: true,
+        preExistingPrdDetected: false,
+        questionCount: 2,
+        decisions: [
+          {
+            id: 'D1',
+            topic: '공개 범위',
+            question: '언제 보이나요?',
+            answer: '교사 승인 전 비공개',
+            origin: 'userAnswer' as const,
+            status: 'confirmed' as const,
+            requirementIds: ['R1'],
+            criterionIds: ['C1'],
+            updatedAt: 1,
+          },
+          {
+            id: 'D2',
+            topic: '메모 안내',
+            question: '문구?',
+            answer: '색과 무늬를 보고 구별하게 하고 싶어요',
+            origin: 'userAnswer' as const,
+            status: 'confirmed' as const,
+            requirementIds: ['R3'],
+            criterionIds: ['C4'],
+            exactGuidanceCopy: '어떤 색과 무늬가 보이나요?',
+            updatedAt: 2,
+          },
+        ],
+        requirements: [{ id: 'R1', title: '비공개', summary: '대기', origin: 'userAnswer' as const, decisionIds: ['D1'], criterionIds: ['C1'] }],
+        criteria: [{ id: 'C1', text: '0->1->2', requirementIds: ['R1'], verifiedByUser: false }],
+        preservedFeatures: [],
+        excludedItems: [],
+        openQuestions: [],
+        confirmedGuidanceCopy: ['어떤 색과 무늬가 보이나요?'],
+        prdExists: false,
+        prdSha256: null as string | null,
+        prdUpdatedAt: null,
+        latestApproval: null as null | { version: number; sha256: string },
+        history: [],
+        externalModified: false,
+        selectedRequirementIds: ['R1'],
+        implementationSentCount: 0,
+      },
+      prdMarkdown: '',
+      diff: {
+        hasApprovedBaseline: false,
+        changedSinceApproval: false,
+        baseVersion: null,
+        baseSha256: null,
+        currentSha256: null,
+        unifiedDiff: '',
+        addedLines: 0,
+        removedLines: 0,
+      },
+    }
+    const store = createSnapshotStore({ bySession: {}, modalSessionId: null, modalTab: 'preview' as const, error: null, busy: false })
+    const sendImpl = vi.fn(async () => ({
+      snapshot: { ...snap, state: { ...snap.state, phase: 'implementing', implementationSentCount: 1 } } as never,
+      promptText: 'impl',
+      dispatched: true,
+      deduplicated: false,
+    }))
+    const interviewMock: InterviewClientService = {
+      store,
+      openModal: vi.fn(),
+      closeModal: vi.fn(),
+      setModalTab: vi.fn(),
+      clearError: vi.fn(),
+      requestDraftTurn: vi.fn(async () => {}),
+      syncSession: vi.fn(async () => snap as never),
+      getState: vi.fn(async () => snap as never),
+      start: vi.fn(async () => snap as never),
+      recordDecision: vi.fn(async () => snap as never),
+      savePrd: vi.fn(async () => snap as never),
+      approve: vi.fn(async () => {
+        snap = {
+          ...snap,
+          state: {
+            ...snap.state,
+            phase: 'approved',
+            prdExists: true,
+            prdSha256: 'sha-prd-v1',
+            latestApproval: { version: 1, sha256: 'sha-prd-v1' },
+          },
+        }
+        return { snapshot: snap as never, approval: snap.state.latestApproval as never }
+      }),
+      prepareImplementation: vi.fn(),
+      sendImplementation: sendImpl,
+      finishDesignOnly: vi.fn(async () => snap as never),
+      markVerified: vi.fn(async () => snap as never),
+      reset: vi.fn(async () => snap as never),
+    }
+
+    const { act, state, run } = setup({
+      panel: null,
+      files: [],
+      interview: interviewMock,
+      pluginManager: {
+        listBundles: vi.fn(async () => ({ ok: true, value: [{ name: '@morancode/interview', enabled: true }] })),
+        setBundleEnabled: vi.fn(async () => ({ ok: true, value: { application: 'applied' } })),
+      },
+      remote: {
+        inspectApp,
+        prepareProject: vi.fn(async () => ({ ok: true, value: { projectDir: '/work/school-bio-atlas', appPath: APP, exists: true } })),
+        checkEnvironment: vi.fn(async () => ({ ok: false, error: 'offline' })),
+      },
+    })
+
+    act.start()
+    act.jump(stepIndexOf('interview'))
+    await flush()
+    expect(state().liveInterview.appHashBeforeApproval).toBe('sha-initial-ch4')
+
+    // Running a Q&A turn inside Ch5 must NOT set `pending` or fail with `nofile`.
+    run(true)
+    expect(state().pending).toBeNull()
+    run(false)
+    await flush()
+    expect(state().trouble).toBeNull()
+    expect(state().passed.interview).toBe(true)
+
+    // Unapproved PRD cannot hand off to Ch6.
+    act.handoffLivePrdToCh6()
+    expect(state().liveInterview.handedOffToCh6).toBe(false)
+
+    // If app code mutated during Ch5, draftPrd pass is blocked.
+    appSha = 'sha-tampered'
+    snap = { ...snap, state: { ...snap.state, prdExists: true, prdSha256: 'sha-prd-v1' } }
+    act.refreshInterview()
+    await flush()
+    expect(state().passed.draftPrd).toBeUndefined()
+
+    // Restore clean app SHA -> approve PRD -> handoff succeeds -> send implementation from permission settles cleanly.
+    appSha = 'sha-initial-ch4'
+    act.approveLivePrd()
+    await flush()
+    expect(state().passed.approvePrd).toBe(true)
+    act.handoffLivePrdToCh6()
+    await flush()
+    expect(state().liveInterview.handedOffToCh6).toBe(true)
+    expect(state().passed.usePrd).toBe(true)
+
+    act.jump(stepIndexOf('permission'))
+    await flush()
+    act.sendApprovedPrdImplementation({ note: 'Ch6 승인 적용' })
+    await flush()
+    expect(sendImpl).toHaveBeenCalled()
+    run(true)
+    run(false)
+    await flush()
+    expect(state().live.supabaseDeployed).toBe(false)
+  })
+
+  it('captures the Ch5 app-hash baseline only after entering Ch5, verifies store updates, and keeps v2CompleterNeedsCh5 on dismiss', async () => {
+    let appSha = 'sha-ch2'
+    const inspectApp = vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        exists: true,
+        projectDir: '/work/school-bio-atlas',
+        appPath: APP,
+        packedHtml: '<html>v1</html>',
+        byteSize: 16,
+        version: 1,
+        contentSha256: appSha,
+        hasPrdLeakInApp: false,
+        visibleMemoGuidanceMatched: true,
+        hasDistinctCounts: true,
+        ready: true,
+        secretIssues: [] as string[],
+        checks: [{ id: 'authAndReview', ok: true, detail: 'ok' }],
+        missingReasons: [] as string[],
+      },
+    }))
+    const baseSnap = {
+      state: {
+        sessionId: SESSION,
+        workspaceRoot: '/work',
+        prdRelativePath: 'school-bio-atlas-plan/PRD.md',
+        prdAbsolutePath: '/work/school-bio-atlas-plan/PRD.md',
+        mode: 'tutorial' as const,
+        phase: 'interviewing' as InterviewPhase,
+        toolLocked: true,
+        shadowedBy: null,
+        forceBuiltinSkill: true,
+        preExistingPrdDetected: false,
+        questionCount: 2,
+        decisions: [
+          {
+            id: 'D1',
+            topic: '메모 안내',
+            question: '문구?',
+            answer: '색과 무늬를 보고 구별하게 하고 싶어요',
+            origin: 'userAnswer' as const,
+            status: 'confirmed' as const,
+            requirementIds: ['R3'],
+            criterionIds: ['C4'],
+            exactGuidanceCopy: '어떤 색과 무늬가 보이나요?',
+            updatedAt: 1,
+          },
+        ],
+        requirements: [{ id: 'R3', title: '안내', summary: '안내 문구', origin: 'userAnswer' as const, decisionIds: ['D1'], criterionIds: ['C4'] }],
+        criteria: [{ id: 'C4', text: '안내 일치', requirementIds: ['R3'], verifiedByUser: false }],
+        preservedFeatures: [],
+        excludedItems: [],
+        openQuestions: [],
+        confirmedGuidanceCopy: ['어떤 색과 무늬가 보이나요?'],
+        prdExists: true,
+        prdSha256: 'sha-prd-draft' as string | null,
+        prdUpdatedAt: 10,
+        latestApproval: null,
+        history: [],
+        externalModified: false,
+        selectedRequirementIds: ['R3'],
+        implementationSentCount: 0,
+      },
+      prdMarkdown: '# PRD',
+      diff: {
+        hasApprovedBaseline: false,
+        changedSinceApproval: false,
+        baseVersion: null,
+        baseSha256: null,
+        currentSha256: 'sha-prd-draft',
+        unifiedDiff: '',
+        addedLines: 0,
+        removedLines: 0,
+      },
+    }
+    let currentSnap = baseSnap
+    const store = createSnapshotStore({ bySession: {}, modalSessionId: null, modalTab: 'preview' as const, error: null, busy: false })
+    const interviewMock: InterviewClientService = {
+      store,
+      openModal: vi.fn(),
+      closeModal: vi.fn(),
+      setModalTab: vi.fn(),
+      clearError: vi.fn(),
+      requestDraftTurn: vi.fn(async () => {}),
+      syncSession: vi.fn(async () => currentSnap as never),
+      getState: vi.fn(async () => currentSnap as never),
+      start: vi.fn(async () => currentSnap as never),
+      recordDecision: vi.fn(async () => currentSnap as never),
+      savePrd: vi.fn(async () => currentSnap as never),
+      approve: vi.fn(),
+      prepareImplementation: vi.fn(),
+      sendImplementation: vi.fn(),
+      finishDesignOnly: vi.fn(async () => currentSnap as never),
+      markVerified: vi.fn(async () => currentSnap as never),
+      reset: vi.fn(async () => currentSnap as never),
+    }
+
+    const { act, state, bridge } = setup({
+      panel: null,
+      files: [],
+      interview: interviewMock,
+      pluginManager: {
+        listBundles: vi.fn(async () => ({ ok: true, value: [{ name: '@morancode/interview', enabled: true }] })),
+        setBundleEnabled: vi.fn(async () => ({ ok: true, value: { application: 'applied' } })),
+      },
+      remote: {
+        inspectApp,
+        prepareProject: vi.fn(async () => ({ ok: true, value: { projectDir: '/work/school-bio-atlas', appPath: APP, exists: true } })),
+        checkEnvironment: vi.fn(async () => ({ ok: false, error: 'offline' })),
+      },
+    })
+
+    // Visiting Ch2-4 must NOT lock in an obsolete pre-Ch5 app hash.
+    act.start()
+    act.jump(stepIndexOf('commit'))
+    await flush()
+    expect(state().liveInterview.appHashBeforeApproval).toBeNull()
+
+    // Simulate Ch4 finishing with an updated HTML hash before entering Ch5.
+    appSha = 'sha-ch4-final'
+    act.jump(stepIndexOf('interview'))
+    await flush()
+    expect(state().liveInterview.appHashBeforeApproval).toBe('sha-ch4-final')
+
+    // Store updates from the interview service must NOT bypass app-hash verification when HTML mutated.
+    appSha = 'sha-tampered-during-ch5'
+    currentSnap = { ...baseSnap, state: { ...baseSnap.state, questionCount: 3 } }
+    store.set({ ...store.getSnapshot(), bySession: { [SESSION]: currentSnap as never } })
+    await flush()
+    expect(state().passed.interview).toBeUndefined()
+    expect(state().passed.draftPrd).toBeUndefined()
+
+    // Dismissing the v2 completer banner must keep v2CompleterNeedsCh5 intact.
+    bridge.store.set({ ...state(), v2MigratedNotice: true, v2CompleterNeedsCh5: true })
+    act.dismissV2Notice()
+    expect(state().v2MigratedNotice).toBe(false)
+    expect(state().v2CompleterNeedsCh5).toBe(true)
   })
 })

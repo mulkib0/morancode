@@ -6,7 +6,7 @@ import { LineIcon, PixelIcon } from '../icons.tsx'
 import { Book, photos } from './Book.tsx'
 import { PHOTOS } from './atlas.ts'
 import type { TutorialDialogKind, TutorialDialogProps } from './contract.ts'
-import { chapterCleared, chapterOf, CHAPTERS, firstUndoneOf, stepAt, STEPS } from './course.ts'
+import { chapterCleared, chapterOf, CHAPTERS, firstUndoneOf, stepAt, stepIndexOf, STEPS } from './course.ts'
 import type { TutorialKey } from './locales/index.ts'
 import { activeDone, doneTotal } from './state.ts'
 import { placeKey } from './talk.ts'
@@ -36,7 +36,8 @@ export function TutorialDialog(props: TutorialDialogProps): ReactNode {
     <LineIcon name="list" />{t('tutorial.journey.label', { total })}</button>
   let body: ReactNode
   if (kind === 'demo') {
-    body = <><Book data={state.atlas} t={t} full /><p className={css.minor}>{t('tutorial.atlas.local')}</p></>
+    const demoMemo = state.track === 'live' ? state.liveInterview.memoGuidanceCopy : state.simInterview.memoText
+    body = <><Book data={state.atlas} t={t} full showDistinctCounts={state.step >= stepIndexOf('own')} {...(demoMemo ? { memoGuidance: demoMemo } : {})} /><p className={css.minor}>{t('tutorial.atlas.local')}</p></>
   } else if (kind === 'help') {
     body = <>
       <h3>{t('tutorial.atlas.title')}</h3><p>{t('tutorial.atlas.help')}</p>
@@ -54,7 +55,10 @@ export function TutorialDialog(props: TutorialDialogProps): ReactNode {
     </>
   } else if (kind === 'design') {
     const reuse = [
-      [3, 17, 24], [4, 10, 24], [1, 12, 21], [3, 13, 20],
+      [stepIndexOf('exhibit'), stepIndexOf('table'), stepIndexOf('explore')],
+      [stepIndexOf('feature'), stepIndexOf('memo'), stepIndexOf('explore')],
+      [stepIndexOf('open'), stepIndexOf('compare'), stepIndexOf('student')],
+      [stepIndexOf('exhibit'), stepIndexOf('deploy'), stepIndexOf('approve')],
     ]
     body = <>
       <h3>{t('tutorial.atlas.spiralTitle')}</h3><p className={css.minor}>{t('tutorial.atlas.spiralIntro')}</p>
@@ -65,7 +69,7 @@ export function TutorialDialog(props: TutorialDialogProps): ReactNode {
           <h3>{field(1)}</h3><p>{field(3)}</p>
           <h4>{t('tutorial.atlas.build')}</h4><p>{field(4)}</p>
           <h4>{t('tutorial.atlas.test')}</h4><p>{field(5)}</p>
-          <button type="button" className={css.outline} onClick={() => { go([0, 8, 17][i] ?? 0) }}>{t('tutorial.dialog.open')}<LineIcon name="right" /></button>
+          <button type="button" className={css.outline} onClick={() => { go([stepIndexOf('ask'), stepIndexOf('prep'), stepIndexOf('introSkill')][i] ?? 0) }}>{t('tutorial.dialog.open')}<LineIcon name="right" /></button>
         </section>
       })}</div>
       <h3>{t('tutorial.atlas.reuse')}</h3>
