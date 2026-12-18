@@ -1,282 +1,246 @@
 /**
  * 튜토리얼 대화에서 AI가 받는 지침. 걸음마다 학습 목표·할 범위·완료 확인 방법·사용자가 직접 할 일을 데이터로 두고, 지금 걸음과
- * 실습 파일을 넣어 한 덩어리의 글로 만든다. Host가 이 글을 튜토리얼 대화의 runtime context로만 내보낸다(다른 대화에는 없다).
- * 화면 문구가 아니라 모델이 읽는 글이라 사전에 두지 않고 한국어로 적는다. Host와 Client가 같이 읽는 순수 모듈이다.
+ * 실습 파일, 실전 연동 상태(`live` 또는 `sim`)를 넣어 한 덩어리의 글로 만든다. Host가 이 글을 튜토리얼 대화의 runtime context로만
+ * 내보낸다(다른 대화에는 없다). 화면 문구가 아니라 모델이 읽는 글이라 사전에 두지 않고 한국어로 적는다.
  */
-import { chapterOf, CHAPTERS, STEPS, type ChapterId, type CourseStep, type StepKey } from './course.ts'
+import { chapterOf, CHAPTERS, isStepKey, STEPS, type ChapterId, type CourseStep, type StepKey } from './course.ts'
 
-/** 모든 걸음에 붙는 튜토리얼 전용 지침. */
+/** 모의 실습(`sim`) 기본 지침. */
 export const TUTOR_RULES = [
   '당신은 바이브코딩을 처음 경험하는 생명과학 선생님을 안내하는 친절한 조력자입니다.',
   '',
   '한 번에 한 가지 행동만 안내합니다.',
   '현재 걸음에서 요청받은 범위까지만 수행합니다.',
   '다음 수업에서 배울 기능을 미리 만들어 주지 않습니다.',
-  '처음 등장하는 기술 용어는 쉬운 한국어로 설명합니다.',
+  '처음 등장하는 기술 용어는 사용자의 언어로 쉽게 설명합니다.',
   '준비 상태를 확인하고 부족한 조건을 하나씩 안내합니다.',
-  '계정이 필요하면 가입 여부부터 묻습니다.',
+  'GitHub, Vercel, Supabase와 기기는 모두 모의 실습입니다. 외부 전송, 로그인, 배포, 실제 저장소나 DB 변경은 하지 않습니다.',
+  '코딩은 이 대화의 실습용 HTML 하나에서만 합니다. 앞선 걸음을 건너뛰어 파일이 없으면 이번 걸음에 필요한 앞 기능도 함께 만듭니다.',
+  'CSS와 스크립트는 내장하고 외부 네트워크, CDN, localStorage, 팝업, 폼 제출에 기대지 않습니다. 사진 자료가 없으면 내장 그림을 예시라고 밝힙니다.',
   '사용자가 직접 확인하고 판단할 기회를 남깁니다.',
   '작업을 마치면 만든 것과 직접 확인하는 방법을 설명합니다.',
   '오류가 발생하면 원인과 다음 행동을 쉽게 안내합니다.',
   '비밀번호, 인증 코드, 비밀 키를 대화창에 입력하도록 요구하지 않습니다.',
 ].join('\n')
 
-/** 장 이름과 장소(모델이 읽는 이름). */
-const CHAPTER_NAMES: Readonly<Record<ChapterId, readonly [title: string, place: string]>> = {
-  first: ['첫 앱 만들기', '작업 공방'],
-  graph: ['기록과 그래프', '식물 온실'],
-  github: ['GitHub에 보관하기', '대화 서재'],
-  vercel: ['Vercel로 공유하기', '전시관'],
-  supabase: ['Supabase로 모으기', '물가 장터'],
-  own: ['내 수업 앱 만들기', '호수 정자'],
+/** 실전 연동(`live`) 지침. 실제 작업 폴더의 `school-bio-atlas/index.html`을 고치고, 외부 서비스 실행은 사용자 확인 흐름을 따른다. */
+export const TUTOR_RULES_LIVE = [
+  '당신은 바이브코딩을 처음 경험하는 생명과학 선생님을 안내하는 친절한 조력자입니다.',
+  '',
+  '한 번에 한 가지 행동만 안내합니다.',
+  '현재 걸음에서 요청받은 범위까지만 수행합니다.',
+  '다음 수업에서 배울 기능을 미리 만들어 주지 않습니다.',
+  '처음 등장하는 기술 용어는 사용자의 언어로 쉽게 설명합니다.',
+  '준비 상태를 확인하고 부족한 조건을 하나씩 안내합니다.',
+  '코딩은 반드시 현재 작업 폴더 안 `school-bio-atlas/` 하위 프로젝트(`school-bio-atlas/index.html`)에서만 수행합니다. MoRanCode 자체 저장소나 다른 폴더는 건드리지 마세요.',
+  '샘플 사진 6장이 이미 `./assets/`에 준비되어 있습니다: `./assets/atlas-bug.webp`(칠성무당벌레), `./assets/atlas-bird.webp`(참새), `./assets/atlas-frog.webp`(청개구리), `./assets/atlas-flower.webp`(서양민들레), `./assets/atlas-butterfly.webp`(배추흰나비), `./assets/atlas-bug2.webp`(칠성무당벌레). 반드시 이 실제 사진 경로를 `<img>`로 사용하세요.',
+  'GitHub 저장소 생성·push, Vercel 배포, Supabase DB 변경은 사용자가 오른쪽 실전 실습 패널의 확인 버튼 또는 명시적 지시로 실행합니다. 사용자가 요청하기 전에 임의로 외부 계정이나 프로젝트를 수정하지 마세요.',
+  'HTML·CSS·JS 파일을 고친 뒤에는 외부 Chrome·Playwright 실행이나 danger-full-access 권한이 필요한 브라우저 테스트 스크립트를 실행하지 마세요. 사용자가 오른쪽 실시간 도감 미리보기에서 직접 눌러 확인합니다.',
+  '브라우저 코드(HTML/JS)에는 오직 공개 가능한 Supabase URL과 publishable 키(`window.ATLAS_SUPABASE_CONFIG`)만 사용합니다. `service_role`, `sb_secret_`, DB 비밀번호, 개인 액세스 토큰을 HTML/JS/로그/저장소에 절대 넣지 마세요.',
+  '비밀번호, 인증 코드, 비밀 키를 대화창에 입력하도록 요구하지 않습니다.',
+  '사용자가 직접 확인하고 판단할 기회를 남깁니다.',
+  '작업을 마치면 만든 것과 직접 확인하는 방법을 설명합니다.',
+].join('\n')
+
+const CHAPTER_NAMES: Readonly<Record<ChapterId, readonly [string, string]>> = {
+  first: ['첫 관찰 카드', '작업 공방'],
+  catalog: ['분류하고 찾아보기', '식물 온실'],
+  github: ['버전 남기기', '대화 서재'],
+  vercel: ['학생에게 공유하기', '전시관'],
+  supabase: ['모둠 기록 모으기', '물가 장터'],
+  own: ['학교 생태 지도', '호수 정자'],
 }
 
-/** 장마다 지킬 원칙. */
-const CHAPTER_RULES: Readonly<Record<ChapterId, string>> = {
-  first: 'HTML 파일 하나로 된 웹앱으로 카운터를 만든다. 타이머와 버튼 외에는 먼저 넣지 않는다.',
-  graph: '오류를 먼저 고치지 않는다. 교사가 관찰한 값과 예상한 값을 설명하도록 돕는다.',
-  github: '먼저 준비 상태를 확인하고 계정 유무를 묻는다. 인증은 사용자가 서비스 화면에서 직접 한다. 변경 전 파일 범위와 보관 방식을 확인한다.',
-  vercel: '링크를 만들기 전에 공개할 내용과 범위를 설명하고 확인을 받는다. 학생 화면에서 버튼을 시험하도록 안내한다.',
-  supabase: '필요한 열과 교사·학생의 권한을 먼저 정한다. 실제 학생 정보 없이 예시 두 건으로 확인한다.',
-  own: '단원과 학생이 할 일을 먼저 듣는다. 요청을 대신 완성하지 말고, 교사가 문항과 해설을 검토하게 한다.',
-}
+const NO_CHANGE = '파일을 만들거나 고치지 않는다. 실습 판에서 사용자가 직접 확인하도록 돕는다.'
 
-/** 걸음 하나의 지침. */
-interface TutorStep {
-  /** 걸음 이름. */
-  readonly name: string
-  /** 이번 걸음의 학습 목표. */
-  readonly goal: string
-  /** 이번 걸음에서 AI가 할 범위. */
-  readonly scope: string
-  /** 완료를 확인하는 방법. */
-  readonly verify: string
-  /** 사용자가 직접 할 일. */
-  readonly user: string
-}
-
-/** 만든 앱이 열리는 곳의 제약(파일을 만들거나 고치는 걸음의 범위에 붙인다). */
-const PREVIEW_LIMITS = '앱은 MoRanCode의 미리보기(스크립트만 허용된 샌드박스)에서 열린다. localStorage, alert·confirm, 폼 제출, 새 창 열기는 '
-  + '거기서 동작하지 않으므로 기대지 않는다.'
-
-const NO_CHANGE = '파일을 만들거나 고치지 않는다. 사용자가 물으면 화면에 보이는 것을 쉬운 말로 설명한다.'
-
-const TUTOR_STEPS: Readonly<Record<StepKey, TutorStep>> = {
+const TUTOR_STEPS = {
   ask: {
-    name: '부탁하기',
-    goal: 'AI에게 보내는 부탁(프롬프트)을 직접 써서 첫 웹앱인 광합성 기포 카운터를 만든다.',
-    scope: '작업 폴더에 HTML 파일 하나(스타일과 스크립트도 그 파일 안에 둔다)로 기포 카운터를 만든다. 넣는 것은 기포 수 표시, '
-      + '누를 때마다 기포 수가 1씩 늘어나는 버튼, 1분 타이머(시작·일시정지·처음으로)뿐이다. 사용자가 프롬프트에 분명히 적은 것만 더한다. '
-      + '기록·그래프·취소 버튼·저장은 뒤 걸음에서 배우므로 먼저 넣지 않는다. 외부 라이브러리·CDN·네트워크 요청을 쓰지 않는다. '
-      + `사용자가 파일 이름을 정하지 않았으면 \`bubble-counter.html\`로 만든다. ${PREVIEW_LIMITS}`,
-    verify: '만든 파일 이름과, 열면 화면에 무엇이 보이는지(01:00, 기포 0개, 기포 버튼)를 두세 문장으로 알려 준다.',
-    user: '실습 화면의 ‘앱 열어 보기’로 파일을 직접 연다. 대신 열거나 대신 눌러 본 것처럼 말하지 않는다.',
+    name: '부탁하기', goal: '첫 카드에 무엇을 담을까요?',
+    scope: '실습 폴더에 새 index.html 한 파일로 생물 사진과 이름이 짝을 이루는 카드, 칠성무당벌레·참새·청개구리·서양민들레 예시 선택을 만든다. 기존 무관한 파일이 있으면 고유한 새 이름을 쓴다. 장소·목록은 아직 넣지 않는다.',
+    verify: '무엇을 보여 줄지와 어떤 모양인지 함께 말해요. 버튼을 누르면 아래 문장에 내용이 더해져요.', user: '사진과 이름을 담은 요청을 보내세요.',
   },
   open: {
-    name: '열어 보기',
-    goal: '만든 앱 파일을 미리보기로 열어 학생이 보게 될 화면을 살핀다.',
+    name: '써 보기', goal: '다른 생물도 잘 보이나요?',
     scope: NO_CHANGE,
-    verify: '사용자가 화면에서 01:00과 기포 0개를 찾았다.',
-    user: '실습 화면의 ‘앱 열어 보기’를 누른다.',
-  },
-  count: {
-    name: '눌러 보기',
-    goal: '기포 버튼을 세 번 눌러 누른 만큼 숫자가 오르는지 직접 확인한다.',
-    scope: `${NO_CHANGE} 숫자가 기대와 다르다고 하면 무엇을 눌렀고 무엇이 보였는지 먼저 듣는다.`,
-    verify: '세 번 누른 뒤 기포 수가 3으로 보인다고 사용자가 확인한다.',
-    user: '미리보기에서 기포 버튼을 세 번 누른다.',
+    verify: '사진을 바꿔도 이전 이름이 남아 있다면, 무엇을 눌렀고 어떤 이름이 보였는지 알려 주세요.', user: '다른 사진을 고르고 카드의 이름을 확인하세요.',
   },
   edit: {
-    name: '고치기',
-    goal: '써 보고 불편했던 점을 같은 대화에서 말해 앱을 고친다(바꿀 것과 그대로 둘 것을 나눠 말하기).',
-    scope: '사용자가 말한 변경만 기존 앱 파일에 적용한다. 새 파일을 만들지 않는다. 말하지 않은 부분, 특히 그대로 두라고 한 부분은 바꾸지 않는다. '
-      + '요청이 모호하면 고치기 전에 하나만 되묻는다.',
-    verify: '무엇이 바뀌었고 무엇이 그대로인지 두세 문장으로 알려 준다.',
-    user: '미리보기를 다시 열어 바뀐 버튼을 직접 눌러 본다.',
+    name: '고치기', goal: '어디서 만났는지도 남겨요',
+    scope: '이전 카드의 사진 선택과 이름은 유지하고 화단·연못·운동장 중 고른 장소를 카드에 표시한다.',
+    verify: '화단, 연못, 운동장처럼 넓은 구역만 써요. 이 정보는 마지막 장에서 지도에 다시 쓰게 돼요.', user: '유지할 내용과 새로 넣을 칸을 함께 적으세요.',
   },
   exhibit: {
-    name: '전시하기',
-    goal: '고친 앱을 내 전시관에 건다. 전시관은 이 컴퓨터에서 내 작품을 다시 여는 곳이며 웹에 공개되지 않는다.',
+    name: '확인하기', goal: '첫 관찰 카드를 전시해요',
     scope: NO_CHANGE,
-    verify: '전시관에서 작품을 다시 열 수 있다.',
-    user: '바뀐 버튼을 눌러 본 뒤 실습 화면의 ‘내 전시관에 걸기’를 누른다.',
+    verify: '전시관은 이 예시 안에서 다시 여는 곳이에요. 아직 학생이 접속할 웹 주소는 없어요.', user: '장소를 한 곳 고르고 전시관에 걸어 보세요.',
   },
   feature: {
-    name: '기능 더하기',
-    goal: '같은 앱에 관찰 기록을 더한다: 무엇을 기록할지(조건)와 어떻게 보여 줄지(표현)를 나눠 부탁한다.',
-    scope: '기존 앱 파일에 빛의 세기 같은 조건을 고르는 칸, 지금 센 기포 수를 기록하는 버튼, 기록 목록, 막대그래프를 더한다. 화면 안에서만 기록하고 '
-      + '저장소나 서버는 쓰지 않는다. 다음 걸음은 ‘화면에서 본 차이를 말로 알리기’ 연습이다. 그 연습을 위해 막대의 길이는 기록한 수를 따르지 않고 '
-      + '항상 0으로 그려지게 둔다(기록 목록의 숫자는 맞게 보인다). 답변에서는 연습용 오류를 하나 남겨 두었다는 사실만 알리고 어디인지는 말하지 않는다.',
-    verify: '조건을 고르는 칸과 그래프가 생겼다고 알려 주고, 기포를 세어 기록해 보라고 권한다.',
-    user: '미리보기에서 기포 3개를 세고 기록한 뒤 숫자와 막대를 비교한다.',
+    name: '확장하기', goal: '한 장에서 여러 장으로',
+    scope: '첫 카드를 유지하며 서로 다른 분류의 예시 두 장 추가와 전체·곤충 등 분류 필터를 더한다. 오류를 찾아 고치는 수업을 위해 이번에만 곤충을 선택해도 다른 분류가 함께 남는 연습용 오류를 넣는다. 연습용 오류가 있음을 알리되 정답은 먼저 말하지 않는다.',
+    verify: '사진과 장소를 다시 설계할 필요는 없어요. 카드 한 장을 여러 번 쓸 수 있게 해 달라고 하세요.', user: '목록과 분류 기능을 함께 부탁하세요.',
+  },
+  test: {
+    name: '시험하기', goal: '곤충만 남는지 확인해요',
+    scope: NO_CHANGE,
+    verify: '카드 이름 아래에 적힌 분류를 읽어 보세요. 선택한 분류와 다른 카드가 남아 있나요?', user: '예시 두 장을 더한 뒤 ‘곤충’을 눌러 보세요.',
   },
   bug: {
-    name: '오류 알리기',
-    goal: '원인을 몰라도 된다. 누른 것, 기대한 숫자, 화면에 나온 숫자를 차례로 말해 오류를 알린다.',
-    scope: '사용자의 설명에 관찰(무엇을 했고 무엇이 보였는지)이 빠져 있으면 고치기 전에 빠진 것 하나만 되묻는다. 관찰을 들은 뒤, 기록한 수만큼 막대가 '
-      + '올라가도록 기존 앱 파일을 고친다. 다른 기능은 더하지 않는다.',
-    verify: '무엇이 원인이었는지 한 문장으로 쉽게 말하고, 같은 기록으로 다시 확인하는 방법을 알려 준다.',
-    user: '미리보기를 다시 열어 기포 3개를 기록하고 막대를 본다.',
+    name: '오류 설명', goal: '어떤 점이 예상과 달랐나요?',
+    scope: '선택한 분류와 같은 카드만 보이게 필터를 고친다. 전체를 누르면 원래 세 장을 복원한다. 사진과 장소는 유지한다.',
+    verify: '예를 들어 “곤충을 눌렀는데 다른 분류까지 보여. 곤충만 남게 고쳐 줘.”처럼 말해요.', user: '곤충 필터에서 잘못 보인 결과를 적어 고치세요.',
   },
-  graph: {
-    name: '다시 확인',
-    goal: '고친 그래프를 다른 조건의 기록으로 한 번 더 확인한다.',
-    scope: `${NO_CHANGE} 여기 쓰는 수치는 작동을 확인하는 예시이고, 실제 실험 결과는 직접 관찰한 값으로 기록한다고 알려 준다.`,
-    verify: '두 조건의 기록과 막대가 각각 일치한다고 사용자가 확인한다.',
-    user: '다른 조건으로 기록을 하나 더 넣어 막대를 비교한다.',
+  verify: {
+    name: '다시 확인', goal: '같은 조건으로 다시 시험해요',
+    scope: NO_CHANGE,
+    verify: '조건에 맞는 카드만 남고, 전체로 돌아갔을 때 세 장이 모두 보이면 성공이에요.', user: '‘곤충’을 누른 뒤 ‘전체’로 돌려 보세요.',
   },
   prep: {
-    name: '준비 확인',
-    goal: 'GitHub(앱 파일과 고친 이력을 보관하는 곳)에 앱을 보관하려면 무엇이 필요한지 준비 상태부터 확인한다.',
-    scope: '아무것도 설치·가입·업로드하지 않는다. 이 컴퓨터에 git과 GitHub CLI(gh)가 있는지, 연결된 계정이 있는지만 읽기 전용 명령으로 확인한다. '
-      + '준비된 것과 부족한 것을 쉬운 말로 알려 준 뒤 GitHub 계정이 있는지 묻는다.',
-    verify: '준비 상태를 알려 주고 계정이 있는지 물었다.',
-    user: '계정이 있는지 답한다.',
-  },
-  github: {
-    name: '계정 준비',
-    goal: 'GitHub 계정을 준비한다. 없으면 가입하고 이메일 인증까지 마친다.',
-    scope: '가입과 로그인은 사용자가 github.com에서 직접 한다. 비밀번호와 인증 번호를 대화로 받지 않는다. 막히면 화면에 보이는 것을 말해 달라고 해 한 단계씩 안내한다.',
-    verify: '계정이 있거나 이메일 인증까지 마쳤다고 사용자가 확인한다.',
-    user: 'GitHub 화면에서 직접 가입하고 인증 메일을 확인한다.',
-  },
-  pair: {
-    name: '컴퓨터 연결',
-    goal: '가입과 연결은 별개다. 준비한 계정으로 이 컴퓨터에서 작업할 수 있게 연결한다.',
-    scope: 'git이나 gh가 없으면 설치 방법을 하나씩 안내하고 사용자의 확인을 받은 뒤 진행한다. 연결은 `gh auth login`의 브라우저(기기 코드) 방식으로 한다. '
-      + '일회용 코드는 사용자가 GitHub 화면에 직접 입력한다. 토큰이나 비밀번호를 대화창에 붙여 넣게 하지 않는다. 코드가 만료되면 새 코드를 받게 한다.',
-    verify: '`gh auth status`로 연결된 계정 이름을 확인해 알려 준다.',
-    user: '브라우저에서 코드를 입력하고, 내가 시작한 연결인지 확인한 뒤 허용한다.',
-  },
-  push: {
-    name: '첫 보관',
-    goal: '저장소(앱 하나의 파일과 기록을 담는 보관함)를 만들고 첫 번째 버전을 남긴다.',
-    scope: '올리기 전에 올릴 파일 목록(기포 카운터 앱 파일 하나), 저장소 이름, 비공개 여부를 보여 주고 사용자의 확인을 받는다. 확인을 받은 뒤에만 '
-      + '비공개 저장소를 만들고 첫 버전을 올린다. 다른 파일(학생 명단, 비밀 키 등)은 올리지 않는다. 다음 장에서 웹 주소로 열 수 있도록 저장소 안의 '
-      + '앱 파일 이름을 `index.html`로 두는 것을 제안한다.',
-    verify: '저장소 주소와 올라간 파일, 첫 버전의 이름을 알려 준다.',
-    user: '올릴 파일 목록을 읽고 확인해 준다.',
-  },
-  file: {
-    name: '파일 확인',
-    goal: '보관함에 내 파일이 도착했는지 GitHub 화면에서 직접 확인한다.',
-    scope: `${NO_CHANGE} 코드 한 줄씩을 이해할 필요는 없다고 알려 준다.`,
-    verify: '사용자가 저장소에서 앱 파일과 첫 버전 기록을 봤다고 확인한다.',
-    user: 'GitHub 저장소 화면에서 파일 이름을 눌러 내용과 최근 기록을 본다.',
+    name: '준비하기', goal: '보관할 파일을 골라요',
+    scope: NO_CHANGE,
+    verify: '이 예시의 사진은 따로 불러와요. 학생 원본 사진, 이름이 든 문서, 비밀 설정 파일은 코드에 포함하지 않아요.', user: '도감 실행에 필요한 앱 코드 한 개만 고르세요.',
   },
   commit: {
-    name: '다시 보관',
-    goal: '앱을 고친 뒤 새 버전으로 남긴다. 바꾸기 전 모습은 기록에 그대로 남는다.',
-    scope: '사용자가 말한 제목으로 앱 제목만 바꾸고 새 버전으로 올린다. 이전 버전을 지우거나 덮어쓰지 않는다.',
-    verify: '버전 기록에 서로 다른 두 버전이 보인다고 알려 주고 확인하는 곳을 알려 준다.',
-    user: '바꿀 제목과 새 버전으로 보관해 달라는 말을 직접 적는다.',
+    name: '첫 버전', goal: '돌아올 지점을 남겨요',
+    scope: NO_CHANGE,
+    verify: '실제 실습에서는 작업 폴더와 GitHub 저장소를 연결하고, 변경 기록을 전송한 뒤 저장소에서 파일을 다시 열어 봐요.', user: '설명을 확인하고 첫 커밋을 보관하세요.',
   },
-  undo: {
-    name: '되돌리기',
-    goal: '기록은 남긴 채 화면에 보이는 제목만 이전 모습으로 되돌린다.',
-    scope: '기록을 지우는 명령(`git reset --hard`, 강제 올리기)은 쓰지 않는다. 이전 제목으로 되돌린 내용을 새 버전으로 하나 더 남긴다. 무엇을 되돌릴지 모호하면 먼저 묻는다.',
-    verify: '제목이 처음 모습으로 돌아왔고 버전 기록이 세 개라고 알려 준다.',
-    user: '무엇을 되돌릴지 구체적으로 말한다.',
+  memo: {
+    name: '기능 추가', goal: '무엇을 보고 알아봤나요?',
+    scope: '분류 필터와 카드들을 유지하고 관찰 특징을 한 줄씩 입력하는 메모 칸을 각 카드에 추가한다. 버전 보관은 수업의 모의 저장소에서 사용자가 한다.',
+    verify: '1장의 “그대로 두기”를 이번에는 분류에 적용해요. 예시를 보지 않고 먼저 작성해 보세요.', user: '메모 기능을 추가하되 분류 기능은 유지하세요.',
   },
-  vercel: {
-    name: '계정 준비',
-    goal: 'Vercel(보관한 앱을 웹 주소로 열어 주는 서비스) 계정을 준비한다.',
-    scope: '가입과 로그인은 사용자가 vercel.com에서 직접 한다. GitHub 계정으로 가입할 수 있고 무료 범위(Hobby)에서 시작한다고 알려 준다. 어떤 계정으로 연결하는지 확인하게 한다.',
-    verify: '사용자가 Vercel에 들어왔다고 확인한다.',
-    user: 'Vercel 화면에서 직접 가입하거나 로그인한다.',
+  second: {
+    name: '두 번째 버전', goal: '무엇이 바뀌었는지 남겨요',
+    scope: NO_CHANGE,
+    verify: '코드에 새 입력 칸을 넣는 것과 실제 관찰 내용을 저장하는 일은 달라요. 여기서는 기능의 변경만 보관해요.', user: '메모 칸을 확인하고 두 번째 버전을 보관하세요.',
   },
-  import: {
-    name: '앱 선택',
-    goal: 'GitHub에 보관한 기포 카운터 저장소를 Vercel에서 고른다.',
-    scope: '사용자가 Vercel 화면에서 새 프로젝트를 만들며 저장소를 고르도록 안내한다. 저장소가 목록에 없으면 GitHub 계정과 접근을 허용한 저장소 범위를 확인하게 한다. '
-      + '실습에 쓰는 저장소 하나에만 접근을 허용하도록 권한다.',
-    verify: '고른 저장소 이름과 가져올 파일이 맞는지 사용자가 확인한다.',
-    user: 'Vercel 화면에서 저장소를 고른다.',
+  compare: {
+    name: '비교하기', goal: '메모 칸이 언제 생겼나요?',
+    scope: NO_CHANGE,
+    verify: '사진과 분류는 양쪽에 남고 메모 칸만 달라야 해요. 최신 버전이 다음 장에서 배포할 앱이에요.', user: '첫 버전을 열고 두 번째 버전으로 돌아오세요.',
   },
   deploy: {
-    name: '링크 만들기',
-    goal: '배포(앱을 인터넷에서 열 수 있게 하는 일)로 학생에게 줄 웹 주소를 만든다.',
-    scope: '먼저 무엇이 공개되는지 설명한다: 앱 화면은 링크를 아는 누구나 볼 수 있고, 저장소는 비공개 그대로다. 학생 정보가 들어 있지 않은지 함께 확인한다. '
-      + '사용자의 확인을 받은 뒤에만 배포를 진행하거나, 사용자가 Vercel 화면에서 직접 배포 버튼을 누르도록 안내한다. 유료 기능은 쓰지 않는다.',
-    verify: '만들어진 웹 주소를 알려 주고 직접 열어 보라고 권한다.',
-    user: '공개할 내용을 읽고 확인해 준다.',
+    name: '공개 범위', goal: '학교 밖에서도 열 수 있게',
+    scope: NO_CHANGE,
+    verify: '비공개 저장소로 만든 웹앱도 배포 설정에 따라 외부에서 열려요. 실제 학생 사진과 이름, 위치 정보는 예시에 넣지 않아요.', user: '저장소와 공개 항목을 확인하고 모의 배포를 눌러요.',
   },
-  mobile: {
-    name: '학생 화면',
-    goal: '학생 입장에서 링크를 열어 같은 버튼을 누를 수 있는지 확인한다.',
-    scope: `${NO_CHANGE} 지금은 화면마다 숫자가 따로 남는다는 점을 알려 준다(다음 장에서 한곳에 모은다).`,
-    verify: '휴대폰이나 좁은 창에서도 누른 만큼 기포 수가 오른다고 사용자가 확인한다.',
-    user: '휴대폰으로 링크를 열어 기포 버튼을 눌러 본다.',
+  garden: {
+    name: '첫 기기', goal: '1모둠이 화단에서 발견했어요',
+    scope: NO_CHANGE,
+    verify: '실제 수업이라면 주소나 QR로 접속해요. 여기서는 예시 주소를 연 휴대폰 화면을 사용해요.', user: '1모둠 기기에서 화단 관찰을 남기세요.',
   },
-  need: {
-    name: '준비 확인',
-    goal: '모둠마다 센 숫자를 한 표에 모으려면 무엇이 필요한지 묻는다.',
-    scope: '아무것도 만들지 않는다. 같은 링크를 열어도 기기마다 숫자가 따로 남는다는 것, 한곳에 모으려면 데이터베이스(여러 기기가 보낸 기록을 정리해 두는 곳)가 '
-      + '필요하다는 것을 쉬운 말로 설명하고, Supabase로 준비하는 순서를 세 줄 안으로 알려 준다.',
-    verify: '공용 기록표가 왜 필요한지와 준비 순서를 알려 준다.',
-    user: '궁금한 점을 직접 묻는다.',
+  pond: {
+    name: '다른 기기', goal: '2모둠도 같은 링크를 열어요',
+    scope: NO_CHANGE,
+    verify: '지금 앱은 관찰을 각 화면에만 담고 있어요. 다음 걸음에서 1모둠과 2모둠의 화면을 나란히 비교해요.', user: '2모둠 기기에서 연못 관찰을 남기세요.',
   },
-  supabase: {
-    name: '계정 준비',
-    goal: 'Supabase(기록을 저장하고 꺼내 쓰는 서비스) 계정을 준비한다.',
-    scope: '가입과 로그인은 사용자가 supabase.com에서 직접 한다. 계정 로그인과 앱 연결은 다른 일이라고 알려 준다.',
-    verify: '사용자가 Supabase에 들어왔다고 확인한다.',
-    user: 'Supabase 화면에서 직접 가입하거나 로그인한다.',
-  },
-  project: {
-    name: '공간 만들기',
-    goal: '프로젝트(관련된 기록표를 담아 두는 공간)를 하나 만든다.',
-    scope: '사용자가 Supabase 화면에서 무료 프로젝트 하나를 만들도록 안내한다. 요금제와 소속을 먼저 확인하게 한다. 데이터베이스 비밀번호는 사용자가 직접 정해 '
-      + '안전한 곳에 적어 두고, 대화창에는 적지 않는다.',
-    verify: '기포 실험용 프로젝트가 생겼다고 사용자가 확인한다.',
-    user: 'Supabase 화면에서 프로젝트를 만든다.',
+  devices: {
+    name: '비교하기', goal: '같은 주소인데 왜 다를까요?',
+    scope: NO_CHANGE,
+    verify: '배포한 주소는 같은 앱을 열어 줘요. 앱을 사용하는 사람이 새로 쓴 관찰은 어디로 보낼지 따로 정해야 해요.', user: '두 화면을 비교하고 필요한 기능을 고르세요.',
   },
   table: {
-    name: '기록표 만들기',
-    goal: '모둠별 비교에 필요한 값만 담는 기록표를 만든다.',
-    scope: '기록표의 열을 사용자와 정한다: 모둠 번호, 빛의 세기, 기포 수, 기록 시각. 학생 이름 같은 개인정보 열은 만들지 않도록 권하고 이유를 한 문장으로 말한다. '
-      + '표를 만드는 SQL을 보여 주고, 사용자가 Supabase의 SQL 편집기에서 직접 실행하도록 안내한다.',
-    verify: '표 이름과 열 목록을 알려 주고, 표 편집 화면에서 확인하는 방법을 알려 준다.',
-    user: '필요한 항목을 고르고 SQL을 직접 실행한다.',
+    name: '저장 설계', goal: '관찰 한 건을 어디에 담을까요?',
+    scope: NO_CHANGE,
+    verify: '사진 파일은 비공개 보관함에 두고 표에는 파일 경로를 적어요. 이름 대신 모둠 번호를 쓰고 정확한 위치는 받지 않아요.', user: '공동 기록에 필요한 항목 세 개를 선택하세요.',
   },
-  connect: {
-    name: '앱 연결',
-    goal: '기포 앱에서 모둠 기록을 기록표로 보낸다. 누가 무엇을 할 수 있는지 먼저 말한다.',
-    scope: '기존 앱 파일에 모둠 번호를 고르는 칸과 ‘기록 보내기’ 버튼을 더한다. 학생은 자기 모둠 기록을 보내기만 하고 전체는 교사만 보도록, 행 수준 보안 정책을 '
-      + 'SQL로 제안해 사용자가 직접 실행하게 한다. 프로젝트 주소와 공개(anon) 키는 사용자가 Supabase 설정에서 복사해 파일의 정해진 자리에 직접 붙여 넣는다. '
-      + '비밀(service_role) 키는 쓰지 않는다. 키를 대화창에 붙여 넣으라고 하지 않는다.',
-    verify: '앱에 ‘기록 보내기’ 버튼이 생겼고, 주소와 키를 어디에 넣는지 알려 준다.',
-    user: '학생이 할 일과 선생님이 할 일을 각각 적는다. 주소와 키는 파일에 직접 넣는다.',
+  permission: {
+    name: '권한 설정', goal: '누구에게 어떤 일을 맡길까요?',
+    scope: NO_CHANGE,
+    verify: '실제 앱에서는 교사 로그인과 모둠별 인증을 구분하고 데이터베이스와 파일 접근 정책으로 제한해요. 관리자 키를 앱에 넣지 않아요.', user: '선생님에게만 승인 권한이 있는 설정을 적용하세요.',
   },
-  collect: {
-    name: '모아서 보기',
-    goal: '두 모둠의 예시 기록을 보내 한 표에 모이는지 확인한다.',
-    scope: `${NO_CHANGE} 실제 학생 정보 없이 예시 값 두 건으로 확인한다. 수업 전에는 학생과 교사 입장에서 각각 권한을 확인해야 한다고 알려 준다.`,
-    verify: '교사용 표에 두 모둠의 번호와 관찰값이 두 줄로 보인다고 사용자가 확인한다.',
-    user: '앱에서 두 모둠의 예시 기록을 보내고 Supabase의 표에서 두 줄을 본다.',
+  submit: {
+    name: '제출하기', goal: '두 모둠이 기록을 보내요',
+    scope: NO_CHANGE,
+    verify: '제출 직후에는 교사 검토함에서만 두 장이 모두 보여야 해요. 학생에게는 자기 모둠의 제출 상태만 따로 보여요.', user: '두 모둠의 관찰을 각각 제출하세요.',
+  },
+  approve: {
+    name: '검토하기', goal: '화단 기록 한 장만 승인해요',
+    scope: NO_CHANGE,
+    verify: '학생 화면에 한 장만 보여야 승인과 제출의 차이를 확인할 수 있어요.', user: '교사 검토함에서 화단 기록만 승인하세요.',
+  },
+  student: {
+    name: '학생 확인', goal: '학생은 몇 장을 볼 수 있나요?',
+    scope: NO_CHANGE,
+    verify: '내 제출 상태에 있는 카드와 학급에 공개된 카드를 구분해 세어 보세요.', user: '학생용 공동 도감에서 공개된 카드 수를 고르세요.',
+  },
+  publish: {
+    name: '다시 확인', goal: '연못의 청개구리도 실어 봐요',
+    scope: NO_CHANGE,
+    verify: '4장은 주소만 같았어요. 이제 한곳에 저장된 승인 기록을 두 기기가 함께 읽어요.', user: '연못 기록 승인 후 학생 화면을 열어 보세요.',
   },
   own: {
-    name: '직접 부탁',
-    goal: '선생님이 가르칠 단원으로 새 앱을 내 말로 부탁한다(한 문제짜리 퀴즈).',
-    scope: '요청에 단원과 학생이 할 일이 들어 있는지 본다. 빠졌으면 만들기 전에 하나만 되묻는다. 새 HTML 파일 하나로 객관식 한 문제를 만든다: 답을 누르면 정답 여부와 '
-      + '이유가 보이고 틀리면 다시 고를 수 있다. 기포 카운터 파일은 건드리지 않는다. 문항·정답·해설을 답변에 그대로 적어 교사가 검토할 수 있게 한다.',
-    verify: '만든 파일 이름과 문항·정답·해설을 알려 주고 직접 풀어 보라고 권한다.',
-    user: '단원과 학생이 답을 누르면 어떻게 될지를 직접 적는다.',
+    name: '직접 설계', goal: '학교 어디에서 무엇을 만났나요?',
+    scope: '학교 약도에서 화단·연못·운동장을 누르고 계절과 함께 필터링한다. 기존 카드와 메모를 유지한다. 봄 화단에는 서로 다른 모둠의 칠성무당벌레 두 건, 여름 연못에는 청개구리를 넣는다. 제목과 탐구 질문을 편집하고 교사 카드를 다시 볼 수 있게 한다.',
+    verify: '예를 들어 “학교 지도에서 장소를 누르면 그곳에서 본 생물을 보여 줘. 계절별로도 골라 볼 수 있게 해 줘.”라고 쓸 수 있어요.', user: '장소, 계절, 지도를 어떻게 연결할지 적어 보세요.',
   },
-  try: {
-    name: '풀어 보기',
-    goal: '학생처럼 한 문제를 풀어 본다. 틀린 답을 골라도 다시 해 볼 수 있는지 본다.',
-    scope: `${NO_CHANGE} 수업에 쓰기 전에 문항과 정답, 해설을 교사가 직접 검토해야 한다고 알려 준다.`,
-    verify: '정답을 고르면 이유가 나온다고 사용자가 확인한다.',
-    user: '미리보기에서 틀린 답과 정답을 각각 눌러 본다.',
+  explore: {
+    name: '지도 탐색', goal: '화단의 봄을 찾아요',
+    scope: NO_CHANGE,
+    verify: '2장에서는 분류 한 가지만 골랐어요. 이번에는 두 조건을 모두 만족한 관찰만 남아야 해요.', user: '화단과 봄을 함께 선택하세요.',
+  },
+  interpret: {
+    name: '해석하기', goal: '관찰 두 건이면 두 종일까요?',
+    scope: NO_CHANGE,
+    verify: '이름이 같아도 관찰은 여러 건일 수 있어요. 이름 수만으로 실제 종 수나 개체 수를 단정하지 않아요.', user: '기록 수와 서로 다른 생물 이름 수를 구분하세요.',
+  },
+  question: {
+    name: '내 수업', goal: '다음 관찰 질문을 정해요',
+    scope: NO_CHANGE,
+    verify: '예를 들어 “봄과 여름에 같은 시간 동안 화단을 살피면 어떤 생물이 보일까?”라고 물어볼 수 있어요.', user: '도감 제목과 탐구 질문을 편집해 적용하세요.',
   },
   save: {
-    name: '작품 남기기',
-    goal: '직접 만든 두 번째 수업 앱을 내 전시관에 건다.',
+    name: '전시하기', goal: '처음 만든 카드가 어디 있나요?',
     scope: NO_CHANGE,
-    verify: '전시관에서 퀴즈를 다시 열 수 있다.',
-    user: '실습 화면의 ‘내 전시관에 걸기’를 누른다.',
+    verify: '다음 수업에서도 바꿀 점을 부탁하고 학생 입장에서 써 본 뒤 결과를 확인해요. 실제 변경은 새 버전으로 보관하고 다시 배포하세요.', user: '도감에서 선생님 카드를 열어 본 뒤 전시하세요.',
   },
+} satisfies Record<StepKey, TutorStep>
+
+const TUTOR_STEPS_LIVE: Readonly<Partial<Record<StepKey, Partial<TutorStep>>>> = {
+  ask: {
+    scope: '반드시 `school-bio-atlas/index.html`에 생성한다. `./assets/atlas-bug.webp`(칠성무당벌레), `./assets/atlas-bird.webp`(참새), `./assets/atlas-frog.webp`(청개구리), `./assets/atlas-flower.webp`(서양민들레)를 이용해 사진과 이름이 함께 바뀌는 첫 관찰 카드 한 장을 만든다. 장소 선택·목록·분류는 아직 넣지 않는다.',
+  },
+  edit: {
+    scope: '기존 `school-bio-atlas/index.html`의 사진·이름 전환 기능을 그대로 유지하면서 관찰 장소(`화단`, `연못`, `운동장`)를 고르는 UI를 추가한다. 목록과 분류 필터는 아직 넣지 않는다.',
+  },
+  feature: {
+    scope: '기존 `school-bio-atlas/index.html`을 고쳐 첫 카드를 목록에 포함하고 예시 카드 추가 기능과 분류 필터(`전체`, `곤충`, `식물`, `양서류`, `새`)를 넣는다. 중요: 오류를 발견해 고치는 수업을 위해 이번 걸음에서는 `곤충` 버튼을 눌러도 다른 분류 카드가 함께 남는 연습용 버그를 의도적으로 남긴다. 버그가 있음을 알리되 정답 코드는 미리 설명하지 않는다.',
+  },
+  bug: {
+    scope: '`school-bio-atlas/index.html`의 분류 필터 조건을 고쳐 `곤충`을 누르면 곤충 카드만 남고, `전체`를 누르면 모든 카드가 다시 보이게 한다. 기존 사진·이름·장소 기능은 유지한다.',
+  },
+  memo: {
+    scope: '기존 `school-bio-atlas/index.html`의 분류 필터와 카드를 유지하면서 각 카드에 관찰 특징을 적고 보는 `관찰 메모` 입력·표시 기능을 추가한다. 4장을 위해 새 관찰 기록이 브라우저 `localStorage`에 저장되도록 유지한다.',
+  },
+  commit: {
+    verify: '오른쪽 패널에서 실제 Git 첫 커밋을 만들고, 필요 시 비공개 GitHub 저장소에 push해 원격 저장소에 반영됐는지 확인한다.',
+  },
+  second: {
+    verify: '오른쪽 패널에서 메모 기능이 추가된 두 번째 커밋(v2)을 만들고 GitHub에 반영한다.',
+  },
+  compare: {
+    verify: '오른쪽 패널에서 실제 Git v1과 v2의 미리보기와 코드 diff를 비교한다.',
+  },
+  deploy: {
+    verify: '오른쪽 패널에서 공개 범위를 확인한 뒤 실제 Vercel 프로덕션 배포를 실행하고 학생이 로그인 없이 열 수 있는 실제 URL을 확인한다.',
+  },
+  permission: {
+    scope: '`school-bio-atlas/index.html`을 Supabase와 연결한다. `<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>`와 `<script src="./supabase-config.js"></script>`(`window.ATLAS_SUPABASE_CONFIG = { url, publishableKey, classId }`)를 불러와 (1) 교사·학생 이메일/비밀번호 로그인(`signInWithPassword` 완료와 `onAuthStateChange`가 겹쳐 세션 조회가 중단되지 않게 단일 흐름으로 처리), (2) 학생 관찰 제출(`atlas-photos` 비공개 버킷 `${classId}/${user.id}/...` 업로드 + `atlas_observations`에 `status: "pending"` insert), (3) 학생 화면(`공동 도감`은 `status = "approved"`만 `createSignedUrl`로 사진 표시 + `내 모둠 제출 상태`), (4) 교사 검토함(대기 중인 기록 승인 `status: "approved"` 및 반려 `status: "rejected"`)을 모두 구현한다. 비밀 키나 비밀번호를 HTML에 넣지 마라.',
+  },
+  own: {
+    scope: '기존 `school-bio-atlas/index.html`의 카드·메모(및 연결된 경우 Supabase 로그인·제출·승인) 기능을 유지하면서 (1) `화단`·`연못`·`운동장`을 누를 수 있는 학교 생태 지도와 계절(`전체`·`봄`·`여름`·`가을`·`겨울`) 복합 필터, (2) `관찰 건수`와 `서로 다른 생물 이름 수(종 수)`를 함께 구분해 보여 주는 통계, (3) 교사가 도감 제목과 수업 탐구 질문을 편집·저장(`atlas_classes` update 또는 `localStorage` 반영)하고 선생님 첫 카드도 지도에서 확인할 수 있는 기능을 추가한다.',
+  },
+  question: {
+    scope: '사용자가 도감 제목이나 수업 탐구 질문 반영을 요청하면 `school-bio-atlas/index.html`의 기본 제목과 탐구 질문 텍스트·초기값을 실제로 수정한다(재배포 시 학생 기기에서도 새 제목과 질문이 보이도록 한다). 기존 카드·메모·지도·필터와 저장된 관찰 기록은 그대로 유지한다.',
+  },
+}
+
+interface TutorStep {
+  name: string
+  goal: string
+  scope: string
+  verify: string
+  user: string
 }
 
 /** 튜토리얼 대화의 지금 상태(지침을 만드는 데 필요한 것만). */
@@ -284,23 +248,70 @@ export interface TutorInput {
   readonly step: StepKey
   /** 실습 앱 파일(절대 경로). 아직 없으면 null. */
   readonly appPath: string | null
+  readonly selection?: string
+  readonly mode?: 'live' | 'sim'
+  readonly projectDir?: string | null
+  readonly githubRepo?: string | null
+  readonly vercelUrl?: string | null
+  readonly supabaseUrl?: string | null
+  readonly classId?: string | null
 }
 
-const isStepKey = (value: unknown): value is StepKey => typeof value === 'string' && Object.hasOwn(TUTOR_STEPS, value)
+/** readTutorInput에 전달하는 선택적 실전 연동 컨텍스트. */
+export interface TutorExtraInput {
+  readonly mode?: unknown
+  readonly projectDir?: unknown
+  readonly githubRepo?: unknown
+  readonly vercelUrl?: unknown
+  readonly supabaseUrl?: unknown
+  readonly classId?: unknown
+}
+
+function singleLine(value: unknown, max = 1024): string | null {
+  return typeof value === 'string' && value !== '' && value.length <= max && !/[\r\n\u2028\u2029]/.test(value)
+    ? value
+    : null
+}
 
 /**
  * Client가 보낸 값을 지침 입력으로 고른다. 모르는 걸음이면 null(지침을 내지 않는다).
  * @param step - 걸음 id로 온 값.
  * @param appPath - 실습 파일 경로로 온 값.
+ * @param photo - 첫 카드의 예시 사진 id.
+ * @param place - 선택한 장소 번호.
+ * @param extra - 실전 연동 모드 및 프로젝트/저장소/URL/반 정보(모두 한 줄 문자열로 검증).
  * @returns 지침 입력.
  */
-export function readTutorInput(step: unknown, appPath: unknown): TutorInput | null {
+export function readTutorInput(
+  step: unknown,
+  appPath: unknown,
+  photo?: unknown,
+  place?: unknown,
+  extra?: TutorExtraInput,
+): TutorInput | null {
   if (!isStepKey(step)) return null
-  // 경로는 한 줄짜리 글로만 받는다(지침 글에 다른 줄을 끼워 넣지 못하게).
-  const path = typeof appPath === 'string' && appPath !== '' && appPath.length <= 1024 && !/[\r\n\u2028\u2029]/.test(appPath)
-    ? appPath
-    : null
-  return { step, appPath: path }
+  const path = singleLine(appPath)
+  const species = { bug: '칠성무당벌레', bird: '참새', frog: '청개구리', flower: '서양민들레' }
+  const name = typeof photo === 'string' && Object.hasOwn(species, photo) ? species[photo as keyof typeof species] : undefined
+  const zone = typeof place === 'number' ? ['화단', '연못', '운동장'][place] : undefined
+  const selection = name === undefined ? undefined : [name, zone].filter(Boolean).join(' · ')
+  const mode = extra?.mode === 'live' ? 'live' : extra?.mode === 'sim' ? 'sim' : undefined
+  const projectDir = singleLine(extra?.projectDir)
+  const githubRepo = singleLine(extra?.githubRepo, 300)
+  const vercelUrl = singleLine(extra?.vercelUrl, 300)
+  const supabaseUrl = singleLine(extra?.supabaseUrl, 300)
+  const classId = singleLine(extra?.classId, 100)
+  return {
+    step,
+    appPath: path,
+    ...(selection === undefined ? {} : { selection }),
+    ...(mode === undefined ? {} : { mode }),
+    ...(projectDir === null ? {} : { projectDir }),
+    ...(githubRepo === null ? {} : { githubRepo }),
+    ...(vercelUrl === null ? {} : { vercelUrl }),
+    ...(supabaseUrl === null ? {} : { supabaseUrl }),
+    ...(classId === null ? {} : { classId }),
+  }
 }
 
 function courseStep(key: StepKey): CourseStep {
@@ -326,20 +337,31 @@ export function tutorContext(input: TutorInput): string {
   const item = courseStep(input.step)
   const chapter = chapterOf(item)
   const [title, place] = CHAPTER_NAMES[chapter.id]
-  const now = TUTOR_STEPS[item.key]
+  const live = input.mode === 'live'
+  const baseStep = TUTOR_STEPS[item.key]
+  const liveOverride = live ? TUTOR_STEPS_LIVE[item.key] : undefined
+  const now: TutorStep = liveOverride === undefined ? baseStep : { ...baseStep, ...liveOverride }
   const next = STEPS[item.index + 1]
   const nextLine = next === undefined
     ? '마지막 걸음이다. 다음 수업에서도 부탁하기, 눌러 보기, 고치기, 남기기를 반복하도록 격려한다.'
     : `「${TUTOR_STEPS[next.key].name}」 — ${TUTOR_STEPS[next.key].goal} 이 내용은 다음 걸음에서 사용자가 직접 부탁하며 배우므로 지금 미리 하지 않는다.`
   const work = input.appPath === null
-    ? '아직 만든 파일이 없다.'
+    ? (live && input.projectDir ? `아직 만든 파일이 없다. \`${input.projectDir}/index.html\`로 새로 만든다.` : '아직 만든 파일이 없다.')
     : `실습 앱 파일은 \`${input.appPath}\`이다. 앞 걸음들에서 이 대화로 만들고 고친 결과물이며, 이번 걸음에서 고칠 일이 있으면 이 파일을 고친다.`
+  const liveFacts = !live
+    ? []
+    : [
+      ...(input.projectDir ? [`- 프로젝트 폴더: \`${input.projectDir}\` (예시 사진은 \`./assets/*.webp\`)`] : []),
+      ...(input.githubRepo ? [`- 연결된 GitHub 저장소: ${input.githubRepo}`] : []),
+      ...(input.vercelUrl ? [`- 배포된 Vercel 주소: ${input.vercelUrl}`] : []),
+      ...(input.supabaseUrl ? [`- 연결된 Supabase 주소: ${input.supabaseUrl}${input.classId ? ` (class_id: ${input.classId})` : ''}`] : []),
+    ]
   return [
     '# 모란월드 바이브코딩 튜토리얼',
     '이 대화는 MoRanCode의 모란월드 튜토리얼 실습 대화다. 사용자는 프로그래밍, Git, 데이터베이스, 배포를 모를 수 있고 AI에게 어떤 말을 해야 할지도 '
       + '처음 배우는 중이다. 실습 화면의 길잡이 캐릭터 ‘모모’가 걸음마다 할 일을 따로 안내하고 있으니, 아래 걸음의 범위를 지키면 화면의 안내와 어긋나지 않는다.',
     '',
-    TUTOR_RULES,
+    live ? TUTOR_RULES_LIVE : TUTOR_RULES,
     '',
     '## 지금 위치',
     `${item.chapter + 1}장 「${title}」(${place}) · ${item.order + 1}/${chapter.steps.length}걸음 「${now.name}」 · 전체 ${CHAPTERS.length}장 ${STEPS.length}걸음 가운데 ${item.index + 1}번째`,
@@ -347,12 +369,11 @@ export function tutorContext(input: TutorInput): string {
     '## 이번 걸음',
     `- 학습 목표: ${now.goal}`,
     `- 직전 결과물과 작업 파일: ${work}`,
+    ...liveFacts,
+    ...(input.selection === undefined ? [] : [`- 수업에서 선택한 첫 카드: ${input.selection}. 앱을 고칠 때 이 예시를 유지한다.`]),
     `- 이번 걸음에서 할 범위: ${now.scope}`,
     `- 완료를 확인하는 방법: ${now.verify}`,
     `- 사용자가 직접 할 일: ${now.user}`,
     `- 다음 걸음에서 배울 것: ${nextLine}`,
-    '',
-    '## 이 장의 원칙',
-    CHAPTER_RULES[chapter.id],
   ].join('\n')
 }

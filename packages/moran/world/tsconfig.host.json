@@ -10,7 +10,13 @@
     "src/tutorial-host.ts",
     "src/types.ts",
     "src/client/tutorial/course.ts",
-    "src/client/tutorial/tutor.ts"
+    "src/client/tutorial/tutor.ts",
+    "src/tutorial-ops/cli.ts",
+    "src/tutorial-ops/secrets.ts",
+    "src/tutorial-ops/project.ts",
+    "src/tutorial-ops/git.ts",
+    "src/tutorial-ops/vercel.ts",
+    "src/tutorial-ops/supabase.ts"
   ],
   "references": [
     {
@@ -21,6 +27,9 @@
     },
     {
       "path": "../../core/agent"
+    },
+    {
+      "path": "../../core/session"
     },
     {
       "path": "../../core/system-prompt"

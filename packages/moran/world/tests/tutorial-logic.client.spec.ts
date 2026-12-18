@@ -4,13 +4,13 @@ import { blocked, BUILDINGS, findPath, FOUNTAIN_SPOT, LOTS } from '../src/client
 import { ko } from '../src/client/locales.ts'
 import type { WorldBuilding } from '../src/client/service.ts'
 import { stepAt, STEPS } from '../src/client/tutorial/course.ts'
-import { firstMissing, readAsk } from '../src/client/tutorial/judge.ts'
+import { promptFor } from '../src/client/tutorial/judge.ts'
 import { TUTORIAL_DICTS } from '../src/client/tutorial/locales/index.ts'
 import { questOf, targetOf, type QuestTranslate } from '../src/client/tutorial/quest.ts'
 import { corners, edgeHint, routeShape } from '../src/client/tutorial/route.ts'
 import { DEFAULT_TUTORIAL_STATE, type TutorialState } from '../src/client/tutorial/state.ts'
 import {
-  coachHeadline, coachScene, exhibitTitleKey, hasDraft, INITIAL_LIVE, isWriting, needsOpenedApp, placeKey, townTalk,
+  exhibitTitleKey, hasDraft, INITIAL_LIVE, isWriting, placeKey, townTalk,
 } from '../src/client/tutorial/talk.ts'
 
 const active: TutorialState = { ...DEFAULT_TUTORIAL_STATE, status: 'active' }
@@ -18,17 +18,34 @@ const dict: Record<string, string> = { ...ko, ...TUTORIAL_DICTS.ko }
 const t: QuestTranslate = (key, params = {}) =>
   (dict[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? `{${name}}`))
 
-describe('readAsk', () => {
-  it('accepts many wordings for the same three parts and never needs one exact sentence', () => {
-    expect(readAsk('광합성 실험에서 수초의 기포를 세는 앱을 만들어 줘.')).toEqual({ topic: true, timer: false, count: false })
-    expect(readAsk('공기 방울 카운터 만들어줘. 60초 동안 재고, 탭할 때마다 하나씩 올라가게')).toEqual({ topic: true, timer: true, count: true })
-    expect(readAsk('수초에서 나오는 거품 수를 기록하고 싶어. 타이머도 있으면 좋겠고 버튼을 누르면 +1')).toEqual({ topic: true, timer: true, count: true })
-    expect(readAsk('Make a bubble counter with a 1 minute timer. Each click adds one.')).toEqual({ topic: true, timer: true, count: true })
-    expect(readAsk('버튼 하나 넣어 줘')).toEqual({ topic: false, timer: false, count: false })
-    expect(readAsk('  ')).toEqual({ topic: false, timer: false, count: false })
-    expect(readAsk('기포')).toMatchObject({ topic: false })
-    expect(firstMissing({ topic: true, timer: false, count: false })).toBe('timer')
-    expect(firstMissing({ topic: true, timer: true, count: true })).toBeNull()
+describe('promptFor', () => {
+  it('keeps hand-written clauses and appends only missing requirements', () => {
+    const step = stepAt(2)
+    const text = '이미지와 명칭은 꼭 유지해 줘.'
+    const prompt = promptFor(step, text, t)
+    expect(prompt.missing).toEqual(['place'])
+    expect(prompt.append('photo')).toBe(text)
+    const completed = prompt.append('example')
+    expect(completed).toBe(text + ' 관찰 장소를 고르는 칸을 더해 줘.')
+    expect(promptFor(step, completed, t).append('example')).toBe(completed)
+    expect(promptFor(step, text, t).added('example')).toBe(false)
+    expect(promptFor(stepAt(6), '곤충 필터가 작동하지 않아요', t).ready).toBe(false)
+    expect(promptFor(stepAt(10), '분류를 남기고 관찰 특징을 한 줄 넣어줘', t).ready).toBe(true)
+    expect(promptFor(stepAt(23), '학교 약도에 계절과 위치를 더해 줘', t).ready).toBe(true)
+  })
+  it('can complete and edit every supplied prompt in every language', () => {
+    for (const dictionary of Object.values(TUTORIAL_DICTS)) {
+      const strings: Record<string, string> = dictionary
+      const localized: QuestTranslate = key => strings[key] ?? key
+      for (const step of STEPS.filter(s => s.kind === 'write')) {
+        const sample = promptFor(step, '', localized).append('example')
+        const prompt = promptFor(step, sample, localized)
+        expect(prompt.ready, sample).toBe(true)
+        expect(prompt.added('example')).toBe(true)
+        expect(prompt.append('example')).toBe(sample)
+        expect(promptFor(step, '', localized).added('example')).toBe(false)
+      }
+    }
   })
 })
 
@@ -84,7 +101,7 @@ describe('townTalk', () => {
     expect(townTalk(active, { ...live, atDoor: true })).toMatchObject({
       action: 'enter', text: 'tutorial.talk.arrive.first', label: 'tutorial.cta.firstPrompt', where: { arrived: true },
     })
-    const drafted = { ...active, drafts: { ask: '기포를 세는 앱' } }
+    const drafted = { ...active, drafts: { ask: '사진과 이름으로 도감 만들기' } }
     expect(townTalk(drafted, { ...live, atDoor: true })).toMatchObject({ text: 'tutorial.talk.arrive.draft', label: 'tutorial.cta.resumeWriting' })
     // 문 앞이 아니어도 쓰던 문장이 있으면 이어 쓰기를 권한다. 걷는 중에는 걷는 안내가 먼저다.
     expect(townTalk(drafted, live)).toMatchObject({ action: 'enter', text: 'tutorial.talk.arrive.draft', where: { key: 'place.bench' } })
@@ -93,11 +110,11 @@ describe('townTalk', () => {
 
   it('covers later steps, a running request, and the end of a chapter', () => {
     const live = INITIAL_LIVE
-    expect(townTalk({ ...active, step: 3 }, { ...live, atDoor: true })).toMatchObject({ text: 'tutorial.talk.arrive.write', label: 'tutorial.cta.prompt' })
-    expect(townTalk({ ...active, step: 2 }, { ...live, atDoor: true })).toMatchObject({ text: 'tutorial.step.count.tip', label: 'tutorial.cta.resume' })
+    expect(townTalk({ ...active, step: 2 }, { ...live, atDoor: true })).toMatchObject({ text: 'tutorial.talk.arrive.write', label: 'tutorial.cta.prompt' })
+    expect(townTalk({ ...active, step: 1 }, { ...live, atDoor: true })).toMatchObject({ text: 'tutorial.step.open.tip', label: 'tutorial.cta.resume' })
     expect(townTalk({ ...active, step: 2 }, live)).toMatchObject({ action: 'go', text: 'tutorial.talk.resume' })
-    expect(townTalk({ ...active, step: 5 }, live)).toMatchObject({ text: 'tutorial.chapter.graph.start', where: { key: 'greenhouse.name' } })
-    expect(townTalk({ ...active, step: 5, arrived: { graph: true } }, live).text).toBe('tutorial.talk.resume')
+    expect(townTalk({ ...active, step: 4 }, live)).toMatchObject({ text: 'tutorial.chapter.catalog.start', where: { key: 'greenhouse.name' } })
+    expect(townTalk({ ...active, step: 4, arrived: { catalog: true } }, live).text).toBe('tutorial.talk.resume')
     expect(townTalk(active, { ...live, running: true })).toMatchObject({ action: 'enter', text: 'tutorial.talk.running', where: { key: 'place.bench' } })
     const pending = { ...active, pending: { step: 'ask' as const, sessionId: 's', text: 'x', since: 1 } }
     expect(townTalk(pending, { ...live, atDoor: true })).toMatchObject({ text: 'tutorial.talk.running', where: { arrived: true } })
@@ -105,35 +122,12 @@ describe('townTalk', () => {
   })
 })
 
-describe('coach', () => {
-  it('chooses a scene for every kind of step and situation', () => {
-    const live = INITIAL_LIVE
-    expect(coachScene(active, live)).toEqual({ kind: 'ask', phase: 0 })
-    expect(coachScene({ ...active, askPhase: 2 }, live)).toEqual({ kind: 'ask', phase: 2 })
-    expect(coachScene(active, { ...live, running: true })).toEqual({ kind: 'running' })
-    expect(coachScene({ ...active, pending: { step: 'ask', sessionId: 's', text: 'x', since: 1 } }, live)).toEqual({ kind: 'running' })
-    expect(coachScene({ ...active, trouble: 'failed' }, live)).toEqual({ kind: 'trouble', trouble: 'failed' })
-    expect(coachScene({ ...active, step: 3 }, live)).toEqual({ kind: 'write' })
-    expect(STEPS.slice(1, 5).map(step => coachScene({ ...active, step: step.index }, live).kind)).toEqual(['open', 'try', 'write', 'exhibit'])
-    expect(coachScene({ ...active, step: 9 }, { ...live, running: true })).toEqual({ kind: 'confirm' })
-    expect(coachScene({ ...active, step: 4, chapterEnd: true }, live)).toEqual({ kind: 'end' })
-  })
-
-  it('names the headline keys and small helpers', () => {
-    const live = INITIAL_LIVE
-    const head = (state: TutorialState, now = live) => coachHeadline(coachScene(state, now), stepAt(state.step))
-    expect(head({ ...active, askPhase: 1 })).toEqual(['tutorial.ask.1.title', 'tutorial.ask.1.tip'])
-    expect(head(active, { ...live, running: true })).toEqual(['tutorial.run.title', 'tutorial.run.tip'])
-    expect(head({ ...active, trouble: 'nofile' })).toEqual(['tutorial.trouble.nofile.title', 'tutorial.trouble.nofile.tip'])
-    expect(head({ ...active, step: 4, chapterEnd: true })).toEqual(['tutorial.where.end', 'tutorial.talk.end'])
-    expect(head({ ...active, step: 2 })).toEqual(['tutorial.step.count.title', 'tutorial.step.count.tip'])
+describe('course helpers', () => {
+  it('names each site and distinguishes a draft from a completed action', () => {
     expect(isWriting(active)).toBe(true)
     expect(isWriting({ ...active, step: 1 })).toBe(false)
     expect(isWriting({ ...active, chapterEnd: true })).toBe(false)
     expect(hasDraft({ ...active, drafts: { ask: '  ' } }, 'ask')).toBe(false)
-    expect(needsOpenedApp(stepAt(2))).toBe(true)
-    expect(needsOpenedApp(stepAt(4))).toBe(true)
-    expect(needsOpenedApp(stepAt(0))).toBe(false)
     expect(placeKey('greenhouse')).toBe('greenhouse.name')
     expect(placeKey('market')).toBe('place.market')
     expect(exhibitTitleKey('own')).toBe('tutorial.exhibit.title.own')
@@ -146,7 +140,6 @@ describe('coach', () => {
     for (const step of STEPS) {
       for (const part of ['short', 'title', 'tip', 'check', 'hint']) expect(dict[`tutorial.step.${step.key}.${part}`]).toBeTruthy()
       if (step.kind === 'write') for (const part of ['sample', 'placeholder']) expect(dict[`tutorial.step.${step.key}.${part}`]).toBeTruthy()
-      if (step.kind === 'try' || step.kind === 'confirm') for (const part of ['confirm', 'ask']) expect(dict[`tutorial.step.${step.key}.${part}`]).toBeTruthy()
       for (const chip of step.chips ?? []) expect(dict[`tutorial.chip.${chip}.text`]).toBeTruthy()
     }
   })
@@ -157,7 +150,7 @@ describe('quest', () => {
     id: 'greenhouse', label: () => '식물 온실', image: '', lot: 'east-lawn', icon: 'leaf', quest: 'greenhouse', enter: () => {},
   }
   it('targets the chapter building, and the greenhouse lot whether or not the plugin is on', () => {
-    expect(targetOf(stepAt(0), [])).toMatchObject({ id: 'bench', spot: { x: 904, y: 242 } })
+    expect(targetOf(stepAt(0), [])).toMatchObject({ id: 'bench', spot: BUILDINGS[0]!.spot })
     expect(targetOf(stepAt(5), [])).toEqual({
       id: 'closed-greenhouse', spot: LOTS['east-lawn'].spot, badge: LOTS['east-lawn'].badge, door: LOTS['east-lawn'].door,
     })
@@ -176,16 +169,16 @@ describe('quest', () => {
     const first = questOf(t, active, live, [])
     expect(first).toMatchObject({
       place: '작업 공방', arrived: false, target: { id: 'bench' },
-      info: { icon: 'quill', chapter: '1장 · 첫 앱 만들기', step: '1/5걸음 · 부탁하기', goal: '목적지 · 작업 공방' },
-      talk: { where: '작업 공방', label: '작업 공방 가기', action: 'go', folded: false },
+      info: { icon: 'quill', chapter: '1장 · 첫 관찰 카드', step: '1/4걸음 · 부탁하기', goal: '목적지 · 작업 공방' },
+      talk: { where: '1장 · 첫 관찰 카드', label: '1장 시작하기', action: 'go', folded: false },
     })
     expect(first?.talk.text).toBe(dict['tutorial.chapter.first.start'])
     const there = questOf(t, { ...active, talkFolded: true }, { ...live, atDoor: true }, [])
-    expect(there).toMatchObject({ arrived: true, talk: { where: '작업 공방 도착', arrived: true, folded: true } })
+    expect(there).toMatchObject({ arrived: true, talk: { where: '1장 · 첫 관찰 카드', arrived: true, folded: true } })
     expect(questOf(t, active, { ...live, atDoor: true, moving: true }, [])?.arrived).toBe(false)
-    const later = questOf(t, { ...active, step: 3 }, { ...live, atDoor: true }, [])
+    const later = questOf(t, { ...active, step: 2 }, { ...live, atDoor: true }, [])
     expect(later?.talk.text).toContain(dict['tutorial.step.edit.title'])
     expect(questOf(t, { ...active, step: 4, chapterEnd: true }, live, [])?.info?.step).toBe(dict['tutorial.info.review'])
-    expect(questOf(t, { ...active, step: 5 }, live, [greenhouse])).toMatchObject({ place: '식물 온실', target: { id: 'greenhouse' } })
+    expect(questOf(t, { ...active, step: 4 }, live, [greenhouse])).toMatchObject({ place: '식물 온실', target: { id: 'greenhouse' } })
   })
 })

@@ -1,7 +1,7 @@
 /**
  * 튜토리얼을 앱에 잇는다. 진행 저장소 하나를 두고 마을 탐험과 나란히 실습이 같이 읽게 하며, 실제 기능에 건다:
- * 실습 대화(기본 작업 폴더의 대화 하나), 입력창 자리 표시와 시작 화면, 보낸 요청의 결과 읽기(턴 끝·만든 파일), 미리보기,
- * 전시관, 그리고 Host의 튜토리얼 지침(`worldTutorial.setStep`). 화면 전환은 상태만 바꾸고 아무것도 보내지 않는다.
+ * 실습 대화(기본 작업 폴더의 대화 하나), `school-bio-atlas/` 프로젝트 준비·검사·미리보기, Git/GitHub·Vercel·Supabase
+ * 실전 연동, 전시관, 그리고 Host의 튜토리얼 지침(`worldTutorial.setStep`). 실전(`live`)과 모의(`sim`) 진도는 분리한다.
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
@@ -12,35 +12,26 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@morancode/world/remote'
-import type { PlaceId } from '../engine/map.ts'
+import type { TutorialStepRequest } from '../../types.ts'
+import { layerOf, type AreaId, type PlaceId } from '../engine/map.ts'
 import type { PlazaLink } from '../link.ts'
 import type { TurnResult } from '../results.ts'
 import type { WorldBuilding } from '../service.ts'
 import { withExhibit, type ExhibitInput, type HeroPlace, type WorldState, type WorldView } from '../state.ts'
 import type { Town } from '../town.ts'
 import type { TutorialDialogInjected, TutorialDialogKind, TutorialInjected } from './contract.ts'
-import { chapterOf, firstUndoneOf, stepAt, STEPS, type CourseStep, type StepKey } from './course.ts'
+import { chapterOf, CHAPTERS, firstStepOf, firstUndoneOf, stepAt, STEPS, type CourseStep, type StepKey } from './course.ts'
 import type { TutorialKey } from './locales/index.ts'
 import { targetOf, type QuestTarget, type QuestTranslate } from './quest.ts'
 import {
-  createTutorialStore, tutorialStorageKey, withDraft, withNextChapter, withStep, withStepDone, withTutorialReset,
-  withTutorialStarted, withTutorialStopped, type TutorialState, type TutorialTrouble,
+  activeDone, activePassed, createTutorialStore, tutorialStorageKey, withDraft, withLivePatch, withNextChapter,
+  withStep, withStepDone, withTrack, withTutorialReset, withTutorialStarted, withTutorialStopped,
+  type TutorialState, type TutorialTrouble,
 } from './state.ts'
 import { exhibitTitleKey, INITIAL_LIVE, townTalk, type TutorialLive } from './talk.ts'
 
-/** 예시 판의 탭 종류 이름과 구현 id. */
-export const EXAMPLE_TAB_KIND = 'moranTutorialExample'
-/** 예시 판 본문 slot key. */
-export const EXAMPLE_TAB_ID = '@morancode/world/tutorial-example'
-
-/** 문 앞이라고 보는 거리(지도 px, 프리뷰와 같다). */
-const DOOR_REACH = 44
-
-/** 오른쪽 판이 대화 화면에 붙기를 기다리며 다시 해 보는 횟수(애니메이션 프레임). */
-const PANE_TRIES = 180
-
-/** 예시 판을 저절로 여는 최소 창 폭(px). 더 좁으면 입력창이 눌리므로 열지 않는다. */
-const PANE_AUTO_WIDTH = 1180
+/** 문 앞이라고 보는 거리(지도 px). */
+const DOOR_REACH = 54
 
 /** 마을(`mount.ts`)이 튜토리얼에 빌려주는 것. */
 export interface TutorialDeps {
@@ -59,7 +50,8 @@ export interface TutorialDeps {
   readonly inWorld: () => boolean
   readonly mainSessionId: () => SessionId | undefined
   readonly workspaceOf: (sessionId: string) => string | null
-  readonly focusComposer: (sessionId?: string) => void
+  readonly cwdOf?: (sessionId: string) => string | undefined
+  readonly submitPrompt?: (sessionId: SessionId, text: string) => boolean
   readonly readTurns: (sessionId: SessionId, waitForEnd: boolean) => Promise<readonly TurnResult[]>
   readonly existingFiles: (sessionId: string, paths: readonly string[]) => Promise<readonly string[]>
   readonly candidatePaths: (result: TurnResult, sessionId: string) => readonly string[]
@@ -135,11 +127,24 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
 
   // ---- 목적지 ----
   const target = (): QuestTarget | null => (active() ? targetOf(current(), deps.standing.getSnapshot()) : null)
-  const nearDoor = (hero: { readonly x: number; readonly y: number }): boolean => {
+  const nearDoor = (hero: { readonly x: number; readonly y: number; readonly area?: AreaId }): boolean => {
+    if (hero.area !== undefined && layerOf(hero.area) !== 'shore') return false
     const goal = target()
     return goal !== null && Math.hypot(hero.x - goal.spot.x, hero.y - goal.spot.y) < DOOR_REACH
   }
   const refreshDoor = (): void => { setLive({ atDoor: nearDoor(deps.world.getSnapshot().hero) }) }
+
+  // ---- Host Remote 다리 ----
+  type FullWorldRemote = Context['remote']['worldTutorial']
+  type TutorialRemoteClient = Partial<FullWorldRemote> & Pick<FullWorldRemote, 'setStep'>
+  let tutorRemote: TutorialRemoteClient | null = null
+
+  const remoteErrorText = (err: unknown): string => {
+    if (typeof err === 'string' && err.trim() !== '') return err
+    if (err instanceof Error) return err.message
+    if (typeof err === 'object' && err !== null && 'message' in err && typeof err.message === 'string') return err.message
+    return t('tutorial.live.actionFailed')
+  }
 
   // ---- 실습 대화 ----
   const sessionKnown = (sessionId: string): boolean => {
@@ -173,25 +178,85 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
       return null
     }
   }
-  /** 실습 대화가 화면에 붙으면 오른쪽에 예시 판을 연다(첫 프롬프트를 쓰는 동안). */
-  const showExample = (sessionId: SessionId): void => {
-    if (window.innerWidth < PANE_AUTO_WIDTH) return
-    let tries = 0
-    const attempt = (): void => {
-      if (!active() || state().sessionId !== sessionId || current().key !== 'ask' || state().pending !== null) return
-      const sidebar = ctx.get('sidebarRight')
-      if (sidebar !== undefined && sidebar.mounted.getSnapshot() === sessionId) {
-        try {
-          sidebar.openTabIn(sessionId, EXAMPLE_TAB_KIND)
-        } catch (error) {
-          console.error('moran-world: the example pane did not open', error)
-        }
-        return
-      }
-      tries += 1
-      if (tries < PANE_TRIES) requestAnimationFrame(attempt)
+  const sessionContextArg = (sessionId: string): { sessionId: string; workspaceRoot: string | null } => ({
+    sessionId,
+    workspaceRoot: deps.cwdOf?.(sessionId) ?? null,
+  })
+  const prepareLiveWorkspace = async (sessionId: string): Promise<void> => {
+    if (tutorRemote?.prepareProject === undefined) return
+    try {
+      const res = await tutorRemote.prepareProject(sessionContextArg(sessionId))
+      if (!res.ok) return
+      const info = res.value
+      update((now) => {
+        const nextApp = info.exists && now.appPath === null ? info.appPath : now.appPath
+        const withDir = withLivePatch(now, { projectDir: info.projectDir })
+        return nextApp === withDir.appPath ? withDir : { ...withDir, appPath: nextApp }
+      })
+    } catch (error) {
+      console.error('moran-world: preparing school-bio-atlas failed', error)
     }
-    requestAnimationFrame(attempt)
+  }
+  const refreshPreview = async (): Promise<void> => {
+    const now = state()
+    if (now.track !== 'live' || now.sessionId === null || tutorRemote?.inspectApp === undefined) return
+    try {
+      const res = await tutorRemote.inspectApp({
+        ...sessionContextArg(now.sessionId),
+        step: current().key,
+        appPath: now.appPath,
+      })
+      if (!res.ok) return
+      const info = res.value
+      setLive({
+        previewHtml: info.packedHtml,
+        previewVersion: info.version,
+        previewChecks: info.checks,
+        missingReasons: info.missingReasons,
+        secretIssues: info.secretIssues,
+      })
+      update((curr) => {
+        let next = withLivePatch(curr, { projectDir: info.projectDir })
+        if (info.exists && next.appPath !== info.appPath) next = { ...next, appPath: info.appPath }
+        return next
+      })
+    } catch (error) {
+      console.error('moran-world: inspecting tutorial app failed', error)
+    }
+  }
+  const refreshEnv = async (): Promise<void> => {
+    const now = state()
+    if (now.track !== 'live' || now.sessionId === null || tutorRemote?.checkEnvironment === undefined) return
+    setLive({ envBusy: true })
+    try {
+      const res = await tutorRemote.checkEnvironment(sessionContextArg(now.sessionId))
+      if (res.ok) {
+        const env = res.value
+        setLive({ env, envBusy: false })
+        update((curr) => {
+          const patch: Partial<typeof curr.live> = { projectDir: env.projectDir }
+          const v1 = env.git.commits.at(-1)?.shortHash
+          const v2 = env.git.commits.length >= 2 ? env.git.commits[0]?.shortHash : undefined
+          return withLivePatch(curr, {
+            ...patch,
+            ...(env.git.remoteUrl ? { repoUrl: env.git.remoteUrl } : {}),
+            ...(v1 && curr.live.v1Commit === null ? { v1Commit: v1 } : {}),
+            ...(v2 && curr.live.v2Commit === null ? { v2Commit: v2 } : {}),
+          })
+        })
+      } else {
+        setLive({ envBusy: false })
+      }
+    } catch (error) {
+      console.error('moran-world: checking CLI environment failed', error)
+      setLive({ envBusy: false })
+    }
+  }
+
+  const showChat = (chat: boolean): void => {
+    setLive({ chat })
+    const sidebar = ctx.get('sidebarRight')
+    if (!chat && sidebar?.mounted.getSnapshot() === state().sessionId && sidebar.isExpanded()) sidebar.toggleExpanded()
   }
   let entering = false
   const enterStudio = async (): Promise<void> => {
@@ -199,7 +264,7 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
     entering = true
     try {
       const sessionId = await ensureSession()
-      if (sessionId === null) return
+      if (sessionId === null || !active() || state().sessionId !== sessionId) return
       closeDialog()
       deps.closeSpeech()
       const chapter = chapterOf(current()).id
@@ -207,8 +272,12 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
       setLive({ moving: false })
       ctx.uiWorkspace.openSession(sessionId)
       refreshSession()
-      if (current().kind === 'write') deps.focusComposer(sessionId)
-      if (current().key === 'ask') showExample(sessionId)
+      showChat(false)
+      if (state().track === 'live') {
+        await prepareLiveWorkspace(sessionId)
+        void refreshPreview()
+        void refreshEnv()
+      }
     } finally {
       entering = false
     }
@@ -222,6 +291,7 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
   }
 
   // ---- 도착 ----
+  let enterOnArrival = false
   const reach = (): void => {
     const item = current()
     const chapter = chapterOf(item).id
@@ -230,6 +300,7 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
     setLive({ moving: false, atDoor: true })
     update(now => ({ ...now, arrived: first ? { ...now.arrived, [chapter]: true } : now.arrived, talkFolded: false }))
     if (first) deps.burstAt(goal.spot.x, goal.spot.y)
+    if (enterOnArrival) { enterOnArrival = false; void enterStudio(); return }
     deps.link.whenReady((engine) => { engine.focus() })
   }
   const goToSite = (): void => {
@@ -249,17 +320,23 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
   }
 
   // ---- 걸음 끝내기 ----
-  const finish = (key: StepKey, more: Partial<TutorialState> = {}): void => {
+  const finish = (key: StepKey): void => {
     const before = state()
-    update(now => ({ ...withStepDone(now, key, Date.now()), ...more }))
+    const alreadyDone = activeDone(before)[key] !== undefined
+    update(now => withStepDone(now, key, Date.now()))
     const after = state()
-    if (before.done[key] === undefined) deps.say(t('tutorial.notice.stepDone', { short: t(`tutorial.step.${key}.short`) }))
+    if (!alreadyDone) deps.say(t('tutorial.notice.stepDone', { short: t(`tutorial.step.${key}.short`) }))
     if (after.chapterEnd && !before.chapterEnd) dialog.set('end')
-    const next = current()
-    const sessionId = after.sessionId
-    if (after.mode === 'studio' && next.kind === 'write' && sessionId !== null) deps.focusComposer(sessionId)
   }
-  /** 보낸 요청이 끝났다: 턴 끝과 그 턴이 만든 파일을 보고 걸음을 끝내거나 막힌 까닭을 남긴다. */
+  const pass = (key: StepKey, change: Partial<TutorialState> = {}): void => {
+    update((now) => {
+      if (now.track === 'sim') {
+        return { ...now, ...change, simPassed: { ...now.simPassed, [key]: true } }
+      }
+      return { ...now, ...change, passed: { ...now.passed, [key]: true } }
+    })
+  }
+  /** 보낸 요청이 끝났다: 턴 끝과 실제 앱 파일 검사를 거쳐 걸음을 끝내거나 막힌 까닭을 남긴다. */
   let settling = false
   const settle = async (): Promise<void> => {
     const pending = state().pending
@@ -269,23 +346,76 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
       const item = STEPS.find(entry => entry.key === pending.step)
       const sessionId = pending.sessionId as SessionId
       const last = (await deps.readTurns(sessionId, true)).at(-1)
+      if (state().pending !== pending) return
       const trouble = troubleOf(last?.end)
       if (item === undefined || last === undefined || trouble !== null) {
         update(now => ({ ...now, pending: null, trouble: trouble ?? 'failed' }))
         return
       }
-      if (item.proof !== 'file') { finish(item.key, { pending: null }); return }
       const files = await deps.existingFiles(sessionId, deps.candidatePaths(last, sessionId))
-      const pages = files.filter(isHtml)
+      if (state().pending !== pending) return
       const known = state().appPath
-      // 새 앱을 만드는 걸음은 그 턴이 만든 웹 문서가 있어야 하고, 고치는 걸음은 파일을 하나라도 고쳤으면 된다.
-      const app = item.makesApp === true ? pages[0] ?? null : (known !== null && files.includes(known) ? known : pages[0] ?? known)
-      if (app === null || files.length === 0) {
+      const atlasHtml = files.find(path => isHtml(path) && path.includes('school-bio-atlas'))
+      const app = atlasHtml ?? (known !== null && files.includes(known) ? known : files.find(isHtml))
+
+      if (state().track === 'live' && tutorRemote?.inspectApp !== undefined) {
+        const res = await tutorRemote.inspectApp({
+          ...sessionContextArg(sessionId),
+          step: item.key,
+          appPath: app ?? known ?? null,
+        })
+        if (state().pending !== pending) return
+        if (!res.ok) {
+          update(now => ({ ...now, pending: null, trouble: 'failed' }))
+          return
+        }
+        const info = res.value
+        setLive({
+          previewHtml: info.packedHtml,
+          previewVersion: info.version,
+          previewChecks: info.checks,
+          missingReasons: info.missingReasons,
+          secretIssues: info.secretIssues,
+        })
+        if (!info.exists) {
+          update(now => ({ ...now, pending: null, trouble: 'nofile' }))
+          return
+        }
+        if (info.secretIssues.length > 0) {
+          update(now => withLivePatch({ ...now, pending: null, trouble: 'secret', appPath: info.appPath }, { projectDir: info.projectDir }))
+          return
+        }
+        if (!info.ready) {
+          update(now => withLivePatch(
+            { ...now, pending: null, trouble: 'incomplete', appPath: info.appPath },
+            { projectDir: info.projectDir },
+          ))
+          return
+        }
+        if (item.key === 'permission') {
+          update(now => withLivePatch(
+            { ...now, pending: null, trouble: null, appPath: info.appPath },
+            { projectDir: info.projectDir, supabaseDeployed: false },
+          ))
+        } else {
+          pass(item.key, {
+            pending: null,
+            trouble: null,
+            appPath: info.appPath,
+            live: { ...state().live, projectDir: info.projectDir },
+          })
+        }
+        void refreshEnv()
+        return
+      }
+
+      if (app === undefined) {
         update(now => ({ ...now, pending: null, trouble: 'nofile' }))
         return
       }
-      finish(item.key, { pending: null, appPath: app })
+      pass(item.key, { pending: null, trouble: null, appPath: app })
     } catch (error) {
+      if (state().pending !== pending) return
       console.error('moran-world: reading the tutorial turn failed', error)
       update(now => ({ ...now, pending: null, trouble: 'failed' }))
     } finally {
@@ -299,21 +429,23 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
     const running = live.getSnapshot().running
     const before = wasRunning
     wasRunning = running
-    if (!active() || now.sessionId === null) return
+    if (now.sessionId === null) return
+    if (!running && now.pending !== null && (before === true || before === undefined)) void settle()
+    if (!active()) return
     const item = current()
-    if (running && before === false && now.pending === null && item.kind === 'write' && !now.chapterEnd) {
-      // 안내 카드가 알리기 전에 턴이 시작됐다(다른 길로 보냈다): 남겨 둔 문장으로 기다린다.
+    const aiEditable = item.kind === 'write'
+      || (now.track === 'live' && (item.key === 'permission' || item.key === 'question'))
+    if (running && before === false && now.pending === null && aiEditable && !now.chapterEnd) {
+      // 실제 대화 서비스가 수락해 턴이 시작된 뒤에만 기다린다.
       update(value => ({
         ...value, trouble: null,
         pending: { step: item.key, sessionId: now.sessionId ?? '', text: value.drafts[item.key] ?? '', since: Date.now() },
       }))
-      return
     }
-    if (!running && now.pending !== null && (before === true || before === undefined)) void settle()
   }
 
   // ---- Host의 튜토리얼 지침 ----
-  let pushStep: ((request: { sessionId: string; step: string | null; appPath: string | null }) => void) | null = null
+  let pushStep: ((request: TutorialStepRequest) => void) | null = null
   let pushed = ''
   let pushedSession: string | null = null
   const syncHost = (): void => {
@@ -321,10 +453,24 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
     if (push === null) return
     const now = state()
     const sessionId = now.status === 'active' ? now.sessionId : null
-    const signature = sessionId === null ? '' : `${sessionId}\n${stepAt(now.step).key}\n${now.appPath ?? ''}`
+    const selection = now.atlas.photo === 'bug' && now.atlas.place < 0 ? {} : { photo: now.atlas.photo, place: now.atlas.place }
+    const liveContext: Partial<TutorialStepRequest> = now.track === 'live'
+      ? {
+        mode: 'live',
+        ...(now.live.projectDir ? { projectDir: now.live.projectDir } : {}),
+        ...(now.live.repoUrl ? { githubRepo: now.live.repoUrl } : {}),
+        ...(now.live.vercelUrl ? { vercelUrl: now.live.vercelUrl } : {}),
+        ...(now.live.supabaseUrl ? { supabaseUrl: now.live.supabaseUrl } : {}),
+        ...(now.live.classId ? { classId: now.live.classId } : {}),
+      }
+      : { mode: 'sim' }
+    const request: TutorialStepRequest | null = sessionId === null
+      ? null
+      : { sessionId, step: stepAt(now.step).key, appPath: now.appPath, ...selection, ...liveContext }
+    const signature = JSON.stringify(request)
     if (signature === pushed) return
     if (pushedSession !== null && pushedSession !== sessionId) push({ sessionId: pushedSession, step: null, appPath: null })
-    if (sessionId !== null) push({ sessionId, step: stepAt(now.step).key, appPath: now.appPath })
+    if (request !== null) push(request)
     pushed = signature
     pushedSession = sessionId
   }
@@ -342,20 +488,29 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
     }, 'moran-world: tutorial Remote')
   })
   ctx.inject(['remote', 'remote.worldTutorial'], (scope) => {
+    const remoteClient: TutorialRemoteClient = scope.remote.worldTutorial
+    tutorRemote = remoteClient
     pushStep = (request) => {
-      scope.remote.worldTutorial.setStep(request).then(
+      remoteClient.setStep(request).then(
         (result) => { if (!result.ok) console.error('moran-world: the tutorial step did not reach the Host', result.error) },
         (error: unknown) => { console.error('moran-world: the tutorial step did not reach the Host', error) },
       )
     }
     pushed = ''
     syncHost()
-    scope.effect(() => () => { pushStep = null; pushed = ''; pushedSession = null }, 'moran-world: tutorial step for the Host')
+    if (active() && state().track === 'live' && state().sessionId !== null) {
+      void prepareLiveWorkspace(state().sessionId as string).then(() => refreshPreview())
+      void refreshEnv()
+    }
+    scope.effect(() => () => {
+      tutorRemote = null
+      pushStep = null
+      pushed = ''
+      pushedSession = null
+    }, 'moran-world: tutorial step for the Host')
   })
 
   // ---- 실습 대화의 시작 화면과 입력창 자리 표시 ----
-  // 대화 서비스는 플러그인 수명 동안 여러 번 다시 붙을 수 있다. 붙을 때마다 지금 상태를 다시 맞추고, 거두는 일은 마을이 내려갈 때
-  // 한 번만 한다(다시 붙는 쪽이 건 자리 표시를 떠나는 쪽의 정리가 지우지 않게).
   let claimed: { readonly sessionId: string; readonly release: () => void } | null = null
   let placed: { readonly sessionId: string; readonly text: string } | null = null
   const syncComposer = (): void => {
@@ -389,12 +544,10 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
     }
   }, 'moran-world: tutorial start screen and placeholder')
   ctx.inject(['conversation'], () => {
-    // 새로 붙은 서비스에는 앞의 것이 건 자리가 없다.
     claimed = null
     placed = null
     syncComposer()
   })
-  // 실습 대화가 화면에 막 붙었을 때 입력창이 먼저 건 자리 표시를 놓치는 일이 있다. 붙은 뒤 한 번 비웠다가 다시 건다.
   let shownBefore = false
   ctx.effect(() => live.subscribe(() => {
     const shown = live.getSnapshot().sessionOpen
@@ -422,7 +575,6 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
   ctx.effect(() => ctx.layout.panelInfo.subscribe(() => {
     refreshSession()
     if (!active()) return
-    // 다른 길로 화면이 바뀌어도(레일, 사이드바의 대화) 두 칸이 지금 화면을 가리키게 한다.
     const mode = deps.inWorld() ? 'town' : panel() === null ? 'studio' : state().mode
     if (mode !== state().mode) update(now => ({ ...now, mode }))
   }), 'moran-world: tutorial follows the selected panel')
@@ -430,7 +582,6 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
   ctx.effect(() => store.subscribe(() => { syncHost(); refreshDoor(); refreshSession() }), 'moran-world: tutorial state fan-out')
   refreshDoor()
   watchRun()
-  // 앱을 닫기 전에 실습 화면에 있었으면 그 대화로 돌아온다. 작업 폴더·대화 목록이 들어온 뒤에 연다.
   if (active() && state().mode === 'studio') {
     let resumed = false
     const resume = (): void => {
@@ -440,6 +591,207 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
     }
     ctx.effect(() => deps.town.subscribe(resume), 'moran-world: resume the tutorial chat')
     resume()
+  }
+
+  // ---- 실전 연동 액션 ----
+  const runLiveAction = async <T>(
+    busyName: string,
+    work: (sessionId: string, remote: TutorialRemoteClient) => Promise<T>,
+  ): Promise<T | null> => {
+    const sessionId = await ensureSession()
+    if (sessionId === null || tutorRemote === null) {
+      setLive({ actionBusy: null, actionError: t('tutorial.live.hostUnavailable') })
+      return null
+    }
+    setLive({ actionBusy: busyName, actionError: null })
+    try {
+      return await work(sessionId, tutorRemote)
+    } catch (error) {
+      setLive({ actionError: remoteErrorText(error) })
+      return null
+    } finally {
+      setLive({ actionBusy: null })
+    }
+  }
+
+  const gitInspect = async (): Promise<void> => {
+    await runLiveAction('gitInspect', async (sessionId, remote) => {
+      if (remote.gitInspectFiles === undefined) return
+      const res = await remote.gitInspectFiles(sessionContextArg(sessionId))
+      if (res.ok) setLive({ gitFiles: res.value })
+      else setLive({ actionError: remoteErrorText(res.error) })
+    })
+  }
+  const gitPrepare = async (files: readonly string[]): Promise<void> => {
+    await runLiveAction('gitPrepare', async (sessionId, remote) => {
+      if (remote.gitPrepareRepo === undefined) return
+      const res = await remote.gitPrepareRepo({ ...sessionContextArg(sessionId), files })
+      if (!res.ok) { setLive({ actionError: remoteErrorText(res.error) }); return }
+      if (!res.value.ok) { setLive({ actionError: res.value.error ?? t('tutorial.live.actionFailed') }); return }
+      if (current().key === 'prep') pass('prep')
+      await refreshEnv()
+      await gitInspect()
+    })
+  }
+  const gitCommit = async (
+    message: string,
+    options: {
+      readonly tag?: string
+      readonly push?: boolean
+      readonly createRemote?: boolean
+      readonly repoName?: string
+      readonly visibility?: 'private' | 'public'
+    } = {},
+  ): Promise<void> => {
+    await runLiveAction('gitCommit', async (sessionId, remote) => {
+      if (remote.gitCommitAndPush === undefined) return
+      const res = await remote.gitCommitAndPush({
+        ...sessionContextArg(sessionId),
+        message,
+        push: options.push === true,
+        createRemote: options.createRemote === true,
+        ...(options.tag === undefined ? {} : { tag: options.tag }),
+        ...(options.repoName === undefined ? {} : { repoName: options.repoName }),
+        ...(options.visibility === undefined ? {} : { visibility: options.visibility }),
+      })
+      if (!res.ok) { setLive({ actionError: remoteErrorText(res.error) }); return }
+      const out = res.value
+      if (!out.ok) { setLive({ actionError: out.error ?? t('tutorial.live.actionFailed') }); return }
+      const key = current().key
+      const livePatch = {
+        ...(out.remoteUrl ? { repoUrl: out.remoteUrl } : {}),
+        ...(options.repoName ? { repoName: options.repoName } : {}),
+        ...(key === 'commit' ? { v1Commit: out.shortHash ?? out.commitHash } : {}),
+        ...(key === 'second' ? { v2Commit: out.shortHash ?? out.commitHash } : {}),
+      }
+      if (key === 'commit' || key === 'second') {
+        pass(key, {
+          atlas: { ...state().atlas, ...(key === 'commit' ? { commit: message } : {}) },
+          live: { ...state().live, ...livePatch },
+        })
+      } else {
+        update(now => withLivePatch(now, livePatch))
+      }
+      await refreshEnv()
+    })
+  }
+  const gitCompare = async (baseRef?: string, headRef?: string): Promise<void> => {
+    await runLiveAction('gitCompare', async (sessionId, remote) => {
+      if (remote.gitCompareVersions === undefined) return
+      const res = await remote.gitCompareVersions({
+        ...sessionContextArg(sessionId),
+        ...(baseRef === undefined ? {} : { baseRef }),
+        ...(headRef === undefined ? {} : { headRef }),
+      })
+      if (!res.ok) { setLive({ actionError: remoteErrorText(res.error) }); return }
+      if (!res.value.ok) { setLive({ actionError: res.value.error ?? t('tutorial.live.actionFailed') }); return }
+      setLive({ gitCompare: res.value })
+      if (current().key === 'compare') pass('compare', { atlas: { ...state().atlas, compared: true } })
+    })
+  }
+  const vercelDeploy = async (
+    options: { readonly confirmPublic: boolean; readonly projectName?: string; readonly team?: string },
+  ): Promise<void> => {
+    await runLiveAction('vercelDeploy', async (sessionId, remote) => {
+      if (remote.vercelDeploy === undefined) return
+      const res = await remote.vercelDeploy({
+        ...sessionContextArg(sessionId),
+        confirmPublic: options.confirmPublic,
+        ...(options.projectName === undefined ? {} : { projectName: options.projectName }),
+        ...(options.team === undefined ? {} : { team: options.team }),
+      })
+      if (!res.ok) { setLive({ actionError: remoteErrorText(res.error) }); return }
+      const out = res.value
+      const hasSupabaseApp = state().live.classId !== null
+        && live.getSnapshot().previewChecks.some(c => c.id === 'supabaseSdk' && c.ok)
+      const supabaseDeployed = out.ok && out.publiclyReachable && hasSupabaseApp
+      update(now => withLivePatch(now, {
+        ...(options.projectName ? { vercelProject: options.projectName } : {}),
+        ...(out.url ? { vercelUrl: out.url } : {}),
+        vercelPublic: out.publiclyReachable,
+        ...(supabaseDeployed ? { supabaseDeployed: true } : {}),
+      }))
+      if (!out.ok) {
+        setLive({ actionError: out.error ?? t('tutorial.live.vercelBlocked') })
+        return
+      }
+      if (current().key === 'deploy' || (current().key === 'permission' && supabaseDeployed)) pass(current().key)
+    })
+  }
+  const vercelVerify = async (url: string): Promise<void> => {
+    await runLiveAction('vercelVerify', async (_sessionId, remote) => {
+      if (remote.vercelVerifyUrl === undefined) return
+      const res = await remote.vercelVerifyUrl({ url })
+      if (!res.ok) { setLive({ actionError: remoteErrorText(res.error) }); return }
+      const out = res.value
+      const hasSupabaseApp = state().live.classId !== null
+        && live.getSnapshot().previewChecks.some(c => c.id === 'supabaseSdk' && c.ok)
+      const supabaseDeployed = out.ok && out.publiclyReachable && hasSupabaseApp
+      update(now => withLivePatch(now, {
+        vercelUrl: url,
+        vercelPublic: out.publiclyReachable,
+        ...(supabaseDeployed ? { supabaseDeployed: true } : {}),
+      }))
+      if (!out.ok) {
+        setLive({ actionError: out.error ?? t('tutorial.live.vercelBlocked') })
+        return
+      }
+      if (current().key === 'deploy' || (current().key === 'permission' && supabaseDeployed)) pass(current().key)
+    })
+  }
+  const supabaseProvision = async (options: { readonly projectRef: string; readonly classTitle?: string }): Promise<void> => {
+    await runLiveAction('supabaseProvision', async (sessionId, remote) => {
+      if (remote.supabaseProvision === undefined) return
+      const existingClassId = state().live.classId ?? undefined
+      const res = await remote.supabaseProvision({
+        ...sessionContextArg(sessionId),
+        projectRef: options.projectRef,
+        ...(existingClassId === undefined ? {} : { classId: existingClassId }),
+        ...(options.classTitle === undefined ? {} : { classTitle: options.classTitle }),
+      })
+      if (!res.ok) { setLive({ actionError: remoteErrorText(res.error) }); return }
+      const out = res.value
+      if (!out.ok) { setLive({ actionError: out.error ?? t('tutorial.live.actionFailed') }); return }
+      update(now => withLivePatch(now, {
+        supabaseRef: out.projectRef,
+        supabaseUrl: out.supabaseUrl,
+        classId: out.classId,
+        supabaseDeployed: false,
+        teacherEmail: out.teacherEmail,
+        team1Email: out.team1Email,
+        team2Email: out.team2Email,
+      }))
+      setLive({
+        demoCredentials: {
+          teacherEmail: out.teacherEmail,
+          teacherPassword: out.teacherPassword,
+          team1Email: out.team1Email,
+          team1Password: out.team1Password,
+          team2Email: out.team2Email,
+          team2Password: out.team2Password,
+        },
+      })
+      await refreshPreview()
+    })
+  }
+  const supabaseAudit = async (): Promise<void> => {
+    await runLiveAction('supabaseAudit', async (sessionId, remote) => {
+      const { supabaseRef, classId } = state().live
+      if (supabaseRef === null || classId === null || remote.supabaseAudit === undefined) return
+      const res = await remote.supabaseAudit({ ...sessionContextArg(sessionId), projectRef: supabaseRef, classId })
+      if (!res.ok) { setLive({ actionError: remoteErrorText(res.error) }); return }
+      const audit = res.value
+      setLive({ supabaseAudit: audit })
+      if (!audit.ok) { setLive({ actionError: audit.error ?? t('tutorial.live.actionFailed') }); return }
+      const stepKey = current().key
+      if (stepKey === 'submit' && audit.team1Count >= 1 && audit.team2Count >= 1 && audit.storagePhotos >= 1) {
+        pass('submit', { atlas: { ...state().atlas, submitted: 3 } })
+      } else if (stepKey === 'approve' && audit.approved === 1 && audit.pending >= 1) {
+        pass('approve', { atlas: { ...state().atlas, approved: 1 } })
+      } else if (stepKey === 'publish' && audit.approved >= 2) {
+        pass('publish', { atlas: { ...state().atlas, approved: 2 } })
+      }
+    })
   }
 
   // ---- 동작 ----
@@ -459,24 +811,33 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
     if (browser) await deps.openWithSystem(appPath)
     else {
       if (deps.mainSessionId() !== sessionId || panel() !== null) ctx.uiWorkspace.openSession(sessionId)
+      showChat(true)
       deps.showFile(sessionId, appPath)
     }
-    const item = current()
-    if (item.kind === 'open') finish(item.key, { opened: true })
-    else update(now => (now.opened ? now : { ...now, opened: true }))
+    update(now => (now.opened ? now : { ...now, opened: true }))
   }
-  const exhibit = (): void => {
+  const exhibit = async (): Promise<void> => {
     const now = state()
     const item = current()
-    if (item.kind !== 'exhibit' || now.appPath === null || now.sessionId === null) return
+    const { sessionId, appPath, atlas } = now
+    if (item.kind !== 'exhibit' || sessionId === null) return
+    if (item.key === 'exhibit' ? atlas.place < 0 : !atlas.inspected) return
+    if (appPath === null || (await deps.existingFiles(sessionId, [appPath])).length === 0) {
+      deps.say(t('tutorial.open.missing'))
+      return
+    }
+    if (now !== state()) return
     const work: ExhibitInput = {
-      title: t(exhibitTitleKey(chapterOf(item).id)),
-      workspaceId: now.workspaceId ?? deps.workspaceOf(now.sessionId) ?? '',
-      sessionId: now.sessionId,
-      path: now.appPath,
+      title: (item.key === 'save' && atlas.title) || t(exhibitTitleKey(chapterOf(item).id)),
+      workspaceId: now.workspaceId ?? deps.workspaceOf(sessionId) ?? '',
+      sessionId,
+      path: appPath,
+      ...(now.track === 'live' && now.live.vercelUrl ? { liveUrl: now.live.vercelUrl } : {}),
+      ...(now.track === 'live' && now.live.repoUrl ? { repoUrl: now.live.repoUrl } : {}),
+      atlas: { kind: item.key === 'save' ? 'book' : 'card', data: atlas },
     }
     deps.world.set(withExhibit(deps.world.getSnapshot(), work, Date.now(), deps.exhibitId()).state)
-    finish(item.key)
+    pass(item.key)
   }
   const actions = {
     start: () => {
@@ -489,7 +850,7 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
     reset: () => {
       closeDialog()
       update(withTutorialReset)
-      setLive({ moving: false })
+      setLive({ ...INITIAL_LIVE, interactive: live.getSnapshot().interactive })
       if (active()) enterTown()
     },
     setMode: (mode) => {
@@ -497,7 +858,15 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
       if (mode === 'town') enterTown()
       else void enterStudio()
     },
-    goToSite,
+    setTrack: (track) => {
+      update(now => withTrack(now, track))
+      setLive({ actionError: null })
+      if (track === 'live' && state().sessionId !== null) {
+        void prepareLiveWorkspace(state().sessionId as string).then(() => refreshPreview())
+        void refreshEnv()
+      }
+    },
+    goToSite: () => { enterOnArrival = true; goToSite() },
     enterStudio: () => { void enterStudio() },
     foldTalk: (folded) => {
       update(now => (now.talkFolded === folded ? now : { ...now, talkFolded: folded }))
@@ -509,51 +878,111 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
       dialog.set(kind)
     },
     jump: (index) => {
+      if (state().pending !== null) return
       closeDialog()
       update(now => withStep(now, index))
-      refreshDoor()
-      const now = state()
-      if (now.mode === 'studio') void enterStudio()
+      void enterStudio()
     },
     openChapter: (chapter) => {
       if (!active()) { actions.start(); return }
-      if (chapter === current().chapter) { void enterStudio(); return }
-      update(now => withStep(now, firstUndoneOf(chapter, now.done)))
-      enterTown()
+      if (state().pending !== null) return
+      if (chapter !== current().chapter) update(now => withStep(now, firstUndoneOf(chapter, activeDone(now))))
+      if (state().mode === 'studio') void enterStudio()
+      else goToSite()
     },
-    focusInput: () => {
-      const sessionId = state().sessionId
-      if (sessionId !== null) deps.focusComposer(sessionId)
+    showChat,
+    practice: (change, passed) => {
+      const item = current()
+      update((now) => {
+        const atlas = { ...now.atlas, ...change }
+        const targetMap = now.track === 'sim' ? now.simPassed : now.passed
+        const marks = { ...targetMap }
+        const done = { ...now.done }
+        if (change.photo !== undefined || change.place !== undefined) {
+          delete marks.exhibit
+          if (now.track === 'live') delete done.exhibit
+          atlas.inspected = false
+        }
+        if (passed === true && item.kind === 'practice') marks[item.key] = true
+        if (passed === false) {
+          const { [item.key]: _mark, ...rest } = marks
+          return now.track === 'sim'
+            ? { ...now, atlas, simPassed: rest, done }
+            : { ...now, atlas, passed: rest, done }
+        }
+        return now.track === 'sim'
+          ? { ...now, atlas, simPassed: marks, done }
+          : { ...now, atlas, passed: marks, done }
+      })
     },
-    setAskPhase: (phase) => { update(now => (now.askPhase === phase ? now : { ...now, askPhase: phase })) },
-    saveDraft: (key, draft, caret) => { update(now => withDraft(now, key, draft, caret)) },
-    noteSubmitted: (key, text) => {
-      const sessionId = state().sessionId
-      if (!active() || sessionId === null || current().key !== key) return
+    verifyLiveStep: (change = {}) => {
+      const item = current()
       update(now => ({
-        ...withDraft(now, key, text), trouble: null, pending: { step: key, sessionId, text, since: Date.now() },
+        ...now,
+        atlas: { ...now.atlas, ...change },
+        passed: { ...now.passed, [item.key]: true },
       }))
-      // 벌써 끝났을 수도 있다(아주 짧은 답): 목록이 다시 오지 않아도 한 번 본다.
-      watchRun()
     },
+    retry: () => {
+      const item = current()
+      if (state().pending !== null) return
+      update((now) => {
+        if (now.track === 'sim') {
+          const { [item.key]: _mark, ...simPassed } = now.simPassed
+          const { [item.key]: _time, ...simDone } = now.simDone
+          return { ...now, simPassed, simDone, chapterEnd: false, trouble: null }
+        }
+        const { [item.key]: _mark, ...passed } = now.passed
+        const { [item.key]: _time, ...done } = now.done
+        return { ...now, passed, done, chapterEnd: false, trouble: null }
+      })
+    },
+    saveDraft: (key, draft, caret) => { update(now => withDraft(now, key, draft, caret)) },
     openApp: () => { void openApp(false) },
     openInBrowser: () => { void openApp(true) },
     confirmStep: () => {
       const item = current()
-      if (item.kind === 'try' || item.kind === 'confirm') finish(item.key)
+      if (activePassed(state())[item.key] && state().pending === null) finish(item.key)
     },
-    exhibit,
+    exhibit: () => { void exhibit() },
     clearTrouble: () => { update(now => (now.trouble === null ? now : { ...now, trouble: null })) },
     nextChapter: () => {
       closeDialog()
       update(withNextChapter)
       setLive({ moving: false })
       if (state().status === 'finished') { dialog.set('journey'); return }
+      if (state().mode === 'studio') { void enterStudio(); return }
       enterTown()
     },
     openGallery: () => {
       closeDialog()
       deps.openGallery()
+    },
+    refreshPreview: () => { void refreshPreview() },
+    refreshEnv: () => { void refreshEnv() },
+    gitInspect: () => { void gitInspect() },
+    gitPrepare: (files) => { void gitPrepare(files) },
+    gitCommit: (message, options) => { void gitCommit(message, options) },
+    gitCompare: (baseRef, headRef) => { void gitCompare(baseRef, headRef) },
+    vercelDeploy: (options) => { void vercelDeploy(options) },
+    vercelVerify: (url) => { void vercelVerify(url) },
+    supabaseProvision: (options) => { void supabaseProvision(options) },
+    supabaseAudit: () => { void supabaseAudit() },
+    sendCoachPrompt: (text) => {
+      void (async () => {
+        const sessionId = await ensureSession()
+        if (sessionId === null) return
+        if (deps.submitPrompt?.(sessionId, text) === true) {
+          showChat(true)
+        }
+      })()
+    },
+    recordPreviewEvent: (event) => {
+      const prev = live.getSnapshot().previewEvents
+      setLive({ previewEvents: [event, ...prev].slice(0, 20) })
+    },
+    updateLive: (patch) => {
+      update(now => withLivePatch(now, patch))
     },
   } satisfies Omit<TutorialInjected, 'hooks'>
 
@@ -582,13 +1011,18 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
     onWalk: (toward) => {
       if (!active()) return
       const goal = target()
-      setLive({ moving: goal !== null && toward === goal.id })
+      if (toward !== goal?.id) enterOnArrival = false
+      if (toward !== '' && toward !== goal?.id && state().pending === null) {
+        const chapter = CHAPTERS.findIndex((_, i) => targetOf(stepAt(firstStepOf(i)), deps.standing.getSnapshot()).id === toward)
+        if (chapter >= 0) update(now => withStep(now, firstUndoneOf(chapter, activeDone(now))))
+      }
+      setLive({ moving: toward === target()?.id })
     },
     confirmKey: () => {
       if (!talkShown()) return false
       const talk = townTalk(state(), live.getSnapshot())
       if (talk.action === 'start') actions.start()
-      else if (talk.action === 'go') goToSite()
+      else if (talk.action === 'go') actions.goToSite()
       else if (talk.action === 'enter') void enterStudio()
       else if (talk.action === 'result') dialog.set('end')
       return true

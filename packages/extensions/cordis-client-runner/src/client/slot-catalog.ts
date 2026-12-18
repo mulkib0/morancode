@@ -1616,7 +1616,6 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'experimental-client-ui-forge WorktreeProgress id \'forge-panel.worktree\'',
       '@morancode/literacy LessonDock id \'moran-literacy.lesson\'',
       '@morancode/literacy SubmitPanel',
-      '@morancode/world Coach id \'moran-world-tutorial\'',
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.input.dock\', () => ctx.slots.register(\n      { name: \'conversation.input.dock\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
@@ -2192,7 +2191,9 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     hookContext: '',
     slotInject: '',
     declaredBy: 'an entry in \'main.conversation\' (client-ui-conversation), so it exists while that entry is mounted',
-    occupants: [],
+    occupants: [
+      '@morancode/world Coach id \'moran-world-tutorial\'',
+    ],
     replaceRisk: 'wraps-owner-content',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.session.frame\', () => ctx.slots.register(\n      { name: \'conversation.session.frame\', id: \'my-layer\', order: 100 },\n      ({ children }) => React.createElement(\'div\', null, children),\n    ))\n  },\n}',
     source: 'packages/client/ui-conversation/src/client/contract/slots.ts:283',
@@ -2421,7 +2422,6 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     declaredBy: 'an entry in \'conversation.session.header\' (client-ui-conversation), so it exists while that entry is mounted',
     occupants: [
       '@morancode/literacy LessonStageHeader id \'moran-literacy.lesson-stages\'',
-      '@morancode/world LessonHead id \'moran-world-tutorial\'',
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.session.header.below\', () => ctx.slots.register(\n      { name: \'conversation.session.header.below\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
@@ -2689,7 +2689,6 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     declaredBy: 'factory \'conversation.content\' (client-ui-conversation), so it exists while that definition is registered',
     occupants: [
       '@morancode/literacy LessonStart id \'moran-literacy.lesson\'',
-      '@morancode/world LessonStart id \'moran-world-tutorial\'',
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.start.body\', () => ctx.slots.register(\n      { name: \'conversation.start.body\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
@@ -4822,6 +4821,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     slotInject: '',
     declaredBy: 'the runtime itself (built in; always present)',
     occupants: [
+      '@morancode/world ExploreGuide id \'moran-world-explore\'',
       '@morancode/world Guide id \'moran-world-guide\'',
       '@morancode/world TutorialGuide id \'moran-world-tutorial\'',
     ],
@@ -5050,7 +5050,6 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'experimental-session-inspector SessionInspectorView',
       '@morancode/literacy bodies[tab]',
       '@morancode/literacy StudioPane',
-      '@morancode/world ExamplePane',
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'sidebar.right.pane.tab\', () => ctx.slots.register(\n      { name: \'sidebar.right.pane.tab\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',

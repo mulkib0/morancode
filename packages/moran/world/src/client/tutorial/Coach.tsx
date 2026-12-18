@@ -1,400 +1,201 @@
-/**
- * 나란히 실습의 모모 안내 카드. 실제 대화 입력창 바로 위(`conversation.input.dock`)에 붙어, 지금 걸음에서 무엇을 쓰고 누를지
- * 알려 준다. 입력창과 보내기는 제품의 것을 그대로 쓴다: 이 카드는 초안을 읽고(체크), 문장을 덧붙이고(칩·예시), 보내기를 부를 뿐이다.
- *
- * 첫 프롬프트는 세 단계다: 목표 쓰기 → 기능 덧붙이기 → 보내기 전 확인. 앞의 두 단계에서 Enter는 보내지 않고 다음 단계로 넘어간다.
- * 쓰던 문장과 커서는 걸음마다 튜토리얼 저장소에 남겨, 마을에 다녀오거나 앱을 다시 열어도 이어 쓴다.
- */
-import { useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
-import momoUrl from '../assets/momo-wave.webp'
-import { LineIcon } from '../icons.tsx'
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import momo from '../assets/momo-wave.webp'
+import square from '../assets/square.webp'
+import { WORLD_FONT_FAMILY } from '../font-family.ts'
+import { LineIcon, PixelIcon } from '../icons.tsx'
 import type { CoachProps } from './contract.ts'
-import { chapterOf, stepAt, type ChipId } from './course.ts'
-import { firstMissing, readAsk } from './judge.ts'
-import type { TutorialKey } from './locales/index.ts'
-import css from './Studio.module.css'
-import { coachHeadline, coachScene, placeKey } from './talk.ts'
+import { chapterOf, stepAt, STEPS, type ChipId } from './course.ts'
+import { promptFor } from './judge.ts'
+import { Practice } from './Practice.tsx'
+import { LivePractice } from './LivePractice.tsx'
+import { PromptIcon } from './PromptIcon.tsx'
+import { targetOf } from './quest.ts'
+import { activeDone, activePassed } from './state.ts'
+import { placeKey } from './talk.ts'
+import css from './Atlas.module.css'
 
-/** 커서 자리를 남기는 간격(ms). */
-const CARET_SAVE_DELAY = 300
-
-/** 칩이 이미 들어갔다고 보는 첫 프롬프트 항목. */
-const CHIP_PART: Partial<Record<ChipId, 'timer' | 'count'>> = { timer: 'timer', plus: 'count' }
-
-/**
- * 안내 카드. 튜토리얼 실습 대화가 아니거나 튜토리얼이 진행 중이 아니면 아무것도 그리지 않는다.
- * @param props - 대화, 입력창 상태와 동작, 튜토리얼 저장소와 동작, 문구.
- * @returns 입력창 위 카드.
- */
+/** Keep the session's actual editor mounted for submission, permissions, history and file previews. */
 export function Coach(props: CoachProps): ReactNode {
-  const { sessionId, useTutorial } = props
+  const { useTutorial, children, sessionId } = props
   const mine = useTutorial(state => state.status === 'active' && state.sessionId === sessionId)
-  return mine ? <CoachCard {...props} /> : null
+  return mine ? <Studio {...props} /> : children
 }
 
-function CoachCard(props: CoachProps): ReactNode {
-  const {
-    t, useTutorial, useLive, useInput, inputActions,
-    saveDraft, noteSubmitted, setAskPhase, openApp, openInBrowser, confirmStep, exhibit, clearTrouble, openDialog, jump, setMode,
-    focusInput,
-  } = props
+function Studio(props: CoachProps) {
+  const { t, children, useLive, useTutorial, useInput, useBlock, showChat, openDialog, jump, setMode, setTrack, confirmStep,
+    retry, saveDraft, inputActions, clearTrouble, openApp, openInBrowser } = props
   const state = useTutorial(now => now)
   const live = useLive(now => now)
-  const draft = useInput(input => input.draft)
-  const phase = useInput(input => input.phase)
+  const input = useInput(now => now)
+  const block = useBlock(now => now)
+  const [nudge, setNudge] = useState(false)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const id = useId()
   const item = stepAt(state.step)
   const chapter = chapterOf(item)
-  const scene = coachScene(state, live)
-  const writing = scene.kind === 'ask' || scene.kind === 'write' || scene.kind === 'trouble'
-  const saved = state.drafts[item.key] ?? ''
-  const [nudge, setNudge] = useState<TutorialKey | null>(null)
-  const key = item.key
-
-  // 걸음이 바뀌면 지난 걸음의 안내 한 줄을 걷는다.
-  useEffect(() => { setNudge(null) }, [key, state.askPhase])
-
-  /** 커서를 글의 한 자리로 옮긴다(빈 글을 그 자리에 넣으면 입력창이 커서를 거기 둔다). */
-  const caretTo = (at: number): void => {
-    inputActions.insertText('', { start: at, end: at, draftRev: inputActions.captureInsertion().draftRev })
-  }
-  /** 입력창의 글을 통째로 바꾸고 커서를 끝에 둔다. */
-  const replace = (text: string): void => {
-    inputActions.setDraft(text)
-    caretTo(text.length)
-    setNudge(null)
-    focusInput()
-  }
-  /** 쓰던 글 끝에 덧붙인다. 앞 글과 커서 뒤의 되돌리기 이력은 그대로 두고, 커서는 덧붙인 글 끝으로 간다. */
-  const append = (addition: string): void => {
-    const span = inputActions.captureInsertion()
-    if (!inputActions.insertText(addition, { start: draft.length, end: draft.length, draftRev: span.draftRev })) {
-      inputActions.setDraft(`${draft}${addition}`)
-    }
-    setNudge(null)
-    focusInput()
-  }
-  /** 문장 하나를 새 줄에 덧붙인다. 같은 문장이 이미 있으면 그대로 둔다. */
-  const addSentence = (sentence: string): void => {
-    if (draft.includes(sentence)) { focusInput(); return }
-    append(draft.trim() === '' || draft.endsWith('\n') ? sentence : `\n${sentence}`)
-  }
-
-  // ---- 쓰던 문장 되살리기: 입력창이 비어 있는데 이 걸음에 남긴 글이 있으면 넣고, 마지막 커서 자리로 간다. ----
-  const restored = useRef('')
+  const { key, index, order } = item
+  const passed = activePassed(state)[key] === true
+  const writing = item.kind === 'write' && !passed
+  const busy = live.running || state.pending !== null
+  const chat = live.chat === true || busy
+  const draft = state.drafts[key] ?? (key === 'ask' ? t('tutorial.atlas.starter') : '')
+  const prompt = promptFor(item, draft, t)
+  const { x, y } = targetOf(item, []).badge
+  const art = {
+    '--map': `url("${square}")`, '--x': `${(x / 14.4 - 16) / 0.68}%`, '--y': `${y / 7.2}%`,
+    '--gal': `'${WORLD_FONT_FAMILY}', sans-serif`,
+  } as CSSProperties
   useEffect(() => {
-    if (!writing || restored.current === key) return
-    restored.current = key
+    setNudge(false)
     const caret = state.carets[key]
-    if (draft === '' && saved !== '') inputActions.setDraft(saved)
-    else if (draft !== saved) return
-    if (caret === undefined) return
-    const now = inputActions.captureInsertion()
-    if (now.start === caret[0] && now.end === caret[1]) return
-    // 고른 범위는 되살리지 않고, 그 끝에 커서만 둔다.
-    caretTo(Math.min(caret[1], saved.length))
-  }, [key, writing])
-
-  // 요청이 실패했거나 멈췄으면 보낸 문장을 입력창에 되돌려 놓는다(안내대로 문장이 그대로 남아 있게).
-  const returned = useRef('')
-  useEffect(() => {
-    const mark = state.trouble === 'failed' || state.trouble === 'cancelled' ? `${key}:${state.trouble}` : ''
-    if (mark === returned.current) return
-    returned.current = mark
-    if (mark !== '' && draft === '' && saved !== '' && phase === 'plain') replace(saved)
-  }, [key, state.trouble])
-
-  // ---- 입력창 → 저장소: 글이 바뀔 때마다, 그리고 커서가 옮겨질 때 조금 뒤에 남긴다. 보내는 중에는 남기지 않는다. ----
-  const sent = useRef<string | null>(null)
-  const before = useRef(phase)
-  useEffect(() => {
-    const was = before.current
-    before.current = phase
-    if (!writing && scene.kind !== 'running') return
-    if (phase !== 'plain') {
-      // 보내기에 들어갔다: 지금 글을 보낸 글로 잡아 둔다.
-      if (was === 'plain' && draft.trim() !== '') sent.current = draft
-      return
-    }
-    if (sent.current !== null) {
-      // 보내기가 끝났다. 입력창이 비었으면 Host가 받은 것이고, 글이 남았으면 받지 못한 것이다(글은 입력창에 그대로 있다).
-      if (draft === '') {
-        noteSubmitted(key, sent.current)
-        sent.current = null
-        return
-      }
-      if (draft !== sent.current) sent.current = null
-    }
-    // 보낸 뒤 비워진 입력창이 남겨 둔 문장을 지우지 않게 한다.
-    if (draft === '' && (state.pending !== null || state.trouble !== null)) return
-    if (draft === saved) return
-    const span = inputActions.captureInsertion()
-    saveDraft(key, draft, [span.start, span.end])
-  }, [draft, phase, key, writing])
-  const latest = useRef({ draft, phase })
-  latest.current = { draft, phase }
-  useEffect(() => {
-    if (!writing) return
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const keep = (): void => {
-      const now = latest.current
-      if (now.phase !== 'plain' || now.draft === '') return
-      const span = inputActions.captureInsertion()
-      saveDraft(key, now.draft, [span.start, span.end])
-    }
-    const onSelection = (): void => {
-      if (document.activeElement?.closest('[data-composer-input]') == null) return
-      clearTimeout(timer)
-      timer = setTimeout(keep, CARET_SAVE_DELAY)
-    }
-    document.addEventListener('selectionchange', onSelection)
-    return () => {
-      document.removeEventListener('selectionchange', onSelection)
-      clearTimeout(timer)
-      // 화면을 떠날 때(마을로, 다른 대화로) 마지막 커서를 남긴다.
-      keep()
-    }
-  }, [key, writing])
-
-  // ---- 첫 프롬프트의 단계 ----
-  const parts = readAsk(draft)
-  const advance = (): void => {
-    if (scene.kind !== 'ask' || scene.phase === 2) return
-    if (draft.trim() === '') { setNudge('tutorial.ask.empty'); focusInput(); return }
-    if (scene.phase === 0) {
-      const next = firstMissing(parts) === null ? 2 : 1
-      setAskPhase(next)
-      // 쓴 문장은 그대로 두고 다음 줄에서 이어 쓴다.
-      if (next === 1 && !draft.endsWith('\n')) { append('\n'); return }
-    } else {
-      setAskPhase(2)
-    }
-    focusInput()
+    if (caret && !chat) box.current?.setSelectionRange(...caret)
+  }, [key, chat])
+  const insert = (part: ChipId | 'example'): void => {
+    const text = prompt.append(part)
+    if (text === draft) return
+    if (text.length > 4000) { setNudge(true); return }
+    saveDraft(key, text, [text.length, text.length])
+    setNudge(false)
+    requestAnimationFrame(() => {
+      const el = box.current
+      if (!el) return
+      el.focus({ preventScroll: true })
+      el.setSelectionRange(text.length, text.length)
+      el.scrollTop = el.scrollHeight
+    })
   }
-  const advanceRef = useRef(advance)
-  advanceRef.current = advance
-  const guarding = scene.kind === 'ask' && scene.phase < 2
-  useEffect(() => {
-    if (!guarding) return
-    // 앞의 두 단계에서 Enter는 보내지 않고 다음 단계로 넘어간다. 한글 조합 중이거나 보조 키를 같이 누른 Enter는 그대로 둔다.
-    const onKeyDown = (event: KeyboardEvent): void => {
-      // oxlint-disable-next-line typescript/no-deprecated -- Some IMEs report composition only through keyCode 229.
-      if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return
-      if (event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return
-      if (!(event.target instanceof Element) || event.target.closest('[data-composer-input]') === null) return
-      // 명령·참조 고르기 목록이 열려 있으면 Enter는 그 목록의 것이다.
-      if (document.querySelector('[data-composer-overlay] [role="listbox"], [data-composer-overlay] [role="menu"]') !== null) return
-      event.preventDefault()
-      event.stopPropagation()
-      advanceRef.current()
-    }
-    document.addEventListener('keydown', onKeyDown, true)
-    return () => { document.removeEventListener('keydown', onKeyDown, true) }
-  }, [guarding])
-
   const send = (): void => {
-    if (draft.trim() === '') { setNudge(scene.kind === 'ask' ? 'tutorial.ask.empty' : 'tutorial.write.empty'); focusInput(); return }
+    if (!writing || busy || input.phase !== 'plain') return
+    if (!prompt.ready) { setNudge(true); box.current?.focus(); return }
+    if (block || input.draft.trim() !== '' || input.attachmentIds.length > 0) { showChat(true); return }
+    clearTrouble()
+    saveDraft(key, draft)
+    inputActions.setDraft(draft)
     inputActions.submit()
   }
-
-  const chips = (item.chips ?? []).map((chip) => {
-    const text = t(`tutorial.chip.${chip}.text`)
-    const part = CHIP_PART[chip]
-    const added = part === undefined ? draft.includes(text) : parts[part]
-    return (
-      <button key={chip} type="button" className={css.chip} disabled={added} data-added={added || undefined}
-        onClick={() => { addSentence(text) }}>
-        <LineIcon name={added ? 'check' : 'plus'} size={14} /><span>{t(`tutorial.chip.${chip}.label`)}</span>
-      </button>
-    )
+  const chips: (ChipId | 'example')[] = [...(item.chips ?? []), 'example']
+  const words = chips.map((part) => {
+    const example = part === 'example'
+    const added = prompt.added(part)
+    const label = example ? t('tutorial.ask.example') : t(`tutorial.chip.${part}.label`)
+    return <button type="button" key={part} className={css.insertWord} aria-disabled={added} data-key={part}
+      onClick={() => { insert(part) }}><PromptIcon name={part} />
+      <span>{example && chips.length > 1 ? t(added ? 'tutorial.atlas.completed' : 'tutorial.atlas.complete')
+        : t(added ? 'tutorial.atlas.added' : 'tutorial.atlas.add', { label })}</span>
+      <i><LineIcon name={added ? 'check' : 'plus'} size={18} /></i></button>
   })
-
-  const [title, tip] = coachHeadline(scene, item)
-  const place = t(placeKey(chapter.site))
-  const who = scene.kind === 'ask'
-    ? t('tutorial.coach.first', { n: scene.phase + 1, name: t(`tutorial.ask.part.${scene.phase}`) })
-    : t('tutorial.coach.place', { place, short: t(`tutorial.step.${item.key}.short`) })
-  const missing = scene.kind === 'ask' && scene.phase === 2 ? firstMissing(parts) : null
-  const confirmLabel = (item.kind === 'try' || item.kind === 'confirm') ? t(`tutorial.step.${item.key}.confirm` as TutorialKey) : ''
-  const askAi = (): void => { replace(t(`tutorial.step.${item.key}.ask` as TutorialKey)) }
-
-  let body: ReactNode = null
-  if (scene.kind === 'ask' && scene.phase === 0) {
-    body = (
-      <>
-        <div className={css.starter}>
-          <span className={css.starterTag}>{t('tutorial.ask.example')}</span>
-          <p>{t('tutorial.ask.sample')}</p>
-          <button type="button" className={css.chip} aria-label={t('tutorial.ask.insertLabel')} title={t('tutorial.ask.insertLabel')}
-            disabled={draft.includes(t('tutorial.ask.sample'))} onClick={() => { addSentence(t('tutorial.ask.sample')) }}>
-            <LineIcon name="plus" size={14} /><span>{t('tutorial.ask.insert')}</span>
-          </button>
+  const task = passed ? t(`tutorial.step.${key}.feedback`)
+    : writing && prompt.ready ? t('tutorial.atlas.ready')
+      : writing && prompt.missing.length > 0 && prompt.missing.length < chips.length - 1
+        ? t('tutorial.atlas.missing', { label: prompt.missing.map(c => t(`tutorial.chip.${c}.label`)).join(' · ') })
+        : t(`tutorial.step.${key}.check`)
+  const last = order === chapter.steps.length - 1
+  const chatButton = <button type="button" className={css.txt} onClick={() => { showChat(true) }}>
+    <LineIcon name="chat" size={15} />{t('tutorial.atlas.chat')}</button>
+  return <>
+    <div className={css.transcript} hidden={!chat}>
+      <div className={`${css.surface} ${css.returnBar}`}>
+        <span>{busy ? t('tutorial.run.title') : t(`tutorial.step.${key}.title`)}</span>
+        <button type="button" className={css.light} disabled={busy} onClick={() => { showChat(false) }}>{t('tutorial.dialog.back')}</button>
+      </div>
+      <div className={css.resident}>{children}</div>
+    </div>
+    {!chat && <div className={css.frame}><main className={`${css.surface} ${css.studio}`} key={key} data-tutorial-step={key}>
+      <section className={css.coach} data-tutorial-coach={item.kind} aria-label={t('tutorial.coach.label')}>
+        <div className={css.shead} data-tutorial-head="">
+          <div className={css.line}><PixelIcon name={chapter.icon} size={23} />
+            {t('tutorial.info.chapter', { n: item.chapter + 1, title: t(`tutorial.chapter.${chapter.id}.title`) })}
+            <small>{t('tutorial.atlas.step', { order: order + 1, count: chapter.steps.length })}</small></div>
+          <nav className={css.steps}>{STEPS.filter(s => s.chapter === item.chapter).map((s) => {
+            const done = activeDone(state)[s.key] !== undefined
+            return <button type="button" key={s.key} className={s === item ? css.active : done ? css.checked : undefined}
+              aria-current={s === item ? 'step' : undefined} title={t(`tutorial.step.${s.key}.title`)}
+              aria-label={t(`tutorial.step.${s.key}.short`)} onClick={() => { jump(s.index) }}>
+              <i>{done ? <LineIcon name="check" size={14} /> : s.order + 1}</i><span>{t(`tutorial.step.${s.key}.short`)}</span></button>
+          })}</nav>
         </div>
-        <div className={css.row}>
-          <span className={css.space} />
-          <button type="button" className={css.primary} data-ready={parts.topic || undefined} onClick={advance}>
-            {t(firstMissing(parts) === null ? 'tutorial.ask.next.2' : 'tutorial.ask.next.1')}<LineIcon name="arrow" size={16} />
-          </button>
+        <div className={css.scroll}>
+          <div className={css.vista} style={art} data-tutorial-art=""><span>{t(placeKey(chapter.site))}</span></div>
+          <div className={css.lesson}>
+            <div className={css.guide}>
+              <span className={css.momo} aria-hidden="true" style={{ backgroundImage: `url("${momo}")` }} />
+              <div><div className={css.mName}>{t('resident.cat')}<span>{t(`tutorial.step.${key}.short`)}</span></div>
+                <h2>{t(`tutorial.step.${key}.title`)}</h2></div>
+            </div>
+            <p>{t(`tutorial.step.${key}.tip`)}</p>
+            {state.trouble && <p role="alert">{t(`tutorial.trouble.${state.trouble}.tip`)}</p>}
+            {writing && <>
+              <div className={`${css.promptExtras} ${css['count' + String(chips.length)]}`} role="group" aria-label={t('tutorial.ask.addHint')}>{words}</div>
+              <div className={css.composer}>
+                <label htmlFor={id}>{t('tutorial.atlas.ask')}</label>
+                <textarea value={draft} ref={box} rows={3} id={id} maxLength={4000}
+                  placeholder={t('tutorial.atlas.placeholder')}
+                  onChange={(e) => { setNudge(false); saveDraft(key, e.target.value, [e.target.selectionStart, e.target.selectionEnd]) }}
+                  onSelect={(e) => { const el = e.currentTarget; saveDraft(key, el.value, [el.selectionStart, el.selectionEnd]) }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) { e.preventDefault(); send() }
+                  }} />
+                <div className={`${css.row} ${css.tags}`}>{chatButton}
+                  <button type="button" className={css.send} data-coach-send="" onClick={send} disabled={input.phase !== 'plain'}>
+                    {t('tutorial.write.send')}<LineIcon name="up" size={16} /></button></div>
+              </div>
+              {block && <p role="alert">{block.reason}</p>}
+              {nudge && <p role="alert">{draft.length > 3800 ? t('tutorial.atlas.long') : t(`tutorial.step.${key}.hint`)}</p>}
+            </>}
+            <div className={writing ? css.promptActionRow : undefined}>
+              <div className={`${css.task} ${passed || (writing && prompt.ready) ? css.success : ''}`} role="status">
+                <LineIcon name={passed ? 'check' : 'locate'} size={18} /><span>{task}</span></div>
+              <div className={`${css.line} ${css.helpbar}`}>
+                <button type="button" className={css.txt} onClick={() => { openDialog('hint') }}>
+                  <LineIcon name="bulb" size={16} />{t('tutorial.hint.title')}</button>
+                {!writing && chatButton}
+                {passed && (item.kind === 'write' || key === 'question') && <button type="button" className={css.txt}
+                  onClick={retry}><LineIcon name="reset" size={14} />{t('tutorial.atlas.retry')}</button>}
+              </div>
+            </div>
+            {state.appPath !== null && <div className={css.row}>
+              <button type="button" data-coach-open="" className={css.outline} onClick={openApp}>
+                <LineIcon name="external" size={15} />{t('tutorial.atlas.file')}</button>
+              {!live.interactive && <button type="button" className={css.txt} onClick={openInBrowser}>{t('tutorial.open.browser')}</button>}
+            </div>}
+          </div>
         </div>
-      </>
-    )
-  } else if (scene.kind === 'ask' && scene.phase === 1) {
-    body = (
-      <>
-        <div className={css.chips}>{chips}<small>{t('tutorial.ask.addHint')}</small></div>
-        <div className={css.row}>
-          <button type="button" className={css.plain} onClick={() => { setAskPhase(0); focusInput() }}>
-            <LineIcon name="left" size={14} />{t('tutorial.ask.back')}
-          </button>
-          <span className={css.space} />
-          <button type="button" className={css.primary} data-ready={firstMissing(parts) === null || undefined} onClick={advance}>
-            {t('tutorial.ask.next.2')}<LineIcon name="arrow" size={16} />
-          </button>
+        <div className={css.sfoot}>
+          <button type="button" className={css.light} onClick={() => { if (index === 0) setMode('town'); else jump(index - 1) }}>
+            <LineIcon name="left" size={15} />{t(index === 0 ? 'view.world' : 'tutorial.help.prev')}</button>
+          <button type="button" className={css.primary} data-coach-confirm="" disabled={!passed}
+            onClick={() => { if (state.chapterEnd) openDialog('end'); else confirmStep() }}>
+            {t(last ? 'tutorial.atlas.end' : 'tutorial.atlas.next')}<LineIcon name="arrow" size={16} /></button>
         </div>
-      </>
-    )
-  } else if (scene.kind === 'ask') {
-    body = (
-      <>
-        <p className={css.review} data-unsure={missing !== null || undefined}>
-          {missing === null && <LineIcon name="check" size={17} />}
-          <span>{t(missing === null ? 'tutorial.ask.ready' : `tutorial.ask.unsure.${missing}`)}</span>
-        </p>
-        <div className={css.row}>
-          <button type="button" className={css.plain} onClick={() => { setAskPhase(1); focusInput() }}>
-            <LineIcon name="left" size={14} />{t('tutorial.ask.back')}
-          </button>
-          <span className={css.space} />
-          <button type="button" className={css.primary} data-ready="" data-coach-send="" disabled={phase !== 'plain'} onClick={send}>
-            {t('tutorial.write.send')}<LineIcon name="up" size={16} />
-          </button>
-        </div>
-      </>
-    )
-  } else if (scene.kind === 'write') {
-    body = (
-      <>
-        {chips.length > 0 && <div className={css.chips}>{chips}<small>{t('tutorial.ask.addHint')}</small></div>}
-        <div className={css.row}>
-          {item.sample === true && (
-            <button type="button" className={css.plain}
-              onClick={() => { addSentence(t(`tutorial.step.${item.key}.sample` as TutorialKey)) }}>
-              <LineIcon name="bulb" size={15} />{t('tutorial.write.example')}
+      </section>
+      <section className={css.preview}>
+        <div className={css.previewHead}><b><LineIcon name="eye" size={18} />
+          {item.chapter === 2 || item.chapter === 3 || item.chapter === 4
+            ? t(state.track === 'live' ? 'tutorial.live.serviceHead' : 'tutorial.atlas.simulation', {
+              service: ['GitHub', 'Vercel', 'Supabase'][item.chapter - 2] ?? '',
+            })
+            : t('tutorial.atlas.preview')}</b>
+        <div className={css.line}>
+          <div className={css.trackSwitch} role="group" aria-label={t('tutorial.live.trackSwitchLabel')}>
+            <button type="button" aria-pressed={state.track === 'live'} onClick={() => { setTrack('live') }}>
+              {t('tutorial.live.trackLive')}
             </button>
-          )}
-          <span className={css.space} />
-          <button type="button" className={css.primary} data-ready={draft.trim() !== '' || undefined} data-coach-send=""
-            disabled={phase !== 'plain'} onClick={send}>
-            {t('tutorial.write.send')}<LineIcon name="up" size={16} />
+            <button type="button" aria-pressed={state.track === 'sim'} onClick={() => { setTrack('sim') }}>
+              {t('tutorial.live.trackSim')}
+            </button>
+          </div>
+          <button type="button" className={css.txt} onClick={() => { openDialog('demo') }}>
+            {t('tutorial.atlas.demo')}<LineIcon name="external" size={14} />
           </button>
         </div>
-      </>
-    )
-  } else if (scene.kind === 'trouble') {
-    body = (
-      <div className={css.row}>
-        {draft === '' && saved !== '' && scene.trouble !== 'nofile' && (
-          <button type="button" className={css.primary} data-ready="" onClick={() => { replace(saved); clearTrouble() }}>
-            {t('tutorial.trouble.retry')}<LineIcon name="reset" size={15} />
-          </button>
-        )}
-      </div>
-    )
-  } else if (scene.kind === 'open') {
-    body = (
-      <div className={css.row}>
-        <button type="button" className={css.primary} data-ready="" data-coach-open="" onClick={openApp}>
-          {t('tutorial.open.cta')}<LineIcon name="external" size={16} />
-        </button>
-      </div>
-    )
-  } else if (scene.kind === 'try' || scene.kind === 'exhibit') {
-    body = (
-      <>
-        {!state.opened && <p className={css.review} data-unsure="">{t('tutorial.try.first')}</p>}
-        {state.opened && !live.interactive && (
-          <p className={css.review} data-unsure="">
-            <span>{t('tutorial.open.static')}</span>
-            <button type="button" className={css.plain} onClick={openInBrowser}>{t('tutorial.open.browser')}</button>
-          </p>
-        )}
-        <div className={css.row}>
-          <button type="button" className={state.opened ? css.soft : css.primary} data-ready={state.opened ? undefined : ''} data-coach-open=""
-            onClick={openApp}>
-            {t(state.opened ? 'tutorial.open.again' : 'tutorial.open.cta')}<LineIcon name="external" size={16} />
-          </button>
-          {scene.kind === 'try' && (
-            <button type="button" className={css.plain} onClick={askAi}><LineIcon name="chat" size={15} />{t('tutorial.confirm.ask')}</button>
-          )}
-          <span className={css.space} />
-          {scene.kind === 'try'
-            ? (
-              <button type="button" className={css.primary} data-ready={state.opened || undefined} data-coach-confirm=""
-                disabled={!state.opened} onClick={confirmStep}>
-                {confirmLabel}<LineIcon name="check" size={16} />
-              </button>
-            )
-            : (
-              <button type="button" className={css.primary} data-ready={state.opened || undefined} data-coach-exhibit=""
-                disabled={!state.opened} onClick={exhibit}>
-                {t('tutorial.exhibit.cta')}<LineIcon name="arrow" size={16} />
-              </button>
-            )}
         </div>
-      </>
-    )
-  } else if (scene.kind === 'confirm') {
-    body = (
-      <div className={css.row}>
-        <button type="button" className={css.plain} onClick={askAi}><LineIcon name="chat" size={15} />{t('tutorial.confirm.ask')}</button>
-        <span className={css.space} />
-        <button type="button" className={css.primary} data-ready="" data-coach-confirm="" onClick={confirmStep}>
-          {confirmLabel}<LineIcon name="check" size={16} />
-        </button>
-      </div>
-    )
-  } else if (scene.kind === 'end') {
-    body = (
-      <div className={css.row}>
-        <span className={css.space} />
-        <button type="button" className={css.primary} data-ready="" onClick={() => { openDialog('end') }}>
-          {t('tutorial.cta.result')}<LineIcon name="arrow" size={16} />
-        </button>
-      </div>
-    )
-  }
-
-  return (
-    <section className={css.coach} aria-label={t('tutorial.coach.label')} data-tutorial-coach={scene.kind}
-      data-tutorial-step={item.key} data-ask-phase={scene.kind === 'ask' ? scene.phase : undefined}>
-      <div className={css.intro} aria-live="polite">
-        <span className={css.momo} style={{ backgroundImage: `url("${momoUrl}")` }} aria-hidden="true" />
-        <div className={css.introText}>
-          <div className={css.who}><b>{t('resident.cat')}</b><span>{who}</span></div>
-          <h2>{t(title)}</h2>
-          <p>{t(tip)}</p>
-        </div>
-      </div>
-      {nudge !== null && <p className={css.nudge} role="alert">{t(nudge)}</p>}
-      {scene.kind === 'running' && <div className={css.working} aria-hidden="true"><i /><i /><i /></div>}
-      {body}
-      <div className={css.helper}>
-        <button type="button" className={css.plain} onClick={() => { openDialog('hint') }}>
-          <LineIcon name="bulb" size={15} />{t('tutorial.help.hint')}
-        </button>
-        <button type="button" className={css.plain} onClick={() => { openDialog('check') }}>
-          <LineIcon name="check" size={15} />{t('tutorial.help.check')}
-        </button>
-        <span className={css.space} />
-        {item.index > 0 && scene.kind !== 'running' && (
-          <button type="button" className={css.plain} onClick={() => { jump(state.chapterEnd ? item.index : item.index - 1) }}>
-            <LineIcon name="left" size={13} />{t('tutorial.help.prev')}
-          </button>
-        )}
-        <button type="button" className={css.plain} onClick={() => { setMode('town') }}>
-          <LineIcon name="village" size={14} />{t('tutorial.help.town')}
-        </button>
-      </div>
-    </section>
-  )
+        <div className={css.sandbox}><div className={`${css.play} ${index === 16 ? css.devices : ''}`}>
+          {state.track === 'live'
+            ? <LivePractice {...props} state={state} live={live} />
+            : <Practice {...props} state={state} />}
+        </div></div>
+        <div className={css.notice}>{t(state.track === 'live' ? 'tutorial.live.noticeLive' : 'tutorial.atlas.notice')}</div>
+      </section>
+    </main></div>}
+  </>
 }

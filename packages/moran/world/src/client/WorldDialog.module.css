@@ -233,6 +233,286 @@
   font-weight: 500;
 }
 
+.atlas.atlas {
+  width: min(860px, 94vw);
+  border: 3px solid #382432;
+  background: #fffaed;
+  color: #432e32;
+  box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 4px #d1b78d, 0 18px 50px #29132245;
+}
+
+.pierModal.pierModal {
+  width: min(440px, 94vw);
+  border: 3px solid #382432;
+  background: #fffaed;
+  color: #432e32;
+  box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 4px #d1b78d, 0 18px 50px #29132245;
+}
+
+.atlasLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+  color: #574135;
+}
+
+.atlasLine b {
+  color: #156351;
+  white-space: nowrap;
+}
+
+.atlasGrid {
+  position: relative;
+  display: grid;
+  grid-template-areas: ". north ." "west center east" ". island .";
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 13px 0 18px;
+  padding: 6px;
+  border-radius: 10px;
+  background: radial-gradient(#cdb0844d 0.8px, transparent 0.8px) 50% / 10px 10px;
+  isolation: isolate;
+}
+
+.atlasGrid::before,
+.atlasGrid::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+}
+
+.atlasGrid::before {
+  left: 50%;
+  top: 15%;
+  height: 70%;
+  border-left: 4px dotted #b29674;
+}
+
+.atlasGrid::after {
+  left: 11%;
+  top: 50%;
+  width: 78%;
+  height: 0;
+  border-top: 4px dotted #b29674;
+}
+
+.compass {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #805f4a;
+}
+
+.region {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 78px;
+  height: min(13.5dvh, 120px);
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid #493031;
+  border-radius: 9px;
+  background: #322433;
+  box-shadow: 0 2px 0 #493031;
+  cursor: pointer;
+}
+
+.center { grid-area: center; }
+.north { grid-area: north; }
+.west { grid-area: west; }
+.east { grid-area: east; }
+.island { grid-area: island; }
+
+.region img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.22s ease;
+}
+
+@media (hover: hover) {
+  .region:hover img {
+    transform: scale(1.08);
+  }
+}
+
+.region strong,
+.region small {
+  position: absolute;
+  border-radius: 5px;
+  font-weight: 700;
+}
+
+.region strong {
+  bottom: 7px;
+  left: 50%;
+  padding: 3px 10px;
+  background: #281829ee;
+  color: #fff2c3;
+  font-size: 13px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.region small {
+  top: 5px;
+  right: 5px;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  background: #175847;
+  color: white;
+  font-size: 11px;
+}
+
+.now {
+  outline: 3px solid #298268;
+  outline-offset: 2px;
+}
+
+.region:focus-visible,
+.siteList button:focus-visible,
+.boatOption:focus-visible {
+  outline: 2px solid #c0445e;
+  outline-offset: 2px;
+}
+
+.pickSites {
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.pickSites section {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 6px;
+}
+
+.pickSites b {
+  font-weight: 700;
+  color: #432e32;
+}
+
+.siteList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.siteList button {
+  padding: 3px 8px;
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: #574135;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .siteList button:hover {
+    background: #f2dfb9;
+  }
+}
+
+.boatOptions {
+  display: grid;
+  gap: 8px;
+}
+
+.boatOption {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 0 14px 0 0;
+  overflow: hidden;
+  border: 1px solid #d7c099;
+  border-radius: 9px;
+  background: #f4e7c9;
+  color: #432e32;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .boatOption:hover {
+    background: #f1d694;
+  }
+}
+
+.boatOption img {
+  flex: none;
+  width: 39%;
+  height: 69px;
+  object-fit: cover;
+}
+
+.boatText {
+  flex: 1;
+  min-width: 0;
+}
+
+.boatText strong,
+.boatText small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.boatText strong {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.boatText small {
+  margin-top: 2px;
+  color: #6b5346;
+  font-size: 12px;
+}
+
+.boatOption svg {
+  flex: none;
+  margin-left: auto;
+}
+
+@media (max-width: 600px) {
+  .atlasGrid {
+    gap: 8px;
+  }
+
+  .region {
+    min-height: 82px;
+    height: 12dvh;
+  }
+
+  .region strong {
+    font-size: 12px;
+    padding: 2px 6px;
+  }
+
+  .pickSites section {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+
+  .siteList button {
+    font-size: 12px;
+    padding: 3px 6px;
+  }
+}
+
 @keyframes rising {
   from { opacity: 0.6; transform: translateY(5px); }
 }

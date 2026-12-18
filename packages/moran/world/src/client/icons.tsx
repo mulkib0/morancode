@@ -24,6 +24,7 @@ export function PixelIcon({ name, size = 22, className }: { name: PixelIconName;
 
 /** 선 아이콘(24칸, 1.65 굵기)의 path. */
 const LINE_PATHS = {
+  layers: 'm12 3 10 5-10 5-10-5zM2 12l10 5 10-5M2 16l10 5 10-5',
   chat: 'M4 4h16v13H9l-5 4z M8 9h8m-8 4h5',
   split: 'M3 4h18v16H3z M3 12h18',
   village: 'M3 21V5h3v3h3V5h2v6h2V5h2v3h3V5h3v16z M10 21v-4a2 2 0 0 1 4 0v4',
@@ -46,6 +47,8 @@ const LINE_PATHS = {
   play: 'M6 4v16l13-8z',
   reset: 'M3 4v6h6M4 9a8.5 8.5 0 1 1 0 7',
   pause: 'M8 5v14m8-14v14',
+  home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
+  pin: 'M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10zm0-7a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
 } as const
 
 /** 선 아이콘 이름. */

@@ -6,7 +6,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import type { PlazaFrame } from '../engine/engine.ts'
-import { MAP_HEIGHT, MAP_WIDTH, type PlaceId } from '../engine/map.ts'
+import { MAP_HEIGHT, SHORE_WIDTH, type PlaceId } from '../engine/map.ts'
 import { LineIcon, PixelIcon } from '../icons.tsx'
 import type { PlazaQuest, QuestTarget } from './quest.ts'
 import { edgeHint, routeShape, type EdgeHint, type RoutePoint, type RouteShape } from './route.ts'
@@ -68,7 +68,7 @@ export function QuestRoute({ target, arrived, engine }: {
         <button type="button" className={css.doorLight} data-walk={id} tabIndex={-1} aria-hidden="true"
           style={{ left: x, top: y, width: width + 28, height: height + 26 }} />
       )}
-      <svg className={css.path} viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} width={MAP_WIDTH} height={MAP_HEIGHT}
+      <svg className={css.path} viewBox={`0 0 ${SHORE_WIDTH} ${MAP_HEIGHT}`} width={SHORE_WIDTH} height={MAP_HEIGHT}
         aria-hidden="true" data-quest-route={shown.d === '' ? undefined : ''}>
         {shown.d !== '' && (
           <>
@@ -137,8 +137,15 @@ export function QuestHud({ quest, engine, infoLabel, edgeLabel, onInfo, onGo }: 
   useLayoutEffect(() => {
     if (badgeX === undefined || badgeY === undefined) { setEdge(null); return }
     const off = engine.subscribe((frame) => {
+      if (frame.layer !== 'shore') {
+        const next: EdgeHint = { left: false, top: Math.max(72, Math.round(frame.height * 0.5)), angle: 0 }
+        setEdge(before => (
+          before !== null && before.left === next.left && before.top === next.top && before.angle === next.angle ? before : next
+        ))
+        return
+      }
       const next = edgeHint(
-        { x: frame.camX + badgeX * frame.scale, y: frame.camY + badgeY * frame.scale },
+        { x: frame.camX + badgeX * frame.scale, y: frame.camY + badgeY * (frame.scaleY ?? frame.scale) },
         { width: frame.width, height: frame.height },
       )
       setEdge(before => (before?.left === next?.left && before?.top === next?.top && before?.angle === next?.angle ? before : next))

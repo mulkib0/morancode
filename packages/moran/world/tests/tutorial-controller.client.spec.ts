@@ -6,12 +6,13 @@
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { BUILDINGS, FOUNTAIN_SPOT } from '../src/client/engine/map.ts'
 import { createPlazaLink } from '../src/client/link.ts'
 import { ko as base } from '../src/client/locales.ts'
 import type { TurnResult } from '../src/client/results.ts'
 import { DEFAULT_WORLD_STATE, type WorldState } from '../src/client/state.ts'
 import { EMPTY_TOWN, type Town } from '../src/client/town.ts'
-import { EXAMPLE_TAB_KIND, mountTutorial } from '../src/client/tutorial/controller.ts'
+import { mountTutorial } from '../src/client/tutorial/controller.ts'
 import { TUTORIAL_DICTS } from '../src/client/tutorial/locales/index.ts'
 import type { QuestTranslate } from '../src/client/tutorial/quest.ts'
 
@@ -23,10 +24,16 @@ afterEach(() => {
 const dict: Record<string, string> = { ...base, ...TUTORIAL_DICTS.ko }
 const t: QuestTranslate = (key, params = {}) => (dict[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? ''))
 const SESSION = 'session-1'
-const APP = '/work/bubble-counter.html'
+const APP = '/work/index.html'
 const flush = async (): Promise<void> => { for (let i = 0; i < 6; i++) await Promise.resolve() }
 
-function setup(options: { panel?: string | null; turn?: Partial<TurnResult> | null; files?: readonly string[]; services?: boolean } = {}) {
+function setup(options: {
+  panel?: string | null
+  turn?: Partial<TurnResult> | null
+  files?: readonly string[]
+  services?: boolean
+  remote?: Record<string, unknown>
+} = {}) {
   vi.stubGlobal('requestAnimationFrame', (run: () => void) => { run(); return 0 })
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
   vi.stubGlobal('innerWidth', 1440)
@@ -50,7 +57,9 @@ function setup(options: { panel?: string | null; turn?: Partial<TurnResult> | nu
     },
   }
   const setStep = vi.fn(async () => ({ ok: true, value: true }))
-  const sidebarRight = { mounted: createSnapshotStore<string | undefined>(SESSION), openTabIn: vi.fn() }
+  const sidebarRight = {
+    mounted: createSnapshotStore<string | undefined>(SESSION), isExpanded: vi.fn(() => false), toggleExpanded: vi.fn(),
+  }
   const coding = createSnapshotStore(true)
   const services: Record<string, unknown> = options.services === false
     ? {}
@@ -64,10 +73,14 @@ function setup(options: { panel?: string | null; turn?: Partial<TurnResult> | nu
     get: (name: string) => services[name],
     inject: (names: readonly string[], run: (scope: unknown) => void) => {
       if (options.services === false && names.some(name => name !== 'remote' && !name.startsWith('remote.'))) return
-      run({ ...ctx, ...services, remote: { $mount: vi.fn(async () => async () => {}), worldTutorial: { setStep } } })
+      run({
+        ...ctx,
+        ...services,
+        remote: { $mount: vi.fn(async () => async () => {}), worldTutorial: { setStep, ...(options.remote ?? {}) } },
+      })
     },
   }
-  const world = createSnapshotStore<WorldState>({ ...DEFAULT_WORLD_STATE, hero: { x: 726, y: 428, dir: 0 } })
+  const world = createSnapshotStore<WorldState>({ ...DEFAULT_WORLD_STATE, hero: { ...FOUNTAIN_SPOT, dir: 0, area: 'center' } })
   const town = createSnapshotStore<Town>({ ...EMPTY_TOWN, ready: true, defaultWorkspaceId: 'w-default' })
   const link = createPlazaLink()
   const engine = { focus: vi.fn(), stop: vi.fn(), walkTo: vi.fn(), warpTo: vi.fn() }
@@ -96,9 +109,9 @@ function setup(options: { panel?: string | null; turn?: Partial<TurnResult> | nu
     state: () => bridge.store.getSnapshot(), live: () => bridge.live.getSnapshot(), act: bridge.injected,
     setTurn: (next: Partial<TurnResult> | null) => { turn = next },
     /** 캐릭터가 멈춘 자리: 마을이 자리를 남긴 뒤 튜토리얼에 알리는 순서 그대로. */
-    rest: (x: number, y: number): void => {
-      world.set({ ...world.getSnapshot(), hero: { x, y, dir: 0 } })
-      bridge.onRest({ x, y, dir: 0 })
+    rest: (x: number, y: number, area: 'center' | 'north' | 'island' = 'center'): void => {
+      world.set({ ...world.getSnapshot(), hero: { x, y, dir: 0, area } })
+      bridge.onRest({ x, y, dir: 0, area })
     },
   }
 }
@@ -120,7 +133,8 @@ describe('mountTutorial', () => {
     expect(live().moving).toBe(false)
     bridge.onWalk('bench')
     // 걸어가던 길이 문 앞에서 끝나면 엔진이 대상에 닿았다고 알린다.
-    world.set({ ...world.getSnapshot(), hero: { x: 904, y: 242, dir: 0 } })
+    const benchSpot = BUILDINGS.find(b => b.id === 'bench')!.spot
+    world.set({ ...world.getSnapshot(), hero: { x: benchSpot.x, y: benchSpot.y, dir: 0, area: 'center' } })
     expect(bridge.intercept('library')).toBe(false)
     expect(bridge.intercept('bench')).toBe(true)
     expect(live()).toMatchObject({ moving: false, atDoor: true })
@@ -133,12 +147,12 @@ describe('mountTutorial', () => {
     await flush()
     expect(state()).toMatchObject({ mode: 'studio', sessionId: SESSION, workspaceId: 'w-default' })
     expect(ctx.uiWorkspace.openSession).toHaveBeenCalledWith(SESSION)
-    expect(deps.focusComposer).toHaveBeenCalledWith(SESSION)
+    expect(deps.focusComposer).not.toHaveBeenCalled()
     // 실습 대화에만: 시작 화면, 입력창 자리 표시, Host의 걸음 지침, 오른쪽 예시 판.
     expect(conversation.starts.claim).toHaveBeenCalledWith(SESSION)
     expect(conversation.placeholders.storeFor(SESSION).getSnapshot()).toBe(dict['tutorial.step.ask.placeholder'])
-    expect(setStep).toHaveBeenLastCalledWith({ sessionId: SESSION, step: 'ask', appPath: null })
-    expect(sidebarRight.openTabIn).toHaveBeenCalledWith(SESSION, EXAMPLE_TAB_KIND)
+    expect(setStep).toHaveBeenLastCalledWith({ sessionId: SESSION, step: 'ask', appPath: null, mode: 'live' })
+    expect(sidebarRight.isExpanded).toHaveBeenCalled()
     expect(live().sessionOpen).toBe(true)
   })
 
@@ -147,39 +161,46 @@ describe('mountTutorial', () => {
     act.start()
     act.enterStudio()
     await flush()
-    act.saveDraft('ask', '기포를 세는 앱', [3, 3])
-    act.setAskPhase(2)
-    act.noteSubmitted('ask', '기포를 세는 앱')
-    expect(state().pending).toMatchObject({ step: 'ask', text: '기포를 세는 앱' })
+    act.saveDraft('ask', '사진과 이름으로 도감 만들기', [3, 3])
     run(true)
+    expect(state().pending).toMatchObject({ step: 'ask', text: '사진과 이름으로 도감 만들기' })
     run(false)
     await flush()
+    expect(state().passed.ask).toBe(true)
+    expect(state().step).toBe(0)
+    act.confirmStep()
     expect(state()).toMatchObject({ step: 1, pending: null, trouble: null, appPath: APP })
     expect(typeof state().done.ask).toBe('number')
     expect(deps.say).toHaveBeenLastCalledWith(t('tutorial.notice.stepDone', { short: dict['tutorial.step.ask.short'] ?? '' }))
-    expect(setStep).toHaveBeenLastCalledWith({ sessionId: SESSION, step: 'open', appPath: APP })
+    expect(setStep).toHaveBeenLastCalledWith({ sessionId: SESSION, step: 'open', appPath: APP, mode: 'live' })
 
-    // 열어 보기 → 눌러 보기 → 고치기 → 전시하기.
     act.openApp()
     await flush()
     expect(deps.showFile).toHaveBeenCalledWith(SESSION, APP)
-    expect(state()).toMatchObject({ step: 2, opened: true })
+    expect(state()).toMatchObject({ step: 1, opened: true })
+    act.showChat(false)
     act.confirmStep()
-    expect(state().step).toBe(3)
-    expect(deps.focusComposer).toHaveBeenLastCalledWith(SESSION)
-    // 안내 카드가 알리기 전에 턴이 시작돼도(다른 길로 보냈다) 남겨 둔 문장으로 기다린다.
-    act.saveDraft('edit', '버튼을 크게')
+    expect(state().step).toBe(1)
+    act.practice({ photo: 'frog' }, true)
+    act.confirmStep()
+    expect(state().step).toBe(2)
+    act.saveDraft('edit', '관찰 장소를 추가해 줘')
     run(true)
-    expect(state().pending).toMatchObject({ step: 'edit', text: '버튼을 크게' })
+    expect(state().pending).toMatchObject({ step: 'edit', text: '관찰 장소를 추가해 줘' })
     run(false)
     await flush()
-    expect(state()).toMatchObject({ step: 4, opened: false })
+    act.confirmStep()
+    expect(state().step).toBe(3)
     act.exhibit()
-    expect(state().step).toBe(4)
+    expect(state().passed.exhibit).toBeUndefined()
     act.openInBrowser()
     await flush()
     expect(deps.openWithSystem).toHaveBeenCalledWith(APP)
+    act.practice({ place: 1 })
+    expect(setStep).toHaveBeenLastCalledWith({ sessionId: SESSION, step: 'exhibit', appPath: APP, photo: 'frog', place: 1, mode: 'live' })
     act.exhibit()
+    await flush()
+    act.confirmStep()
     expect(state().chapterEnd).toBe(true)
     expect(typeof state().done.exhibit).toBe('number')
     expect(dialog()).toBe('end')
@@ -190,28 +211,28 @@ describe('mountTutorial', () => {
     failed.act.start()
     failed.act.enterStudio()
     await flush()
-    failed.act.noteSubmitted('ask', '기포 앱')
+    failed.act.saveDraft('ask', '생물도감')
     failed.run(true)
     failed.run(false)
     await flush()
-    expect(failed.state()).toMatchObject({ step: 0, pending: null, trouble: 'failed', drafts: { ask: '기포 앱' } })
+    expect(failed.state()).toMatchObject({ step: 0, pending: null, trouble: 'failed', drafts: { ask: '생물도감' } })
     failed.act.clearTrouble()
     expect(failed.state().trouble).toBeNull()
     failed.setTurn({ end: 'aborted' })
-    failed.act.noteSubmitted('ask', '기포 앱')
+    failed.act.saveDraft('ask', '생물도감')
     failed.run(true)
     failed.run(false)
     await flush()
     expect(failed.state().trouble).toBe('cancelled')
     failed.setTurn(null)
-    failed.act.noteSubmitted('ask', '기포 앱')
+    failed.act.saveDraft('ask', '생물도감')
     failed.run(true)
     failed.run(false)
     await flush()
     expect(failed.state().trouble).toBe('failed')
     failed.deps.readTurns.mockRejectedValueOnce(new Error('gone'))
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
-    failed.act.noteSubmitted('ask', '기포 앱')
+    failed.act.saveDraft('ask', '생물도감')
     failed.run(true)
     failed.run(false)
     await flush()
@@ -222,29 +243,27 @@ describe('mountTutorial', () => {
     empty.act.start()
     empty.act.enterStudio()
     await flush()
-    empty.act.noteSubmitted('ask', '무슨 앱을 만들까?')
+    empty.act.saveDraft('ask', '무슨 앱을 만들까?')
     empty.run(true)
     empty.run(false)
     await flush()
     expect(empty.state()).toMatchObject({ step: 0, trouble: 'nofile', appPath: null })
   })
 
-  it('accepts a finished reply for steps that only ask, and a confirmation for steps done outside the app', async () => {
+  it('does not award a practice step for an unrelated reply or a missing file', async () => {
     const { act, state, run } = setup({ panel: null, files: [] })
     act.start()
     act.jump(8)
-    act.enterStudio()
     await flush()
-    act.noteSubmitted('prep', 'GitHub에 보관하고 싶어.')
     run(true)
     run(false)
     await flush()
-    expect(state().step).toBe(9)
-    expect(typeof state().done.prep).toBe('number')
-    act.exhibit()
     act.confirmStep()
-    expect(state().step).toBe(10)
-    // 쓰는 걸음에서는 확인만으로 넘어가지 않는다.
+    expect(state().step).toBe(8)
+    act.practice({}, true)
+    act.confirmStep()
+    expect(state().step).toBe(9)
+    act.jump(10)
     act.confirmStep()
     expect(state().step).toBe(10)
   })
@@ -253,11 +272,14 @@ describe('mountTutorial', () => {
     const { bridge, act, state, live, world, dialog, engine, rest } = setup()
     expect(bridge.confirmKey()).toBe(true)
     expect(state().status).toBe('active')
+    const benchSpot = BUILDINGS.find(b => b.id === 'bench')!.spot
     rest(100, 400)
     expect(live().atDoor).toBe(false)
-    rest(904, 244)
+    rest(benchSpot.x, benchSpot.y)
     expect(live().atDoor).toBe(true)
     expect(state().arrived.first).toBe(true)
+    rest(benchSpot.x, benchSpot.y, 'north')
+    expect(live().atDoor).toBe(false)
     rest(700, 400)
     expect(live().atDoor).toBe(false)
     expect(bridge.confirmKey()).toBe(true)
@@ -267,7 +289,7 @@ describe('mountTutorial', () => {
     expect(bridge.escapeKey()).toBe(false)
     expect(bridge.confirmKey()).toBe(false)
     act.foldTalk(false)
-    world.set({ ...world.getSnapshot(), hero: { x: 904, y: 242, dir: 0 } })
+    world.set({ ...world.getSnapshot(), hero: { x: benchSpot.x, y: benchSpot.y, dir: 0, area: 'center' } })
     act.jump(4)
     bridge.store.set({ ...state(), chapterEnd: true })
     expect(bridge.confirmKey()).toBe(true)
@@ -283,15 +305,15 @@ describe('mountTutorial', () => {
     act.start()
     act.enterStudio()
     await flush()
-    act.jump(4)
-    bridge_end(state, act)
+    act.jump(3)
+    await flush()
     act.nextChapter()
-    expect(state()).toMatchObject({ step: 5, mode: 'town', chapterEnd: false })
+    expect(state()).toMatchObject({ step: 4, mode: 'town', chapterEnd: false })
     expect(deps.chooseView).toHaveBeenLastCalledWith('world')
-    expect(setStep).toHaveBeenLastCalledWith({ sessionId: SESSION, step: 'feature', appPath: null })
+    expect(setStep).toHaveBeenLastCalledWith({ sessionId: SESSION, step: 'feature', appPath: null, mode: 'live' })
     act.openChapter(5)
-    expect(state().step).toBe(25)
-    act.openChapter(5)
+    expect(state().step).toBe(23)
+    act.enterStudio()
     await flush()
     expect(state().mode).toBe('studio')
     act.setMode('town')
@@ -317,9 +339,7 @@ describe('mountTutorial', () => {
     act.openGallery()
     expect(deps.openGallery).toHaveBeenCalledTimes(1)
 
-    bridge_finish(state, act)
-    expect(state().status).toBe('finished')
-    expect(dialog()).toBe('journey')
+    expect(dialog()).toBeNull()
   })
 
   it('opens a new chat when the tutorial chat is gone, and reports a missing app file', async () => {
@@ -341,8 +361,6 @@ describe('mountTutorial', () => {
     quiet.mockRestore()
     coding.set(false)
     expect(live().interactive).toBe(false)
-    act.focusInput()
-    expect(deps.focusComposer).toHaveBeenLastCalledWith(SESSION)
   })
 
   it('runs without the optional services', async () => {
@@ -353,17 +371,94 @@ describe('mountTutorial', () => {
     expect(state().mode).toBe('studio')
     expect(setStep).toHaveBeenCalled()
   })
+
+  it('gates live steps on inspectApp feature/secret checks and requires redeploy for step 19', async () => {
+    let inspection = {
+      exists: true, projectDir: '/work/school-bio-atlas', appPath: APP, packedHtml: '<html>ok</html>',
+      byteSize: 20, version: 1, ready: false, secretIssues: [] as string[],
+      checks: [{ id: 'photo', ok: false, detail: 'photo' }], missingReasons: ['photo'],
+    }
+    const inspectApp = vi.fn(async () => ({ ok: true, value: inspection }))
+    const vercelDeploy = vi.fn(async () => ({
+      ok: true,
+      value: {
+        ok: true,
+        deployed: true,
+        url: 'https://school-atlas-test.vercel.app',
+        publiclyReachable: true,
+        protectionBlocked: false,
+        title: '도감',
+      },
+    }))
+    const supabaseProvision = vi.fn(async () => ({
+      ok: true,
+      value: {
+        ok: true,
+        projectRef: 'abcdefghijklmnopqrst',
+        supabaseUrl: 'https://abcdefghijklmnopqrst.supabase.co',
+        classId: '11111111-1111-4111-8111-111111111111',
+        schemaPath: '/work/schema.sql',
+        configPath: '/work/supabase-config.js',
+        teacherEmail: 't@moran.invalid',
+        team1Email: 't1@moran.invalid',
+        team2Email: 't2@moran.invalid',
+        teacherPassword: 'p0',
+        team1Password: 'p1',
+        team2Password: 'p2',
+      },
+    }))
+    const { act, state, run } = setup({
+      panel: null,
+      remote: {
+        inspectApp,
+        prepareProject: vi.fn(async () => ({ ok: true, value: { projectDir: '/work/school-bio-atlas', appPath: APP, exists: true } })),
+        checkEnvironment: vi.fn(async () => ({ ok: false, error: 'offline' })),
+        vercelDeploy,
+        supabaseProvision,
+      },
+    })
+    act.start()
+    act.enterStudio()
+    await flush()
+
+    // Incomplete app blocks ask step
+    act.saveDraft('ask', '생물도감')
+    run(true)
+    run(false)
+    await flush()
+    expect(state().trouble).toBe('incomplete')
+    expect(state().passed.ask).toBeUndefined()
+
+    // Secret leak blocks step
+    inspection = { ...inspection, secretIssues: ['leak.js: service_role'] }
+    act.saveDraft('ask', '생물도감')
+    run(true)
+    run(false)
+    await flush()
+    expect(state().trouble).toBe('secret')
+
+    // Permission step stays incomplete until Vercel redeploy succeeds after Supabase wiring
+    act.jump(18)
+    await flush()
+    act.supabaseProvision({ projectRef: 'abcdefghijklmnopqrst' })
+    await flush()
+    inspection = {
+      ...inspection,
+      ready: true,
+      secretIssues: [],
+      checks: [{ id: 'supabaseSdk', ok: true, detail: 'supabase-client' }],
+      missingReasons: [],
+    }
+    act.saveDraft('permission', 'supabase 연결')
+    run(true)
+    run(false)
+    await flush()
+    expect(state().passed.permission).toBeUndefined()
+    expect(state().live.supabaseDeployed).toBe(false)
+
+    act.vercelDeploy({ confirmPublic: true, projectName: 'atlas' })
+    await flush()
+    expect(state().live.supabaseDeployed).toBe(true)
+    expect(state().passed.permission).toBe(true)
+  })
 })
-
-/** 장의 마지막 걸음을 끝낸 상태로 만든다(전시하기까지 한 것으로). */
-function bridge_end(state: () => { step: number }, act: { jump: (index: number) => void; exhibit: () => void; openApp: () => void }): void {
-  if (state().step !== 4) act.jump(4)
-  act.exhibit()
-}
-
-/** 마지막 장의 돌아보기에서 다음으로 넘어가 튜토리얼을 마친다. */
-function bridge_finish(state: () => unknown, act: { jump: (index: number) => void; nextChapter: () => void }): void {
-  act.jump(27)
-  void state()
-  act.nextChapter()
-}

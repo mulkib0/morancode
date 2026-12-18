@@ -43,8 +43,12 @@ export interface WorldSpeechAction {
 
 /** 광장 아래쪽 가운데 말풍선 하나. */
 export interface WorldSpeech {
-  /** 말하는 주민(얼굴 그림과 이름). */
-  readonly speaker: ResidentId
+  /** 말하는 주민(얼굴 그림과 이름). 명소 이야기일 때는 생략한다. */
+  readonly speaker?: ResidentId
+  /** 명소·지물 이야기 제목(주민 대사가 아닐 때). */
+  readonly title?: string
+  /** 명소 구역 이름 등 보조 제목. */
+  readonly subtitle?: string
   readonly text: string
   /** 입장 안내에서 주민 뒤에 보이는 실내 그림. */
   readonly scene?: string
