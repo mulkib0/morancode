@@ -13,6 +13,7 @@ import type {
   InterviewDecision,
   InterviewMode,
   InterviewPhase,
+  InterviewReadSnapshot,
   InterviewSessionState,
   PrdApprovalRecord,
   PrdApprovalSummary,
@@ -305,7 +306,7 @@ export class InterviewStore {
    * @param mode - Workflow mode to use for an unbound conversation.
    * @returns A bound snapshot, or an ephemeral idle snapshot without reading the document.
    */
-  observeSession(sessionId: string, target: ResolvedPrdTarget, mode: InterviewMode) {
+  observeSession(sessionId: string, target: ResolvedPrdTarget, mode: InterviewMode): InterviewReadSnapshot {
     const bound = this.getBySession(sessionId)
     if (bound?.targetKey === target.targetKey) return this.reconcileWithDisk({ ...bound, sessionId })
     return this.projectSnapshot(this.emptyTarget(sessionId, target, mode), false)
