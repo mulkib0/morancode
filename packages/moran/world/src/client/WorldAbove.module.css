@@ -19,6 +19,15 @@
   box-sizing: border-box;
   border-bottom: 1px solid #eee;
   background: var(--dsw-alias-bg-base);
+  container-type: inline-size;
+}
+
+/* 오른쪽 판이 열려 가운데 열이 좁아지면(창은 넓어도) 양쪽 단추의 글자를 접어 전환 칸에 자리를 준다. */
+@container (max-width: 620px) {
+  .barLeft span,
+  .barRight span {
+    display: none;
+  }
 }
 
 .barLeft,

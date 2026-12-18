@@ -19,7 +19,9 @@ const QUEST_ICONS: Readonly<Record<QuestId, PixelIconName>> = {
  * @param props - 마을 상태, 동작, 문구.
  * @returns 섹션.
  */
-export function Guide({ t, useWorld, openQuest, openQuick, toggleGuide }: WorldGuideProps): ReactNode {
+export function Guide({ t, useWorld, useTutorial, openQuest, openQuick, toggleGuide }: WorldGuideProps): ReactNode {
+  // 튜토리얼을 하는 동안에는 바로 위의 여섯 장 목록이 길잡이라, 첫걸음 네 단계는 감추고 빠른 이동만 남긴다.
+  const touring = useTutorial(state => state.status === 'active')
   const quests = useWorld(state => state.quests)
   const expanded = useWorld(state => state.guideExpanded)
   const exhibits = useWorld(state => state.exhibits.length)
@@ -30,6 +32,27 @@ export function Guide({ t, useWorld, openQuest, openQuick, toggleGuide }: WorldG
   const complete = count === QUEST_IDS.length
   const folded = complete && !expanded
   const counter = <span className={css.count}>{t('guide.count', { done: count, total: QUEST_IDS.length })}</span>
+  if (touring) {
+    return (
+      <section className={css.guide} aria-label={t('guide.quick')} data-world-guide="" data-touring="">
+        <h2 className={css.title}>{t('guide.quick')}</h2>
+        <ul className={css.list}>
+          <li>
+            <button type="button" className={css.step} onClick={() => { openQuick('library') }}>
+              <PixelIcon name="book" size={19} /><span>{t('quick.library')}</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" className={css.step} onClick={() => { openQuick('exhibit') }}
+              aria-label={`${t('quick.exhibit')} · ${t('quick.exhibitCount', { count: exhibits })}`}>
+              <PixelIcon name="star" size={19} /><span>{t('quick.exhibit')}</span>
+              <span className={css.stat} aria-hidden="true">{exhibits}</span>
+            </button>
+          </li>
+        </ul>
+      </section>
+    )
+  }
   return (
     <section className={css.guide} aria-label={t('guide.label')} data-world-guide="" data-folded={folded || undefined}>
       <h2 className={css.title}>

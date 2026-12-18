@@ -1,15 +1,15 @@
 /**
- * 분수 광장 지도: 크기, 건물·주민 자리, 출입 영역, 막힌 곳, 길 찾기. 값은 프리뷰(`desktop-world-lab/world.js`) 그대로다.
+ * 분수 광장 지도: 크기, 건물·주민 자리, 출입 영역, 막힌 곳, 길 찾기. 물빛축제 E 선착장 프리뷰의 720×360 좌표를 두 배로 쓴다.
  * 화면과 상태를 모르는 순수 모듈이라 단위 시험으로 확인한다.
  */
 
-/** 지도 그림(`square.webp`) 크기. */
-export const MAP_WIDTH = 1672
-/** 지도 그림 높이. */
-export const MAP_HEIGHT = 941
+/** 화면과 길 찾기에 쓰는 지도의 논리 너비. */
+export const MAP_WIDTH = 1440
+/** 지도의 논리 높이. */
+export const MAP_HEIGHT = 720
 
 /** 처음 서는 자리이자 ‘분수 앞으로’가 데려가는 자리. */
-export const FOUNTAIN_SPOT = { x: 836, y: 590 } as const
+export const FOUNTAIN_SPOT = { x: 726, y: 428 } as const
 
 /** 광장에 처음부터 있는 건물. */
 export type BuildingId = 'school' | 'library' | 'bench' | 'exhibit' | 'market'
@@ -50,21 +50,30 @@ export interface Resident {
 
 /** 처음부터 있는 건물(프리뷰 `places`·`doors`). */
 export const BUILDINGS: readonly Building[] = [
-  { id: 'school', spot: { x: 836, y: 237 }, badge: { x: 820, y: 186 }, door: [836, 137, 159, 125], icon: 'book' },
-  { id: 'library', spot: { x: 370, y: 496 }, badge: { x: 310, y: 343 }, door: [324, 418, 195, 135], icon: 'book' },
-  { id: 'bench', spot: { x: 1310, y: 503 }, badge: { x: 1370, y: 348 }, door: [1360, 410, 192, 145], icon: 'quill' },
-  { id: 'exhibit', spot: { x: 481, y: 239 }, badge: { x: 408, y: 147 }, door: [411, 142, 159, 112], icon: 'star' },
-  { id: 'market', spot: { x: 1218, y: 239 }, badge: { x: 1269, y: 141 }, door: [1260, 130, 157, 105], icon: 'chest' },
+  { id: 'school', spot: { x: 1278, y: 324 }, badge: { x: 1278, y: 220 }, door: [1278, 228, 174, 156], icon: 'book' },
+  { id: 'library', spot: { x: 522, y: 410 }, badge: { x: 522, y: 323 }, door: [522, 329, 184, 122], icon: 'book' },
+  { id: 'bench', spot: { x: 904, y: 242 }, badge: { x: 904, y: 159 }, door: [904, 165, 194, 114], icon: 'quill' },
+  { id: 'exhibit', spot: { x: 540, y: 240 }, badge: { x: 540, y: 154 }, door: [540, 160, 206, 120], icon: 'star' },
+  { id: 'market', spot: { x: 172, y: 326 }, badge: { x: 172, y: 246 }, door: [172, 252, 260, 112], icon: 'chest' },
 ]
 
-/** 주민(프리뷰 `places`·`personInfo`). */
+/** 분수와 선착장은 간판 없이 직접 눌러 사용하는 장소다. */
+export const LAKE_SPOTS = [
+  { id: 'fountain', spot: { x: 720, y: 346 }, door: [720, 286, 104, 80] },
+  { id: 'dock', spot: { x: 720, y: 546 }, door: [720, 534, 76, 90] },
+] as const
+
+/** E 선착장의 주인공과 주민은 지도와 함께 확대한다. */
+export const CHARACTER_SCALE = 0.55
+
+/** 분수 앞 세 주민과 장터·정자·산책로를 지키는 주민. */
 export const RESIDENTS: readonly Resident[] = [
-  { id: 'cat', spot: { x: 729, y: 571 }, stand: { x: 736, y: 556 }, face: 0, size: 64 },
-  { id: 'guide', spot: { x: 533, y: 436 }, stand: { x: 524, y: 417 }, face: 1, size: 80 },
-  { id: 'trader', spot: { x: 1132, y: 416 }, stand: { x: 1145, y: 400 }, face: 2, size: 84 },
-  { id: 'friend', spot: { x: 1060, y: 535 }, stand: { x: 1105, y: 526 }, face: 3, size: 82 },
-  { id: 'mage', spot: { x: 976, y: 303 }, stand: { x: 1012, y: 284 }, face: 5, size: 74 },
-  { id: 'bard', spot: { x: 591, y: 768 }, stand: { x: 592, y: 746 }, face: 4, size: 75 },
+  { id: 'cat', spot: FOUNTAIN_SPOT, stand: { x: 658, y: 418 }, face: 0, size: 88 },
+  { id: 'guide', spot: { x: 624, y: 324 }, stand: { x: 606, y: 288 }, face: 1, size: 76 },
+  { id: 'trader', spot: { x: 170, y: 378 }, stand: { x: 198, y: 370 }, face: 2, size: 88 },
+  { id: 'friend', spot: { x: 1130, y: 436 }, stand: { x: 1170, y: 426 }, face: 3, size: 88 },
+  { id: 'mage', spot: { x: 1244, y: 362 }, stand: { x: 1210, y: 352 }, face: 5, size: 88 },
+  { id: 'bard', spot: { x: 856, y: 322 }, stand: { x: 854, y: 286 }, face: 4, size: 94 },
 ]
 
 /** 다른 플러그인 건물이 설 수 있는 빈터. 프리뷰의 식물 온실 자리 하나뿐이다. */
@@ -79,7 +88,7 @@ export type SiteId = LotId | ShopSlot
 /** 공방 자리 순서. */
 export const SHOP_SLOTS: readonly ShopSlot[] = ['shop-1', 'shop-2', 'shop-3']
 
-/** 자리 하나: 건물 그림 자리, 간판, 출입 영역, 가까움을 재는 점, 지나갈 수 없는 범위, 아래 잔디밭의 어느 쪽인지. */
+/** 자리 하나: 건물 그림 자리, 간판, 출입 영역, 가까움을 재는 점, 지나갈 수 없는 범위. */
 export interface Lot {
   /** 그림의 아래 가운데 x. */
   readonly x: number
@@ -92,45 +101,27 @@ export interface Lot {
   readonly door: readonly [number, number, number, number]
   /** 그림이 가리는 땅: 가운데 x에서 좌우 반폭, 위아래 y. */
   readonly solid: { readonly x: number; readonly half: number; readonly top: number; readonly bottom: number }
-  /** 분수 아래 길의 왼쪽(서쪽) 잔디밭인지 오른쪽(동쪽) 잔디밭인지. 카메라가 쓴다. */
-  readonly side: 'west' | 'east'
 }
 
-/** 프리뷰 공방(`shop`, 그림 x 400 · 너비 284 · 아래 792)의 간판·출입 영역·막힌 땅을 그림 너비에 비례해 옮긴다. */
-const SHOP_BOTTOM = 792
-const shopSite = (x: number, width: number, side: Lot['side']): Lot => {
-  const k = width / 284
-  return {
-    x, bottom: SHOP_BOTTOM, width, side,
-    spot: { x: x + 4, y: 847 },
-    badge: { x, y: Math.round(SHOP_BOTTOM - 173 * k) },
-    door: [x, Math.round(SHOP_BOTTOM - 114 * k), Math.round(223 * k), Math.round(230 * k)],
-    solid: { x, half: Math.round(127 * k), top: Math.round(SHOP_BOTTOM - 165 * k), bottom: 790 },
-  }
-}
+/** 북쪽 과수원 사이에 들어서는 작업 폴더 공방. */
+const shopSite = (x: number, bottom: number): Lot => ({
+  x, bottom, width: 132,
+  spot: { x, y: bottom + 24 },
+  badge: { x, y: bottom - 69 },
+  door: [x, bottom - 57, 126, 114],
+  solid: { x, half: 57, top: bottom - 90, bottom: bottom - 4 },
+})
 
-/**
- * 자리마다의 값. 온실 빈터는 프리뷰 `green` 그대로, 첫 공방은 프리뷰 `shop` 그대로다. 둘째·셋째 공방은 아래 잔디밭의
- * 남은 끝(서쪽 왼끝, 동쪽 오른끝)에 조금 작게 세워 길·분수·온실 자리를 가리지 않는다.
- */
+/** 오른쪽 초가집은 온실 플러그인 자리이며 외관이 이미 지도에 그려져 있다. */
 export const LOTS: Readonly<Record<SiteId, Lot>> = {
   'east-lawn': {
-    x: 1244, bottom: 792, width: 315, side: 'east',
-    spot: { x: 1245, y: 846 }, badge: { x: 1244, y: 615 }, door: [1245, 670, 248, 221],
-    solid: { x: 1244, half: 138, top: 627, bottom: 790 },
+    x: 960, bottom: 390, width: 184,
+    spot: { x: 960, y: 410 }, badge: { x: 960, y: 325 }, door: [960, 331, 184, 118],
+    solid: { x: 960, half: 90, top: 291, bottom: 392 },
   },
-  'shop-1': shopSite(400, 284, 'west'),
-  'shop-2': shopSite(160, 190, 'west'),
-  'shop-3': shopSite(1500, 196, 'east'),
-}
-
-/**
- * 아래 잔디밭 양쪽에 모두 건물이 섰는지. 섰으면 넓은 화면의 카메라가 아래쪽에서 가운데로 모인다(프리뷰 `camera()`).
- * @param sites - 지금 건물이 선 자리.
- * @returns 양쪽 다 섰으면 true.
- */
-export function bothLawnsBuilt(sites: readonly SiteId[]): boolean {
-  return sites.some(site => LOTS[site].side === 'west') && sites.some(site => LOTS[site].side === 'east')
+  'shop-1': shopSite(344, 204),
+  'shop-2': shopSite(1120, 210),
+  'shop-3': shopSite(720, 195),
 }
 
 /**
@@ -143,7 +134,7 @@ export function spotOfPlace(
   id: PlaceId,
   sited: readonly { readonly id: string; readonly lot: SiteId }[],
 ): { readonly x: number; readonly y: number } | null {
-  const building = BUILDINGS.find(item => item.id === id)
+  const building = BUILDINGS.find(item => item.id === id) ?? LAKE_SPOTS.find(item => item.id === id)
   if (building !== undefined) return building.spot
   const resident = RESIDENTS.find(item => item.id === id)
   if (resident !== undefined) return resident.spot
@@ -171,41 +162,51 @@ export function warpSpotOf(
  * @returns 거리(지도 px).
  */
 export function reachOf(id: PlaceId): number {
-  return id === 'cat' ? 135 : 100
+  return id === 'cat' ? 80 : 54
 }
 
+/** 길 양쪽의 울타리, 화단과 과수원. */
+const GARDENS = [
+  [0, 300, 150, 452], [234, 340, 400, 424], [1078, 350, 1186, 412], [1314, 356, 1440, 440],
+  [36, 148, 392, 218], [310, 176, 382, 214], [1058, 148, 1220, 220], [1202, 156, 1390, 306],
+  [636, 238, 680, 272], [762, 238, 814, 272], [636, 308, 680, 344], [762, 308, 814, 344],
+] as const
+
 /**
- * 지도에서 걸을 수 없는 곳인지. 프리뷰 `blocked()`의 규칙 그대로이고, 등록된 건물이 가리는 땅을 더한다.
+ * 지도에서 걸을 수 없는 곳인지. 등록된 건물이 가리는 땅을 더한다.
  * @param x - 지도 x.
  * @param y - 지도 y.
  * @param lots - 지금 건물이 선 자리.
  * @returns 막혔으면 true.
  */
 export function blocked(x: number, y: number, lots: readonly SiteId[] = []): boolean {
-  if (x < 82 || y < 105 || x > 1588 || y > 880) return true
-  if (y < 225 && (x < 470 || x > 1195 || (x > 589 && x < 1086))) return true
-  if (y < 476 && (x < 448 || x > 1220)) return true
-  if (y < 520 && (x < 320 || x > 1376)) return true
-  if (((x - 837) / 158) ** 2 + ((y - 406) / 91) ** 2 < 1) return true
-  if (y < 505 && y > 445 && (Math.abs(x - 752) < 50 || Math.abs(x - 921) < 51)) return true
-  if (y > 324 && y < 381 && (Math.abs(x - 612) < 39 || Math.abs(x - 1062) < 39)) return true
-  if (y > 557 && y < 635 && (Math.abs(x - 666) < 61 || Math.abs(x - 1017) < 61)) return true
+  // 호수 위로 이어지는 좁은 선착장만 난간을 지나갈 수 있다.
+  if (x < 40 || y < 148 || x > 1390 || y > 578) return true
+  if (y > 494 && (x < 684 || x > 754)) return true
+  if (((x - 720) / 52) ** 2 + ((y - 294) / 32) ** 2 < 1) return true
+  for (const building of BUILDINGS) {
+    const [cx, cy, width, height] = building.door
+    if (Math.abs(x - cx) < width / 2 && y <= cy + height / 2 && y > cy - height / 2) return true
+  }
+  for (const [left, top, right, bottom] of GARDENS) {
+    if (x > left && x < right && y > top && y < bottom) return true
+  }
   for (const id of lots) {
     const { solid } = LOTS[id]
     if (y > solid.top && y < solid.bottom && Math.abs(x - solid.x) < solid.half) return true
   }
-  for (const { stand } of RESIDENTS) if (Math.hypot(stand.x - x, (stand.y - y) * 1.3) < 26) return true
+  for (const { stand } of RESIDENTS) if (Math.hypot(stand.x - x, (stand.y - y) * 1.3) < 19) return true
   return false
 }
 
 /** 길 찾기 격자 간격(px). */
-const STRIDE = 12
-const COLS = 142
-const ROWS = 80
+const STRIDE = 8
+const COLS = MAP_WIDTH / STRIDE
+const ROWS = MAP_HEIGHT / STRIDE
 const STEPS: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
 
 /**
- * 12px 격자 BFS로 목표에 가장 가까이 닿는 길을 찾는다(프리뷰 `route()`). 목표가 막혀 있으면 닿을 수 있는 가장 가까운 칸까지 간다.
+ * 8px 격자 BFS로 목표에 가장 가까이 닿는 길을 찾는다(프리뷰 `route()`). 목표가 막혀 있으면 닿을 수 있는 가장 가까운 칸까지 간다.
  * @param from - 지금 자리.
  * @param to - 가려는 자리.
  * @param isBlocked - 막힌 곳 판정.
@@ -229,14 +230,15 @@ export function findPath(
     const yy = Math.floor(at / COLS) * STRIDE
     const d = (xx - to.x) ** 2 + (yy - to.y) ** 2
     if (d < score) { score = d; best = at }
-    if (d < 75) break
+    if (d <= STRIDE ** 2 / 2) break
     for (const [ax, ay] of STEPS) {
       const k = at + ax + ay * COLS
       if (k < 0 || k >= prev.length) continue
-      if (prev[k] === -1 && !isBlocked(xx + ax * STRIDE, yy + ay * STRIDE)) {
-        prev[k] = at
-        queue.push(k)
-      }
+      if (prev[k] !== -1 || isBlocked(xx + ax * STRIDE, yy + ay * STRIDE)) continue
+      // 대각선으로 울타리 모서리나 선착장 난간을 가로지르지 않는다.
+      if (ax && ay && (isBlocked(xx + ax * STRIDE, yy) || isBlocked(xx, yy + ay * STRIDE))) continue
+      prev[k] = at
+      queue.push(k)
     }
   }
   const path: [number, number][] = []

@@ -182,7 +182,7 @@
     { "path": "./packages/moran/desktop-shell" },
     { "path": "./packages/moran/desktop-theme" },
     { "path": "./packages/moran/literacy/tsconfig.client.json" },
-    { "path": "./packages/moran/world" },
+    { "path": "./packages/moran/world/tsconfig.client.json" },
     { "path": "./packages/moran/world-greenhouse" }
   ]
 }

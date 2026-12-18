@@ -7,6 +7,8 @@ import { WORLD_PANEL_ID } from '../src/client/panels.ts'
 import { DEFAULT_WORLD_STATE, type WorldView } from '../src/client/state.ts'
 import { EMPTY_TOWN } from '../src/client/town.ts'
 import { WorldAbove } from '../src/client/WorldAbove.tsx'
+import { DEFAULT_TUTORIAL_STATE } from '../src/client/tutorial/state.ts'
+import { INITIAL_LIVE } from '../src/client/tutorial/talk.ts'
 
 afterEach(() => {
   cleanup()
@@ -32,6 +34,9 @@ it('opens the chat library from work and place navigation from split and village
     useNotice: hook(null),
     useAccountName: hook(null),
     useChatOpen: hook(false),
+    useTutorial: hook({ ...DEFAULT_TUTORIAL_STATE, status: 'skipped' }),
+    useLive: hook(INITIAL_LIVE),
+    tutorial: { goToSite: vi.fn(), skip: vi.fn(), foldTalk: vi.fn() },
     openLibrary,
     openPlaces,
   } as WorldAboveProps} />

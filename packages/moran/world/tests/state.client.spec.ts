@@ -16,6 +16,16 @@ describe('normalizeWorldState', () => {
     expect(normalizeWorldState({ ...DEFAULT_WORLD_STATE, version: 0 })).toBe(DEFAULT_WORLD_STATE)
   })
 
+  it('moves a previous plaza save to the pier map without losing work, quests or visibility', () => {
+    const exhibit = { id: 'a', title: 'T', workspaceId: 'w', sessionId: 's', path: 'p.html', createdAt: 5 }
+    const old = { ...DEFAULT_WORLD_STATE, version: 1, hero: { x: 836, y: 590, dir: 1 }, zoom: 1.48,
+      off: true, quests: { hello: 1 }, exhibits: [exhibit], chatSplitSize: 360 }
+    expect(normalizeWorldState(old)).toEqual({
+      ...old, version: WORLD_STATE_VERSION, hero: DEFAULT_WORLD_STATE.hero, zoom: 1,
+    })
+    expect(normalizeWorldState({ ...DEFAULT_WORLD_STATE, hero: { x: 600, y: 612, dir: 1 } }).hero).toEqual(DEFAULT_WORLD_STATE.hero)
+  })
+
   it('keeps valid fields and replaces only the broken ones', () => {
     const state = normalizeWorldState({
       version: WORLD_STATE_VERSION,
@@ -24,7 +34,7 @@ describe('normalizeWorldState', () => {
       splitSize: -4,
       chatSplitSize: 480,
       zoom: 9,
-      hero: { x: 600, y: 768, dir: 2 },
+      hero: { x: 690, y: 450, dir: 2 },
       quests: { hello: 1, studio: 'soon', extra: 3 },
       exhibits: [{ id: 'a', title: 'T', workspaceId: 'w', sessionId: 's', path: 'p.html', createdAt: 5 }, { id: 'b' }],
     })
@@ -35,7 +45,7 @@ describe('normalizeWorldState', () => {
       splitSize: null,
       chatSplitSize: 480,
       zoom: 1.85,
-      hero: { x: 600, y: 768, dir: 2 },
+      hero: { x: 690, y: 450, dir: 2 },
       quests: { hello: 1 },
       guideExpanded: false,
       exhibits: [{ id: 'a', title: 'T', workspaceId: 'w', sessionId: 's', path: 'p.html', createdAt: 5 }],
@@ -49,9 +59,9 @@ describe('createWorldStore', () => {
     const key = worldStorageKey('teacher')
     expect(key).toBe('moran.world.teacher')
     const first = createWorldStore(key)
-    first.update((draft) => { draft.view = 'work'; draft.lastWorkView = 'work'; draft.hero = { x: 500, y: 700, dir: 1 } })
+    first.update((draft) => { draft.view = 'work'; draft.lastWorkView = 'work'; draft.hero = { x: 500, y: 450, dir: 1 } })
     const second = createWorldStore(key)
-    expect(second.getSnapshot()).toMatchObject({ view: 'work', lastWorkView: 'work', hero: { x: 500, y: 700, dir: 1 } })
+    expect(second.getSnapshot()).toMatchObject({ view: 'work', lastWorkView: 'work', hero: { x: 500, y: 450, dir: 1 } })
   })
 
   it('starts from the default when the stored value is not JSON or another version', () => {

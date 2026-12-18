@@ -1,0 +1,159 @@
+// @vitest-environment jsdom
+/** 튜토리얼 수업 데이터와 진행 상태: 6장 28걸음, 저장값 고르기, 걸음 끝내기와 장 넘기기, 쓰던 문장 남기기. */
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  chapterCleared, chapterOf, CHAPTERS, doneCountOf, firstStepOf, firstUndoneOf, stepAt, STEPS,
+} from '../src/client/tutorial/course.ts'
+import {
+  createTutorialStore, DEFAULT_TUTORIAL_STATE, doneTotal, normalizeTutorialState, tutorialStorageKey, withDraft, withNextChapter,
+  withStep, withStepDone, withTutorialReset, withTutorialStarted, withTutorialStopped, type TutorialState,
+} from '../src/client/tutorial/state.ts'
+
+afterEach(() => { localStorage.clear() })
+
+const active: TutorialState = { ...DEFAULT_TUTORIAL_STATE, status: 'active' }
+
+describe('course', () => {
+  it('keeps the six chapters and twenty-eight steps of the approved preview', () => {
+    expect(CHAPTERS.map(chapter => chapter.steps.length)).toEqual([5, 3, 7, 4, 6, 3])
+    expect(STEPS).toHaveLength(28)
+    expect(CHAPTERS.map(chapter => chapter.site)).toEqual(['bench', 'greenhouse', 'library', 'exhibit', 'market', 'school'])
+    expect(new Set(STEPS.map(step => step.key)).size).toBe(28)
+    expect(STEPS.map(step => step.index)).toEqual(STEPS.map((_, index) => index))
+  })
+
+  it('clamps a step index and finds chapter boundaries', () => {
+    expect(stepAt(-3).key).toBe('ask')
+    expect(stepAt(999).key).toBe('save')
+    expect(stepAt(Number.NaN).key).toBe('ask')
+    expect(stepAt(2.9).key).toBe('count')
+    expect(chapterOf(stepAt(5)).id).toBe('graph')
+    expect(firstStepOf(1)).toBe(5)
+    expect(firstStepOf(99)).toBe(0)
+    expect(firstUndoneOf(0, { ask: 1, open: 2 })).toBe(2)
+    expect(firstUndoneOf(1, { feature: 1, bug: 2, graph: 3 })).toBe(5)
+    expect(doneCountOf(0, { ask: 1, feature: 2 })).toBe(1)
+    expect(chapterCleared(1, { feature: 1, bug: 2, graph: 3 })).toBe(true)
+    expect(chapterCleared(1, { feature: 1 })).toBe(false)
+    expect(chapterCleared(99, {})).toBe(true)
+  })
+
+  it('asks for a created file only where the step makes or changes the app', () => {
+    const proofs = Object.fromEntries(STEPS.filter(step => step.kind === 'write').map(step => [step.key, step.proof]))
+    expect(proofs).toMatchObject({ ask: 'file', edit: 'file', feature: 'file', bug: 'file', prep: 'reply', need: 'reply', own: 'file' })
+    expect(STEPS.filter(step => step.makesApp === true).map(step => step.key)).toEqual(['ask', 'own'])
+  })
+})
+
+describe('normalizeTutorialState', () => {
+  it('starts from the default for missing, foreign, or other-version values', () => {
+    expect(normalizeTutorialState(undefined)).toBe(DEFAULT_TUTORIAL_STATE)
+    expect(normalizeTutorialState('broken')).toBe(DEFAULT_TUTORIAL_STATE)
+    expect(normalizeTutorialState({ ...DEFAULT_TUTORIAL_STATE, version: 0 })).toBe(DEFAULT_TUTORIAL_STATE)
+  })
+
+  it('keeps valid fields and replaces only the broken ones', () => {
+    const state = normalizeTutorialState({
+      version: 1, status: 'active', mode: 'studio', step: 3.7, chapterEnd: true, askPhase: 2, opened: true, talkFolded: true,
+      done: { ask: 5, open: 'soon', nope: 3 },
+      arrived: { first: true, graph: 'yes' },
+      drafts: { ask: 'a'.repeat(5000), edit: 7 },
+      carets: { ask: [3, 9], edit: [9, 3], bug: 'x' },
+      pending: { step: 'ask', sessionId: 's', text: 't', since: 4 },
+      trouble: 'nofile', sessionId: 's', workspaceId: '', appPath: '/w/app.html',
+    })
+    expect(state).toMatchObject({
+      status: 'active', mode: 'studio', step: 3, chapterEnd: true, askPhase: 2, opened: true, talkFolded: true,
+      done: { ask: 5 }, arrived: { first: true }, carets: { ask: [3, 9] },
+      pending: { step: 'ask', sessionId: 's', text: 't', since: 4 }, trouble: 'nofile', sessionId: 's', workspaceId: null, appPath: '/w/app.html',
+    })
+    expect(state.drafts.ask).toHaveLength(4000)
+    expect(state.drafts.edit).toBeUndefined()
+    const broken = normalizeTutorialState({
+      version: 1, status: 'gone', mode: 'elsewhere', step: 'x', askPhase: 7, pending: { step: 'nope' }, trouble: 'odd', sessionId: 4,
+      done: null, drafts: 3, carets: [], arrived: 'x',
+    })
+    expect(broken).toEqual(DEFAULT_TUTORIAL_STATE)
+    expect(normalizeTutorialState({ version: 1, askPhase: 1 }).askPhase).toBe(1)
+  })
+})
+
+describe('progress', () => {
+  it('starts, pauses, skips, and resumes without losing progress', () => {
+    const started = withTutorialStarted({ ...DEFAULT_TUTORIAL_STATE, talkFolded: true })
+    expect(started).toMatchObject({ status: 'active', mode: 'town', talkFolded: false })
+    expect(withTutorialStarted(started)).toBe(started)
+    const working = { ...started, step: 3, done: { ask: 1 }, drafts: { edit: '버튼을' } }
+    const paused = withTutorialStopped(working, 'paused')
+    expect(paused).toMatchObject({ status: 'paused', step: 3, done: { ask: 1 }, drafts: { edit: '버튼을' } })
+    expect(withTutorialStopped(paused, 'paused')).toBe(paused)
+    expect(withTutorialStopped(paused, 'skipped').status).toBe('skipped')
+    expect(withTutorialStarted(paused)).toMatchObject({ status: 'active', step: 3 })
+    const finished: TutorialState = { ...working, status: 'finished' }
+    expect(withTutorialStopped(finished, 'skipped')).toBe(finished)
+  })
+
+  it('resets to the first step and keeps running only if it was started', () => {
+    expect(withTutorialReset({ ...active, step: 9, done: { ask: 1 }, sessionId: 's', appPath: '/a.html' }))
+      .toEqual({ ...DEFAULT_TUTORIAL_STATE, status: 'active' })
+    expect(withTutorialReset(DEFAULT_TUTORIAL_STATE).status).toBe('new')
+  })
+
+  it('finishes a step once, moves on, and opens the review at the end of a chapter', () => {
+    const sent: TutorialState = {
+      ...active, drafts: { ask: '기포 앱', edit: '남김' }, carets: { ask: [2, 2] }, trouble: 'failed', opened: true,
+      pending: { step: 'ask', sessionId: 's', text: '기포 앱', since: 1 },
+    }
+    const next = withStepDone(sent, 'ask', 100)
+    expect(next).toMatchObject({ step: 1, done: { ask: 100 }, pending: null, trouble: null, opened: false, chapterEnd: false })
+    expect(next.drafts).toEqual({ edit: '남김' })
+    expect(next.carets).toEqual({})
+    expect(withStepDone(next, 'ask', 200).done.ask).toBe(100)
+    // 지금 걸음이 아닌 걸음은 표시만 남는다.
+    const other = withStepDone({ ...next, pending: { step: 'edit', sessionId: 's', text: 'x', since: 1 } }, 'count', 300)
+    expect(other).toMatchObject({ step: 1, done: { ask: 100, count: 300 } })
+    expect(other.pending?.step).toBe('edit')
+    const last = withStepDone({ ...active, step: 4 }, 'exhibit', 400)
+    expect(last).toMatchObject({ step: 4, chapterEnd: true, done: { exhibit: 400 } })
+  })
+
+  it('goes to the next chapter in the village and finishes after the last one', () => {
+    const ended: TutorialState = { ...active, step: 4, chapterEnd: true, mode: 'studio', opened: true, trouble: 'nofile', talkFolded: true }
+    expect(withNextChapter(ended)).toMatchObject({ step: 5, chapterEnd: false, mode: 'town', opened: false, trouble: null, talkFolded: false })
+    expect(withNextChapter({ ...active, step: 27, chapterEnd: true })).toMatchObject({ status: 'finished', chapterEnd: false, mode: 'town' })
+  })
+
+  it('jumps to a step and keeps the drafts of every step', () => {
+    const state: TutorialState = { ...active, step: 3, opened: true, trouble: 'failed', drafts: { edit: '버튼' } }
+    expect(withStep(state, 3)).toBe(state)
+    expect(withStep(state, 1)).toMatchObject({ step: 1, opened: false, trouble: null, drafts: { edit: '버튼' } })
+    expect(withStep({ ...state, chapterEnd: true }, 3)).toMatchObject({ step: 3, chapterEnd: false })
+    expect(withStep(state, 99).step).toBe(27)
+  })
+
+  it('saves a draft with its caret and leaves an equal value alone', () => {
+    const saved = withDraft(active, 'ask', '기포를 세는 앱', [3, 3])
+    expect(saved).toMatchObject({ drafts: { ask: '기포를 세는 앱' }, carets: { ask: [3, 3] } })
+    expect(withDraft(saved, 'ask', '기포를 세는 앱', [3, 3])).toBe(saved)
+    expect(withDraft(saved, 'ask', '기포를 세는 앱')).toBe(saved)
+    expect(withDraft(saved, 'ask', '기포를 세는 앱', [5, 5]).carets.ask).toEqual([5, 5])
+    expect(withDraft(saved, 'ask', '다른 글').carets.ask).toEqual([3, 3])
+    expect(withDraft(active, 'ask', 'x'.repeat(4100)).drafts.ask).toHaveLength(4000)
+    expect(doneTotal({ ...active, done: { ask: 1, edit: 2 } })).toBe(2)
+  })
+})
+
+describe('store', () => {
+  it('persists per account and repairs a stored value on load', () => {
+    expect(tutorialStorageKey(null)).toBe('moran.world.tutorial')
+    expect(tutorialStorageKey('')).toBe('moran.world.tutorial')
+    expect(tutorialStorageKey('teacher')).toBe('moran.world.tutorial.teacher')
+    const first = createTutorialStore('moran.world.tutorial.teacher')
+    expect(first.getSnapshot()).toBe(DEFAULT_TUTORIAL_STATE)
+    first.set({ ...active, step: 2, drafts: { edit: '버튼을 크게' } })
+    expect(createTutorialStore('moran.world.tutorial.teacher').getSnapshot()).toMatchObject({ status: 'active', step: 2, drafts: { edit: '버튼을 크게' } })
+    localStorage.setItem('moran.world.tutorial.other', JSON.stringify({ state: { version: 1, status: 'active', step: 400 }, version: 0 }))
+    const repaired = createTutorialStore('moran.world.tutorial.other').getSnapshot()
+    expect(repaired.status === 'active' ? repaired.step : 27).toBe(27)
+  })
+})

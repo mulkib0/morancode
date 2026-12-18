@@ -5,7 +5,7 @@
   min-height: 0;
   overflow: hidden;
   outline: none;
-  background: #486f42;
+  background: #352638;
   isolation: isolate;
   user-select: none;
   touch-action: none;
@@ -14,6 +14,15 @@
   font-size: 14px;
   line-height: 1.5;
   color: #17191e;
+}
+
+.field::before {
+  content: '';
+  position: absolute;
+  inset: -32px;
+  background: var(--lake-scene) center / cover;
+  filter: blur(20px) brightness(0.65);
+  pointer-events: none;
 }
 
 .field::after {
@@ -36,9 +45,7 @@
 .moves,
 .prompt,
 .balloon,
-.float,
-.name,
-.guestName {
+.float {
   font-family: var(--moran-world-font);
 }
 
@@ -50,8 +57,7 @@
   position: absolute;
   left: 0;
   top: 0;
-  width: 1672px;
-  height: 941px;
+  background-image: var(--lake-scene);
   transform-origin: top left;
   background-size: 100% 100%;
   will-change: transform;
@@ -88,25 +94,24 @@
   z-index: 4;
   display: flex;
   box-sizing: border-box;
-  max-width: calc(208px / var(--fix));
+  max-width: 142px;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
-  border: 2px solid #f1c97a;
-  border-radius: 5px;
-  outline: 2px solid #331828;
-  background: #44241ef5;
-  box-shadow: inset 0 0 0 2px #80462c, 0 4px 0 1px #301925aa;
-  color: #fff6d6;
-  font-size: 14px;
+  padding: 4px 11px;
+  border: 2px solid #fff2cce0;
+  border-radius: 8px;
+  background: #5b392af0;
+  box-shadow: 0 3px #1f122959;
+  color: #fffbe8;
+  font-size: 16.5px;
+  font-weight: 700;
   line-height: 20px;
-  text-shadow: 0 2px #21122e;
   white-space: nowrap;
   transform: translate(-50%, -50%) scale(var(--fix));
 }
 
 .badge span {
-  max-width: 152px;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -131,27 +136,27 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  width: 76px;
-  height: 95px;
+  width: 55px;
+  height: 55px;
   padding: 0;
   border: 0;
   background: none;
   overflow: visible;
-  transform: translate(-50%, -100%) scale(var(--unit));
+  transform: translate(-50%, -100%);
   transform-origin: 50% 100%;
 }
 
 .person::before {
   content: '';
   position: absolute;
-  bottom: -4px;
+  bottom: -2px;
   z-index: -1;
   display: block;
-  width: 49px;
-  height: 14px;
+  width: 27px;
+  height: 7px;
   border-radius: 50%;
   corner-shape: round;
-  background: #2e1b2778;
+  background: #2f1e2250;
 }
 
 .face {
@@ -211,10 +216,6 @@
   21%, 55% { background-position-x: 100%; }
 }
 
-.name[data-at-door] {
-  display: none;
-}
-
 .walker {
   z-index: 6;
   pointer-events: none;
@@ -222,69 +223,25 @@
 
 .sprite {
   flex: none;
-  width: 89px;
-  height: 89px;
-  margin-bottom: -5px;
+  margin-bottom: -3px;
   background-size: 300% 400%;
   background-repeat: no-repeat;
   filter: drop-shadow(0 2px 1px #37132980);
 }
 
-.name,
-.guestName {
-  position: absolute;
-  bottom: 92px;
-  left: 50%;
-  padding: 3px 9px 4px;
-  border: 1px solid #fffadbaa;
-  border-radius: 4px;
-  background: #192340ed;
-  box-shadow: 0 2px 0 #221e35b0;
-  color: white;
-  font-size: 13px;
-  line-height: 18px;
-  white-space: nowrap;
-  transform: translateX(-50%);
-}
-
-.name::after {
-  content: '';
-  position: absolute;
-  top: 100%;
-  left: calc(50% - 6px);
-  border: 6px solid transparent;
-  border-top-color: #192340;
-}
-
-.guestName {
-  bottom: 82px;
-  background: #2d2339d4;
-  color: #fff;
-  font-size: 12px;
-}
-
 .talkMark {
   position: absolute;
-  bottom: 68px;
-  padding: 0 8px 2px;
-  border: 3px solid #422431;
-  border-radius: 7px;
-  background: #fff8e0;
-  box-shadow: 0 2px #431b27;
-  color: #bb3c33;
-  font-size: 22px;
-  font-weight: bold;
+  bottom: 49px;
+  padding: 1px 10px;
+  border: 2px solid #6d4820;
+  border-radius: 8px;
+  background: #ffe494;
+  box-shadow: 0 3px #1f122959;
+  color: #2c2933;
+  font-weight: 700;
+  font-size: 18px;
   line-height: 26px;
   animation: bob 1.3s steps(4) infinite;
-}
-
-.talkMark::after {
-  content: '';
-  position: absolute;
-  top: 100%;
-  left: calc(50% - 5px);
-  border: 6px solid transparent;
-  border-top-color: #fff8e0;
 }
 
 .destination {
@@ -349,6 +306,7 @@
   }
 }
 
+.interact:focus-visible,
 .tool:focus-visible,
 .use:focus-visible,
 .badge:focus-visible,
@@ -366,8 +324,7 @@
   font-size: 12px;
 }
 
-.moves b,
-.use kbd {
+.moves b {
   color: #ffde95;
   font: inherit;
 }
@@ -381,7 +338,8 @@
 
 .prompt {
   position: absolute;
-  right: 15px;
+  left: 50%;
+  transform: translateX(-50%);
   bottom: 15px;
   z-index: 9;
 }
@@ -393,14 +351,17 @@
   align-items: center;
   gap: 14px;
   padding: 8px 14px;
-  border: 2px solid #ffe498;
-  border-radius: 4px;
-  background: #192545f5;
-  box-shadow: 0 0 0 2px #261526, inset 0 0 0 2px #92502c, 0 4px 0 2px #2615269e;
-  color: #fff6dd;
-  font-size: 15px;
+  border: 2px solid #6d4820;
+  border-radius: 8px;
+  background: #ffe494;
+  box-shadow: 0 3px #1f122959;
+  color: #2c2933;
+  font-size: 16px;
+  font-weight: 700;
   white-space: nowrap;
 }
+
+.use kbd { font: inherit; }
 
 .use span {
   overflow: hidden;
@@ -428,25 +389,21 @@
   animation: pop 1.3s steps(10) both;
 }
 
-/* 말풍선(프리뷰 #balloon). 열려 있는 동안 조작 안내를 숨긴다. */
+/* 주민은 말풍선 밖에 서고, 꼬리는 주민 쪽을 가리킨다. */
 .balloon {
+  --portrait-size: 114px;
   position: absolute;
-  bottom: 16px;
+  bottom: clamp(18px, 4.5cqh, 42px);
   left: 50%;
   z-index: 15;
   display: flex;
-  align-items: center;
-  gap: 15px;
-  box-sizing: border-box;
-  width: min(93%, 840px);
-  padding: 15px 36px 15px 13px;
-  border: 3px solid #ffdf97;
-  border-radius: 6px;
-  background: linear-gradient(#253d69fa, #142140fa);
-  box-shadow: 0 0 0 3px #341d29, inset 0 0 0 2px #874621, inset 0 0 0 4px #c28243, 0 6px 0 3px #19133359;
-  color: #fff7e5;
+  align-items: flex-end;
+  gap: 19px;
+  width: min(93%, 831px);
+  color: #262438;
   cursor: default;
   transform: translateX(-50%);
+  filter: drop-shadow(0 5px 0 #23173455);
 }
 
 .field:has(.balloon) .moves {
@@ -458,79 +415,203 @@
   display: flex;
   flex: none;
   align-items: flex-end;
+  justify-content: flex-end;
+  margin-bottom: -10px;
 }
 
 .portrait img {
-  width: 190px;
-  height: 84px;
-  border: 2px solid #ffdf97;
-  border-radius: 4px;
+  width: 166px;
+  height: 96px;
+  margin-bottom: 10px;
+  border: 3px solid #312139;
+  border-radius: 16px;
   object-fit: cover;
 }
 
 .portrait img + span {
   position: absolute;
-  left: -6px;
+  left: -10px;
 }
 
-.speechBody {
+.speechBubble {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   flex: 1;
   min-width: 0;
-  font-size: 15px;
-  text-shadow: 0 2px #181334;
+  max-height: calc(100cqh - 52px);
+  box-sizing: border-box;
+  padding: 21px 40px 21px 25px;
+  border: 3px solid #312139;
+  border-radius: 25px 25px 25px 7px;
+  background: #fffaf0;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
   word-break: keep-all;
 }
 
-.speechBody strong {
-  color: #ffdc84;
-  font-size: 17px;
+.speechBubble::before {
+  content: '';
+  position: absolute;
+  bottom: 11px;
+  left: -14px;
+  width: 24px;
+  height: 24px;
+  border-left: 3px solid #312139;
+  border-bottom: 3px solid #312139;
+  background: inherit;
+  transform: skewY(-30deg) rotate(19deg);
+}
+
+.speechBody {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  font-size: 18px;
+  line-height: 1.58;
+}
+
+.speechHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 15px;
+}
+
+.speechHeading strong {
+  color: #a5394e;
+  font-size: 1.1em;
+}
+
+.speechHeading span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.83em;
+  font-weight: 700;
+  color: #14765f;
 }
 
 .speechBody p {
   margin: 5px 0 0;
-  line-height: 1.65;
+  color: inherit;
+  white-space: pre-line;
+  text-wrap: pretty;
 }
 
 .pixelButton {
   display: inline-flex;
-  flex: none;
   align-items: center;
-  gap: 7px;
-  padding: 10px 13px;
-  border: 2px solid #502321;
-  border-radius: 4px;
-  background: linear-gradient(#ffe99f, #ffc564);
-  box-shadow: inset 0 -3px #d77c33, 0 2px #371825;
-  color: #42232c;
-  font-size: 14px;
-  white-space: nowrap;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  max-width: 225px;
+  margin: 0 0 4px 23px;
+  padding: 10px 22px;
+  border: 0;
+  border-radius: 13px;
+  background: #b7465a;
+  box-shadow: 0 4px #802d49;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: inherit;
+  overflow-wrap: anywhere;
 }
 
-@media (hover: hover) {
-  .pixelButton:hover {
-    filter: brightness(1.17);
-  }
+.pixelButton svg {
+  flex: none;
+}
+
+.pixelButton:active {
+  translate: 0 2px;
+  box-shadow: 0 2px #802d49;
 }
 
 .speechClose {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: 9px;
+  right: 9px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   padding: 0;
-  border: none;
+  border: 0;
+  border-radius: 5px;
   background: none;
-  color: #fff7e5;
+  color: #453b4e;
+}
+
+@media (hover: hover) {
+  .pixelButton:hover { background: #a5394e; }
+  .speechClose:hover { background: #91859e35; }
 }
 
 .pixelButton:focus-visible,
 .speechClose:focus-visible {
-  outline: 2px solid #ffdf97;
-  outline-offset: 2px;
+  outline: 2px solid #a5394e;
+  outline-offset: 3px;
+}
+
+/* 함께 보기의 높이는 150px까지 줄어든다. 긴 대사만 스크롤하고 단추는 남긴다. */
+@container (max-width: 800px) or (max-height: 240px) {
+  .balloon {
+    --portrait-size: 80px;
+    bottom: 14px;
+    gap: 15px;
+  }
+  .portrait img { width: 115px; height: 70px; }
+  .speechBubble {
+    padding: 13px 35px 13px 19px;
+    max-height: calc(100cqh - 25px);
+    border-radius: 19px 19px 19px 6px;
+  }
+  .speechBody { font-size: 15px; }
+  .speechBody p { margin-top: 2px; }
+  .pixelButton {
+    min-height: 39px;
+    margin-left: 14px;
+    padding: 7px 14px;
+    font-size: 14px;
+    border-radius: 10px;
+  }
+  .speechClose { top: 5px; right: 5px; }
+}
+
+@container (max-width: 625px) {
+  .balloon {
+    --portrait-size: clamp(48px, 13cqw, 70px);
+    width: 95%;
+    gap: 12px;
+  }
+  .portrait img { display: none; }
+  .portrait img + span { position: static; }
+  .speechBubble {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    row-gap: 9px;
+    padding: 14px 15px;
+  }
+  .speechHeading { padding-right: 20px; gap: 0 8px; }
+  .pixelButton { justify-self: end; margin-left: 0; max-width: 100%; }
+}
+
+@container (max-width: 625px) and (max-height: 240px) {
+  .balloon { bottom: 11px; }
+  .portrait { margin-bottom: -4px; }
+  .speechBubble { max-height: calc(100cqh - 16px); padding-block: 5px 7px; row-gap: 3px; }
+  .speechBody { font-size: 13px; line-height: 1.32; }
+  .speechBody p { white-space: normal; }
+  .pixelButton { min-height: 31px; padding-block: 4px; font-size: 13px; }
 }
 
 /* 광장 위쪽 가운데 알림(프리뷰 #float). */
@@ -551,7 +632,18 @@
   translate: -50% 0;
 }
 
-/* 작은 광장에서는 왼쪽 잔디밭의 음유시인과 공방을 가리지 않는다. */
+/* 축소한 화면에서도 한글 건물 이름이 모두 들어가도록 양옆 여백을 줄인다. */
+@container (max-width: 820px) {
+  .badge {
+    padding-inline: 7px;
+    font-size: 15px;
+    max-width: 113px;
+  }
+
+  .badge svg { display: none; }
+}
+
+/* 작은 광장에서는 물가의 산책로를 가리지 않는다. */
 @container (max-width: 850px) or (max-height: 340px) {
   .moves {
     display: none;
@@ -561,7 +653,9 @@
 /* 낮은 광장(좁은 창, 대화가 열린 낮은 창)에서는 가까운 대상 안내를 작은 한 줄로 그려 캐릭터와 대상을 가리지 않는다. */
 @container (max-height: 240px) {
   .prompt {
+    left: auto;
     right: 8px;
+    transform: none;
     bottom: 8px;
   }
 
@@ -576,22 +670,6 @@
 }
 
 @container (max-width: 640px) {
-  .balloon {
-    flex-wrap: wrap;
-    gap: 8px;
-    width: 95%;
-    padding: 16px 26px 16px 15px;
-  }
-
-  .balloon .portrait {
-    display: none;
-  }
-
-  .speechBody {
-    min-width: 170px;
-    font-size: 13px;
-  }
-
   .float {
     left: 10px;
     max-width: 62%;
@@ -604,9 +682,10 @@
 /* 첫 전시부터 전시관 앞에 이젤을 세운다. */
 .poster {
   position: absolute;
-  top: 140px;
-  left: 255px;
-  width: 58px;
+  top: 173px;
+  left: 411px;
+  width: 35px;
+  z-index: 3;
   padding: 0;
   border: 0;
   background: none;
@@ -662,4 +741,37 @@
   .shimmer {
     display: none;
   }
+}
+
+.festival {
+  position: absolute;
+  inset: 0;
+  background: #16103e5a;
+  pointer-events: none;
+}
+
+.lantern,
+.release {
+  position: absolute;
+  width: 14px;
+  height: 20px;
+  border-radius: 5px;
+  background: #fff399;
+  border: 3px solid #ff9848;
+  box-shadow: 0 0 19px 5px #ffbb4db5;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lantern { top: 100%; animation: floatUp 25s linear infinite; }
+  .release { top: 510px; left: 713px; animation: floatUp 12s linear forwards; }
+}
+
+@keyframes floatUp {
+  to { translate: 22px -770px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lantern { top: 89%; }
+  .release { top: 570px; left: 790px; }
 }

@@ -18,7 +18,7 @@
       "path": "../../client/ui-slots"
     },
     {
-      "path": "../world"
+      "path": "../world/tsconfig.client.json"
     },
     {
       "path": "../../client/ui-renderer"

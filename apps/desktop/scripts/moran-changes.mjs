@@ -118,4 +118,7 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'feature', title: '플러그인 화면: 플러그인 추가 옆에 플러그인 만들기 버튼' },
   { kind: 'feature', title: '기본 작업 폴더를 문서 폴더의 MoRanCode/my-workspace로, 수업 폴더도 같은 문서 폴더로' },
   { kind: 'feature', title: '모란 마을: 작업 탭에서는 대화 서재, 함께 보기와 마을 탭에서는 분수 광장 열기' },
+  { kind: 'feature', title: '모란월드에 물빛축제 선착장 마을과 작아진 주인공·주민, 풍등 띄우기 적용' },
+  { kind: 'feature', title: '모란월드 주민 대화에 캐릭터 옆 밝은 말풍선과 장밋빛 행동 버튼 적용' },
+  { kind: 'feature', title: '모란월드 바이브코딩 튜토리얼: 마을 탐험과 나란히 실습을 오가며 첫 웹앱 만들기(6장 28걸음)' },
 ])

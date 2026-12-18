@@ -1038,6 +1038,7 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   LessonListing: 'packages/moran/literacy/README.md',
   LiteracyAccount: 'packages/moran/literacy/README.md',
   MoranAccountSnapshot: 'packages/moran/desktop-models/README.md',
+  TutorialStepRequest: 'the MoRan World tutorial Remote contract is owned by packages/moran/world/src/types.ts',
   PromptAdmissionPolicy: 'prompt admission policies are owned by packages/api/session-controller/README.md',
   DeepseekChatImportLimits: 'upload limits returned to the browser are owned by packages/experimental/deepseek-chat-import/src/types.ts',
   ProductEvent: 'Desktop event fields are owned by packages/client/product-analytics/README.md and src/events.ts',

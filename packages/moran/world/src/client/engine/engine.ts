@@ -7,7 +7,7 @@
  */
 import type { HeroFacing, HeroPlace } from '../state.ts'
 import {
-  blocked, bothLawnsBuilt, BUILDINGS, findPath, FOUNTAIN_SPOT, LOTS, MAP_HEIGHT, MAP_WIDTH, reachOf, RESIDENTS,
+  blocked, BUILDINGS, LAKE_SPOTS, findPath, FOUNTAIN_SPOT, LOTS, MAP_HEIGHT, MAP_WIDTH, reachOf, RESIDENTS,
   spotOfPlace, stepToward, warpSpotOf, type PlaceId, type SiteId,
 } from './map.ts'
 import { PIXEL_SHAPES } from '../pixel-art.ts'
@@ -16,9 +16,9 @@ import { PIXEL_SHAPES } from '../pixel-art.ts'
 export interface PlazaElements {
   /** 초점을 받고 키를 듣는 광장 틀. */
   readonly field: HTMLElement
-  /** 지도 한 장(1672×941)을 옮기고 늘리는 판. 간판과 주민도 이 안에 있다. */
+  /** 지도 한 장(1440×720)을 옮기고 늘리는 판. 간판과 주민도 이 안에 있다. */
   readonly surface: HTMLElement
-  /** 캐릭터(이름표·그림자·스프라이트를 품는 틀). */
+  /** 캐릭터(그림자·스프라이트를 품는 틀). */
   readonly walker: HTMLElement
   /** 캐릭터 스프라이트. */
   readonly sprite: HTMLElement
@@ -44,8 +44,8 @@ export interface PlazaOptions {
   readonly onUse: (id: PlaceId) => void
   /** 걷기를 멈췄을 때의 자리. 걸음마다 부르지 않는다. */
   readonly onRest: (hero: HeroPlace) => void
-  /** 방향키나 클릭으로 걷기 시작했을 때(말풍선을 닫는다). */
-  readonly onWalk: () => void
+  /** 방향키나 클릭으로 걷기 시작했을 때(말풍선을 닫는다). 대상에게 걸어가면 그 id, 바닥이나 방향키면 빈 문자열. */
+  readonly onWalk: (toward: PlaceId | '') => void
   /** 광장에서 Space·Enter를 눌렀을 때 먼저 묻는다. true면 엔진은 아무것도 하지 않는다(열린 말풍선의 단추). */
   readonly onConfirm: () => boolean
   /** 곁에 대상이 없는데 Space·Enter를 눌렀을 때. */
@@ -54,6 +54,24 @@ export interface PlazaOptions {
   readonly onEscape: () => void
   /** 광장 바닥에 초점이 있을 때 Tab을 눌렀을 때. */
   readonly onTab: () => void
+  /** 카메라를 옮길 때마다(걷는 매 프레임, 크기·배율이 바뀔 때). 길 안내가 금빛 길과 가장자리 표시를 맞춘다. */
+  readonly onFrame?: (frame: PlazaFrame) => void
+}
+
+/** 카메라를 옮긴 직후의 광장: 캐릭터 자리와 지도 판의 화면 배치. */
+export interface PlazaFrame {
+  /** 캐릭터 자리(지도 좌표). */
+  readonly hero: { readonly x: number; readonly y: number }
+  /** 지도 판의 왼쪽 위가 광장 틀에서 놓인 자리(px). */
+  readonly camX: number
+  readonly camY: number
+  /** 지도 1px이 화면에서 차지하는 크기. */
+  readonly scale: number
+  /** 광장 틀 크기(px). */
+  readonly width: number
+  readonly height: number
+  /** 걷는 중인지. */
+  readonly walking: boolean
 }
 
 type Direction = 'up' | 'down' | 'left' | 'right'
@@ -88,6 +106,8 @@ export class PlazaEngine {
   private scale = 1
   private zoom: number
   private nearest: PlaceId | '' = ''
+  /** 이번 프레임에 걷고 있는지(길 안내에 알린다). */
+  private walking = false
   private readonly detach: (() => void)[] = []
   /** 떠 있는 반짝임. 엔진을 거둘 때 같이 걷는다. */
   private readonly sparks = new Set<HTMLElement>()
@@ -120,7 +140,8 @@ export class PlazaEngine {
     const observer = new ResizeObserver(() => { this.camera(true) })
     observer.observe(field)
     this.detach.push(() => { observer.disconnect() })
-    this.camera(true)
+    if (this.isBlocked(this.hero.x, this.hero.y)) this.home()
+    else this.camera(true)
   }
 
   /**
@@ -130,7 +151,10 @@ export class PlazaEngine {
   update(options: PlazaOptions): void {
     const moved = options.mode !== this.options.mode || options.lots.join() !== this.options.lots.join()
     this.options = options
-    if (moved) this.camera(true)
+    if (moved) {
+      if (this.isBlocked(this.hero.x, this.hero.y)) this.home()
+      else this.camera(true)
+    }
     this.refreshNearest()
   }
 
@@ -174,6 +198,16 @@ export class PlazaEngine {
     this.route((clientX - bounds.left) / this.scale, (clientY - bounds.top) / this.scale, '')
   }
 
+  /**
+   * 지금 자리에서 대상 앞까지 걸어갈 길(걷기와 같은 길 찾기). 건물·화단·울타리·호수를 지나지 않는다.
+   * @param id - 건물·주민·등록 건물 id.
+   * @returns 거쳐 갈 점들(출발점 제외). 모르는 대상이거나 이미 닿아 있으면 빈 배열.
+   */
+  pathTo(id: PlaceId): [number, number][] {
+    const target = this.spotOf(id)
+    return target === null ? [] : findPath(this.hero, target, this.isBlocked)
+  }
+
   /** 듣던 것을 거두고 멈춘 자리를 알린다. */
   destroy(): void {
     const moving = this.raf !== 0
@@ -202,6 +236,7 @@ export class PlazaEngine {
       if (d < min && d < reachOf(key)) { min = d; id = key }
     }
     for (const { id: key, spot } of BUILDINGS) consider(key, spot.x, spot.y)
+    for (const { id: key, spot } of LAKE_SPOTS) consider(key, spot.x, spot.y)
     for (const { id: key, lot } of this.options.lotBuildings) consider(key, LOTS[lot].spot.x, LOTS[lot].spot.y)
     for (const { id: key, stand } of RESIDENTS) consider(key, stand.x, stand.y)
     return id
@@ -230,7 +265,7 @@ export class PlazaEngine {
         this.path = []
         this.arrive = ''
         this.el.destination.style.display = 'none'
-        if (!this.held.has(direction)) this.options.onWalk()
+        if (!this.held.has(direction)) this.options.onWalk('')
       }
       this.held.add(direction ?? 'run')
       if (direction !== undefined) this.move()
@@ -266,7 +301,7 @@ export class PlazaEngine {
 
   private route(x: number, y: number, action: PlaceId | ''): void {
     this.halt()
-    this.options.onWalk()
+    this.options.onWalk(action)
     this.path = findPath(this.hero, { x, y }, this.isBlocked)
     this.arrive = action
     const end = this.path.at(-1)
@@ -348,6 +383,7 @@ export class PlazaEngine {
     this.held.clear()
     this.arrive = ''
     this.hero.step = 1
+    this.walking = false
     this.el.destination.style.display = 'none'
     this.el.walker.removeAttribute('data-walking')
     if (this.raf !== 0) cancelAnimationFrame(this.raf)
@@ -393,6 +429,7 @@ export class PlazaEngine {
       this.hero.step = STEP_CYCLE[Math.floor(this.animTime / 110) % STEP_CYCLE.length] ?? 1
     }
     const walking = dx !== 0 || dy !== 0 || this.path.length > 0
+    this.walking = walking
     if (walking) this.el.walker.setAttribute('data-walking', '')
     else {
       this.el.walker.removeAttribute('data-walking')
@@ -408,7 +445,7 @@ export class PlazaEngine {
   }
 
   /**
-   * 캐릭터를 따라 지도를 옮기고(프리뷰 `camera()`), 화면 끝이나 캐릭터 머리 위에 걸린 간판·이름표를 숨긴다.
+   * 캐릭터를 따라 지도를 옮기고(프리뷰 `camera()`), 화면 끝이나 캐릭터 머리 위에 걸린 간판을 숨긴다.
    * @param snap - 곧장 옮길지(아니면 25%씩 따라간다).
    */
   camera(snap = false): void {
@@ -416,53 +453,38 @@ export class PlazaEngine {
     const w = field.clientWidth
     const h = field.clientHeight
     if (w === 0 || h === 0) return
-    const world = this.options.mode === 'world'
-    const fit = Math.max(w / MAP_WIDTH, h / MAP_HEIGHT)
-    // 끝자리 공방이 생기면 넓은 창의 기본 배율에서 지도 너비를 다 보여 준다(높이에 맞춘 배율이 더 크면 그쪽을 따른다).
-    const wide = w > 960 && this.options.lots.includes('shop-2')
-    const base = wide ? w / MAP_WIDTH : world ? Math.max(fit * 1.18, 1.03) : Math.max(fit * 1.18, Math.min(1, w / 1310))
-    const scale = Math.max(fit, base * this.zoom)
+    // 100%에서는 마을 한 장의 너비를 기준으로 한다. 좁은 창은 인물이 보이도록 좌우로 따라간다.
+    const base = Math.max(w / MAP_WIDTH, Math.min(h / MAP_HEIGHT, 0.72))
+    const scale = base * this.zoom
     this.scale = scale
     const { hero } = this
-    let cx = hero.x
-    let cy = hero.y - (world || wide ? 80 : 111)
-    if (hero.y >= 720) {
-      cy = hero.y - 96
-      // 아래 잔디밭 양쪽에 건물이 다 섰고 넓은 화면이면 양쪽이 함께 보이게 가운데로 모은다(프리뷰 `camera()`).
-      if (w > 960 && scale < 1.03 && bothLawnsBuilt(this.options.lots)) {
-        // 양끝 공방에 다가가면 그쪽 지붕과 간판까지 화면 안에 둔다.
-        const half = w / (2 * scale)
-        const room = half - 145
-        cx = clamp(MAP_WIDTH / 2 + (hero.x - MAP_WIDTH / 2) * 0.14, hero.x - room, hero.x + room)
-        // 선 건물의 양끝이 한 화면에 들어가면 둘 다 담는다. 캐릭터는 그래도 화면 끝에서 40px 안쪽에 둔다.
-        const sites = this.options.lots.map(site => LOTS[site])
-        const west = Math.min(...sites.map(site => site.x - site.width / 2))
-        const east = Math.max(...sites.map(site => site.x + site.width / 2))
-        if (east - west <= 2 * half) cx = clamp(clamp(cx, east - half, west + half), hero.x - half + 40, hero.x + half - 40)
-      }
+    const offset = (length: number, mapSize: number, center: number): number => {
+      const space = length - mapSize * scale
+      return space >= 0 ? space / 2 : clamp(length / 2 - center * scale, space, 0)
     }
-    const x = clamp(w / 2 - cx * scale, w - MAP_WIDTH * scale, 0)
-    const y = clamp(h / 2 - cy * scale, h - MAP_HEIGHT * scale, 0)
+    const x = offset(w, MAP_WIDTH, hero.x)
+    const y = offset(h, MAP_HEIGHT, hero.y - Math.min(68, h / scale * 0.14))
     this.camX = snap ? x : this.camX + (x - this.camX) * 0.25
     this.camY = snap ? y : this.camY + (y - this.camY) * 0.25
     surface.style.transform = `translate(${Math.round(this.camX)}px,${Math.round(this.camY)}px) scale(${scale})`
-    surface.style.setProperty('--fix', String(Math.min(1.42, 1 / scale)))
-    surface.style.setProperty('--unit', String(clamp(1 / scale, 0.87, 1.28)))
+    surface.style.setProperty('--fix', String(clamp(0.76 / scale, 1, 1.65)))
     walker.style.left = `${hero.x}px`
     walker.style.top = `${hero.y}px`
     sprite.style.backgroundPosition = `${[0, 50, 100][hero.step]}% ${hero.dir * 100 / 3}%`
     for (const label of surface.querySelectorAll<HTMLElement>('[data-label]')) {
-      const node = label.closest<HTMLElement>('[data-person]') ?? label
-      const left = parseFloat(node.style.left)
-      const top = parseFloat(node.style.top)
+      const left = parseFloat(label.style.left)
+      const top = parseFloat(label.style.top)
       const sx = this.camX + left * scale
-      const sy = this.camY + top * scale - (node === label ? 0 : 92 * scale)
-      const nearPlayer = node === label && Math.abs(hero.x - left) < 104 && Math.abs(hero.y - top - 103) < 52
+      const sy = this.camY + top * scale
+      const nearPlayer = Math.abs(hero.x - left) < 78 && Math.abs(hero.y - top - 32) < 24
       // 오른쪽 위 확대 도구(약 120×50px) 밑에 깔린 간판도 숨긴다.
       const underTools = sx > w - 200 && sy < 70
       const hidden = sx < 56 || sx > w - 56 || sy < 20 || sy > h - 22 || nearPlayer || underTools
       if (label.hidden !== hidden) label.hidden = hidden
     }
+    this.options.onFrame?.({
+      hero: { x: hero.x, y: hero.y }, camX: this.camX, camY: this.camY, scale, width: w, height: h, walking: this.walking,
+    })
     this.refreshNearest()
   }
 }

@@ -26,11 +26,15 @@ import type { WorldKey } from './locales.ts'
 import type { WorldBuilding, WorldNotice, WorldSpeech } from './service.ts'
 import type { ExhibitInput, HeroPlace, QuestId, WorldState, WorldView } from './state.ts'
 import type { Town } from './town.ts'
+import type { TutorialActions } from './tutorial/contract.ts'
+import type { TutorialKey } from './tutorial/locales/index.ts'
+import type { TutorialState } from './tutorial/state.ts'
+import type { TutorialLive } from './tutorial/talk.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
-    /** 모란 마을 문구. */
-    'moran-world': WorldKey
+    /** 모란 마을 문구와 그 안의 튜토리얼 문구. */
+    'moran-world': WorldKey | TutorialKey
   }
 }
 
@@ -57,7 +61,15 @@ export interface WorldAboveInjected {
     readonly accountName: ObservableSnapshot<string | null>
     /** 주 화면에 글이 오간 대화가 열려 있다(함께 보기에서 광장이 대화 칸을 더 남긴다). */
     readonly chatOpen: ObservableSnapshot<boolean>
+    /** 튜토리얼 진행 상태(진행 중이면 전환 줄이 마을 탐험·나란히 실습 두 칸이 된다). */
+    readonly tutorial: ObservableSnapshot<TutorialState>
+    /** 튜토리얼의 지금 형편(목적지 앞인지, 걷는 중인지). */
+    readonly live: ObservableSnapshot<TutorialLive>
   }
+  /** 튜토리얼 동작. */
+  readonly tutorial: TutorialActions
+  /** 걷기 시작했을 때: 대상에게 걸어가면 그 id, 바닥이나 방향키면 빈 문자열. */
+  readonly walk: (toward: PlaceId | '') => void
   /** 광장 엔진을 바깥 동작(순간 이동·반짝임·멈춤)에 잇는 고리. */
   readonly link: PlazaLink
   /** 전환 줄의 세 칸. */
@@ -72,7 +84,7 @@ export interface WorldAboveInjected {
   readonly use: (id: PlaceId) => void
   /** 말풍선을 닫는다(닫기 단추, 걷기 시작). */
   readonly closeSpeech: () => void
-  /** 열린 말풍선의 단추를 누른다(Space·Enter, 노란 단추). 말풍선이 없으면 false. */
+  /** 열린 말풍선의 단추를 누른다(Space·Enter). 말풍선이 없으면 false. */
   readonly confirm: () => boolean
   /** 곁에 대상이 없는데 Space를 눌렀을 때. */
   readonly nothingNear: () => void
@@ -98,6 +110,8 @@ export type WorldAboveProps =
 export interface WorldGuideInjected {
   readonly hooks: {
     readonly world: ObservableSnapshot<WorldState>
+    /** 튜토리얼 진행 상태(진행 중이면 첫걸음 네 단계를 접고 여섯 장 목록에 자리를 내준다). */
+    readonly tutorial: ObservableSnapshot<TutorialState>
   }
   /** 첫걸음 한 줄을 눌렀을 때. */
   readonly openQuest: (id: QuestId) => void
