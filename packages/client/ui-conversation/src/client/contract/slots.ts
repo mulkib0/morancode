@@ -279,6 +279,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
       scope: 'session'
       owner: ConversationHeaderCornerOwnerProps
     }
+    /** Layers around a claimed Session's main transcript and composer. */
+    'conversation.session.frame': { kind: 'hoc'; scope: 'session' }
     /**
      * Full-width rows below the Session title row and above the View tabs, in ascending order,
      * drawn only while the header shows its Session chrome. They stay fixed above the scrollport;
@@ -717,7 +719,7 @@ export interface HeroBrandMarkOwnerProps {
 /** Full props of the resident optional-Session Conversation shell. */
 export type ConversationSlotProps =
   PropsRuntime<'main.conversation'>
-  & PropsRenderSlots<'conversation.header'>
+  & PropsRenderSlots<'conversation.header' | 'conversation.session.frame'>
   & PropsRenderFactories
   & InjectFace<ConversationStartInjected>
 
