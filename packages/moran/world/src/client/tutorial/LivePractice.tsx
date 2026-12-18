@@ -114,12 +114,15 @@ export function LivePractice(props: LivePracticeProps): ReactNode {
     }
   }
 
-  const paper = (name: string, content: ReactNode, sub?: string, icon = chapterOf(step).icon): ReactNode => (
+  // 제목 옆 작은 글은 남는 폭만 쓴다. 폴더 경로(path)는 길면 앞쪽을 줄여 끝의 프로젝트 이름이 보이게 한다.
+  const paper = (name: string, content: ReactNode, sub?: string, icon = chapterOf(step).icon, path = false): ReactNode => (
     <div className={css.paper}>
       <div className={css.appTitle}>
         <PixelIcon name={icon} size={23} />
         <h3>{name}</h3>
-        {sub !== undefined && sub !== '' && <small>{sub}</small>}
+        {sub !== undefined && sub !== '' && (
+          <small className={path ? css.path : undefined} title={sub}>{path ? <bdi>{sub}</bdi> : sub}</small>
+        )}
       </div>
       {live.actionError !== null && (
         <div className={css.alertBox} role="alert">
@@ -158,7 +161,7 @@ export function LivePractice(props: LivePracticeProps): ReactNode {
   }
 
   if (key === 'ask' || key === 'edit' || key === 'feature' || key === 'bug' || key === 'memo' || key === 'own') {
-    return paper(t('tutorial.atlas.mine'), realFrame(), state.live.projectDir ?? undefined, 'leaf')
+    return paper(t('tutorial.atlas.mine'), realFrame(), state.live.projectDir ?? undefined, 'leaf', true)
   }
 
   if (key === 'open' || key === 'test' || key === 'verify' || key === 'explore') {

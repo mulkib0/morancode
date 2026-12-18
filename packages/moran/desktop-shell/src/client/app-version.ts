@@ -7,4 +7,4 @@
  * `MORAN_DISPLAY_VERSION` in apps/desktop/scripts/moran-app.mjs;
  * tests/app-version.client.spec.ts fails when the two drift.
  */
-export const MORAN_APP_VERSION = '1.0.117'
+export const MORAN_APP_VERSION = '1.0.118'

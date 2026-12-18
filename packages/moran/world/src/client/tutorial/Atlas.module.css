@@ -470,11 +470,23 @@ main.studio {
   font-size: 20px;
   line-height: 1.45;
   letter-spacing: -0.4px;
+  /* 제목은 줄지 않는다(넘치면 제 폭 안에서 줄 바꿈). 옆의 작은 글이 남는 폭에서 말줄임표로 줄어든다. */
+  flex-shrink: 0;
+  max-width: 100%;
 }
 .appTitle small,
 .appTitle button {
   margin-left: auto;
   white-space: nowrap;
+}
+.appTitle small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 폴더 경로는 앞쪽을 줄인다(글자는 <bdi> 안에서 왼쪽에서 오른쪽으로 읽힌다). */
+.appTitle small.path {
+  direction: rtl;
 }
 .detailPhoto {
   position: relative;
