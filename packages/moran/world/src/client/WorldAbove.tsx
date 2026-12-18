@@ -5,7 +5,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { PointerEvent, ReactNode } from 'react'
 import type { WorldAboveProps } from './contract.ts'
-import { LineIcon, type LineIconName } from './icons.tsx'
+import { LineIcon, type LineIconName, PixelIcon } from './icons.tsx'
 import { PLUGINS_PANEL_ID, WORLD_PANEL_ID } from './panels.ts'
 import { Plaza } from './Plaza.tsx'
 import { STEPS } from './tutorial/course.ts'
@@ -64,7 +64,7 @@ function layoutParent(element: HTMLElement): HTMLElement | null {
 export function WorldAbove(props: WorldAboveProps): ReactNode {
   const {
     t, usePanelInfo, useWorld, useBuildings, useTown, useSpeech, useNotice, useAccountName, useChatOpen, link,
-    chooseView, setSplitSize, setZoom, saveHero, use, closeSpeech, confirm, nothingNear, escape, tab, openPlaces, openHelp,
+    chooseView, setSplitSize, setZoom, saveHero, use, closeSpeech, confirm, nothingNear, escape, tab, openLibrary, openPlaces, openHelp,
     useTutorial, useLive, tutorial, walk,
   } = props
   const active = usePanelInfo(info => info.activePanelId)
@@ -135,6 +135,9 @@ export function WorldAbove(props: WorldAboveProps): ReactNode {
     onLater: tutorial.skip,
     onFold: tutorial.foldTalk,
   }
+  const jump = view === 'work'
+    ? { icon: <PixelIcon name="book" size={19} />, text: t('quick.library'), label: t('quick.library'), open: openLibrary }
+    : { icon: <LineIcon name="map" />, text: t('top.square'), label: t('top.places'), open: openPlaces }
 
   const onChoose = (next: WorldView): void => {
     chooseView(next)
@@ -160,9 +163,9 @@ export function WorldAbove(props: WorldAboveProps): ReactNode {
       style={view === 'world' ? { height: column } : undefined}>
       <div className={css.top}>
         <div className={css.barLeft}>
-          <button type="button" className={`${css.button} ${css.jump}`} aria-label={t('top.places')} title={t('top.places')}
-            onClick={openPlaces}>
-            <LineIcon name="map" /><span>{t('top.square')}</span><LineIcon name="down" size={14} />
+          <button type="button" className={`${css.button} ${css.jump}`} aria-label={jump.label} title={jump.label}
+            onClick={jump.open}>
+            {jump.icon}<span>{jump.text}</span><LineIcon name="down" size={14} />
           </button>
         </div>
         {touring

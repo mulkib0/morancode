@@ -19,6 +19,7 @@ export const MORAN_EXCLUSION_REASONS = {
     why: '업데이트: 피드가 실린 서명된 빌드만 electron-updater 흐름을 쓰고 그 밖에는 새 버전 알림(moranUpdateNotice). '
       + '강제 정책과 download.deepseek.com 피드·정책 원점은 빌드에서 뺌',
     coveredBy: ['apps/desktop/tests/moran-update-notice.spec.ts', 'apps/desktop/tests/moran-auto-update.spec.ts',
+      'apps/desktop/tests/moran-update-feed-file.spec.ts',
       'apps/desktop/tests/moran-build-config.spec.ts', 'apps/desktop/tests/moran-main-wiring.spec.ts'],
   },
   menu: {
@@ -66,7 +67,7 @@ export const MORAN_EXCLUSION_REASONS = {
     coveredBy: ['apps/desktop/tests/moran-menu-labels.spec.ts'],
   },
   defaultWorkspace: {
-    why: '기본 작업 폴더 이름: <문서>/deepseek-harness/default-workspace → <문서>/MoRanCode/default-workspace',
+    why: '기본 작업 폴더 이름: <문서>/deepseek-harness/default-workspace → <문서>/MoRanCode/my-workspace',
     coveredBy: ['packages/api/workspace-controller/tests/moran-default-directory.host.spec.ts'],
   },
   userInputDesign: {

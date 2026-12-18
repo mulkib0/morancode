@@ -21,7 +21,9 @@ import type { PluginTab } from '../src/client/tab-ledger.ts'
 import type { ConfigLedger } from '../src/client/config-ledger.ts'
 import { rowKey, type InstallState, type PackageRow, type PackageView, type PluginManagerState, type UpdateState, type VersionCheck } from '../src/client/manager-store.ts'
 import { INSTALL_GIT_EXAMPLE, INSTALL_PATH_EXAMPLE, en, zh, type PluginManagerLocaleKey } from '../src/client/locales.ts'
-import type { PluginActivationOwnerProps, PluginAddActionsProps, PluginDetailProps, PluginTabProps, PluginsSubject } from '../src/client/slot-contract.ts'
+import type {
+  PluginActivationOwnerProps, PluginAddActionsProps, PluginDetailProps, PluginTabProps, PluginToolbarActionsProps, PluginsSubject,
+} from '../src/client/slot-contract.ts'
 
 beforeEach(() => { localStorage.clear() })
 afterEach(cleanup)
@@ -95,7 +97,7 @@ const READY: PluginManagerState = {
  * (a list slot's cell is empty), the view asked for — `detail` for a detail
  * contribution — and the owner props.
  */
-type SlotBodies = Record<string, (view: 'summary' | 'value' | 'page' | 'activation' | 'detail' | 'add' | 'tab' | 'icon', owner: unknown, form?: ConfigPageForm) => ReactNode>
+type SlotBodies = Record<string, (view: 'summary' | 'value' | 'page' | 'activation' | 'detail' | 'add' | 'toolbar' | 'tab' | 'icon', owner: unknown, form?: ConfigPageForm) => ReactNode>
 
 /** The subject a detail contribution was rendered with. */
 function subjectOf(owner: unknown): PluginsSubject | undefined {
@@ -198,6 +200,7 @@ function renderTab(
       if (body === undefined) return null
       if (name === 'plugins.bundle.activation') return body('activation', owner)
       if (name === 'plugins.add.actions') return body('add', owner)
+      if (name === 'plugins.toolbar.actions') return body('toolbar', owner)
       if (name === 'plugins.tab') return body('tab', owner)
       if (name.startsWith('plugins.detail.')) return body('detail', owner)
       if (!('view' in owner) || (owner.view !== 'summary' && owner.view !== 'page')) {
@@ -455,6 +458,24 @@ describe('PluginManagerPage', () => {
     expect(b.actions.openInstall).toHaveBeenCalledOnce()
     expect(screen.queryByRole('menu')).toBeNull()
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: en.installSpecLabel }))
+  })
+
+  it('renders contributed toolbar buttons before Add plugin, also while an installation is retained', () => {
+    const toolbarButton = (owner: unknown): ReactNode => {
+      const { buttonClassName, labelClassName } = owner as PluginToolbarActionsProps
+      return <button type="button" className={buttonClassName}><span className={labelClassName}>Create plugin</span></button>
+    }
+    const { set } = renderTab({}, {}, { 'plugins.toolbar.actions:': (_view, owner) => toolbarButton(owner) })
+    const create = screen.getByRole('button', { name: 'Create plugin' })
+    const add = screen.getByRole('button', { name: en.addPlugin })
+    // The contributed button wears the Add plugin button's toolbar size and its collapsible label.
+    expect(create.className).not.toBe('')
+    expect(add.querySelector(`.${create.querySelector('span')!.className}`)).not.toBeNull()
+    expect(create.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+    expect(screen.getByRole('button', { name: en.refresh }).compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+    set({ install: { ...IDLE_INSTALL, requestId: 'pending-install' as PluginInstallRequestId } })
+    expect(screen.getByRole('button', { name: 'Create plugin' })).toBe(create)
+    expect(screen.getByRole('button', { name: en.installViewTask })).toBeTruthy()
   })
 
   it('keeps primary installation and mouse-selected creation on separate buttons', () => {

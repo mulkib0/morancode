@@ -87,7 +87,7 @@ foreach ($path in $targets) {
 This step is optional and has no script, because these files may matter outside MoRanCode Desktop.
 
 - **Sign-in:** If you did not sign out before uninstalling, delete `~/.moran/credentials.json` (`%USERPROFILE%\.moran\credentials.json` on Windows). Other MoRan tools on this computer that use this file, such as the MoRan CLI, are signed out too. Deleting the file does not end the sign-in on the server; signing out in the app does.
-- **Working folders:** Files the agent created or edited stay where they are. A new task without a chosen folder uses `MoRanCode/default-workspace` in your Documents folder. Open it and check its contents before deleting it. Folders you chose for tasks belong to you; neither the app nor these steps delete them.
+- **Working folders:** Files the agent created or edited stay where they are. A new task without a chosen folder uses `MoRanCode/my-workspace` in your Documents folder, or `MoRanCode/default-workspace` if you first used the app on version 1.0.107 or earlier. Open it and check its contents before deleting it. Folders you chose for tasks belong to you; neither the app nor these steps delete them.
 
 ## 4. Verify cleanup
 

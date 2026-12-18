@@ -144,10 +144,20 @@ export interface PluginAddActionsProps {
   readonly onDismiss: () => void
 }
 
+/** Toolbar buttons beside Add plugin, independent of any selected bundle or Session. */
+export interface PluginToolbarActionsProps {
+  /** Class for the entry's `Button`: the toolbar's 32px height, and an icon-only square in a narrow header. */
+  readonly buttonClassName: string
+  /** Class for the span around the Button's text, which a narrow header hides; the Button keeps an `aria-label`. */
+  readonly labelClassName: string
+}
+
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
     /** Additional MenuItemButton rows after installation: 72px high, with a title and a description capped at two lines. */
     'plugins.add.actions': { kind: 'list'; scope: 'root'; owner: PluginAddActionsProps }
+    /** Outline `Button`s before Add plugin on the Installed tab's toolbar, each with an icon and a short text label. */
+    'plugins.toolbar.actions': { kind: 'list'; scope: 'root'; owner: PluginToolbarActionsProps }
     /**
      * Tabs after the page's own Installed tab, such as Discover: `label` names the tab and `order` places it. The
      * page renders the selected entry under its header and tabs; the entry draws its own content and installs and

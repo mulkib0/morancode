@@ -351,6 +351,14 @@ export class WorkspaceRegistry extends Service {
   }
 
   /**
+   * The first-use Workspace identity, retained after its registration is deleted.
+   * @returns the identity, or undefined while no default Workspace was ever created.
+   */
+  get defaultWorkspaceId(): WorkspaceId | undefined {
+    return this.requireState().defaultWorkspaceId
+  }
+
+  /**
    * The registry-global archive set: sessions hidden from every grouping
    * surface. Archiving never touches workspace accounting — an archived
    * session keeps its `sessionIds` slot so unarchiving restores its position.

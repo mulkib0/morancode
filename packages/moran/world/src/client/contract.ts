@@ -92,6 +92,8 @@ export interface WorldAboveInjected {
   readonly escape: () => void
   /** 광장 바닥의 Tab. */
   readonly tab: () => void
+  /** 작업 탭의 ‘대화 서재 ▾’. */
+  readonly openLibrary: () => void
   /** ‘분수 광장 ▾’(장소 이동). */
   readonly openPlaces: () => void
   /** ‘?’(이용 안내). */

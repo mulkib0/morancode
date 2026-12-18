@@ -21,6 +21,8 @@ export interface WorkspaceView {
   readonly path: string
   /** User-visible title. */
   readonly title: string
+  /** Present on the registry's first-use default Workspace, whatever its title or path. */
+  readonly isDefault?: true
   /** Sessions accounted to this Workspace in manual order. */
   readonly sessionIds: readonly SessionId[]
   /** ISO-8601 creation instant. */

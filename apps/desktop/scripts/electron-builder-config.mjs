@@ -104,8 +104,8 @@ export function createElectronBuilderConfig(
   if (windowsSigner !== undefined) {
     installWindowsNsisBootstrapSigner({ sign: windowsSigner })
   }
-  // MoRan: download.deepseek.com 피드는 싣지 않는다. 서명된 빌드에 MORAN_DESKTOP_UPDATE_FEED_URL을 주면 dl.moran.school 피드를 싣고,
-  // 값이 없거나 서명 없는 빌드면 피드 없이 빌드된다(app-update.yml 쓰기·검증도 건너뛴다). scripts/moran-update-feed.mjs
+  // MoRan: download.deepseek.com 피드는 싣지 않는다. 서명된 Windows 빌드는 dl.moran.school 피드를 싣고,
+  // 서명된 macOS는 MORAN_DESKTOP_UPDATE_FEED_URL을 줄 때만 싣는다(서명 없는 빌드를 비롯해 그 밖에는 app-update.yml 쓰기·검증도 건너뛴다). scripts/moran-update-feed.mjs
   const update = resolveMoranUpdateFeed(env, resolvedPlatform, resolvedArch, unsigned)
   if (preparedRuntime !== undefined) buildPaths.dsh = preparedRuntime
   // electron-builder merges extraMetadata into the packaged manifest, so a build version here reaches
