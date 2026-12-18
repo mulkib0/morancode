@@ -227,10 +227,28 @@ describe('school guide studio', () => {
     )
     cleanup()
 
-    const { fn } = coach({ v2CompleterNeedsCh5: true, step: stepIndexOf('introSkill') })
+    const { fn, update } = coach({ v2CompleterNeedsCh5: true, v2MigratedNotice: true, step: stepIndexOf('introSkill') })
     expect(screen.getByText(t('tutorial.v2.completerNotice'))).toBeTruthy()
     fireEvent.click(button(t('dialog.close')))
     expect(fn.dismissV2Notice).toHaveBeenCalledTimes(1)
+    update({ v2CompleterNeedsCh5: true, v2MigratedNotice: false, step: stepIndexOf('introSkill') })
+    expect(screen.queryByText(t('tutorial.v2.completerNotice'))).toBeNull()
+    cleanup()
+
+    coach({ track: 'sim', step: stepIndexOf('second') })
+    expect(screen.queryByTestId('sim-memo-guidance')).toBeNull()
+    cleanup()
+    coach({ track: 'sim', step: stepIndexOf('permission') })
+    expect(screen.queryByTestId('sim-perm-guidance')).toBeNull()
+    expect(screen.queryByText(t('tutorial.interview.approvedSummaryBadge', { v: 1 }))).toBeNull()
+    cleanup()
+    coach({
+      track: 'sim',
+      step: stepIndexOf('permission'),
+      simInterview: { ...active.simInterview, approvedVersion: 1, memoText: '무엇을 하고 있었나요?' },
+    })
+    expect(screen.getByTestId('sim-perm-guidance').textContent).toBe('무엇을 하고 있었나요?')
+    expect(screen.getByText(t('tutorial.interview.approvedSummaryBadge', { v: 1 }))).toBeTruthy()
     cleanup()
 
     const data = { ...active.atlas, photo: 'bird' as const, place: 0, memo: '' }

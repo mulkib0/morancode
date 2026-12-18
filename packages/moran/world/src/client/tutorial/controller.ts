@@ -229,7 +229,8 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
         let next = withLivePatch(curr, { projectDir: info.projectDir })
         if (info.exists && next.appPath !== info.appPath) next = { ...next, appPath: info.appPath }
         if (
-          info.contentSha256
+          chapterOf(current()).id === 'interview'
+          && info.contentSha256
           && next.liveInterview.approvedVersion < 1
           && next.liveInterview.appHashBeforeApproval === null
         ) {
@@ -448,6 +449,7 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
   let setInterviewBundleEnabled: ((on: boolean) => Promise<boolean>) | null = null
   let refreshingInterview = false
   let lastAppliedSnap: InterviewReadSnapshot | null = null
+  let lastAppUnchanged = true
 
   const applyInterviewSnapshot = (snap: InterviewReadSnapshot | null, pluginEnabled: boolean, appUnchanged: boolean): void => {
     setLive({ interviewSnapshot: snap })
@@ -505,20 +507,34 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
     try {
       const pluginEnabled = (checkInterviewEnabled ? await checkInterviewEnabled() : false) || interviewClient !== null
       let appUnchanged = true
-      if (now.sessionId !== null && tutorRemote?.inspectApp !== undefined && now.liveInterview.appHashBeforeApproval) {
+      if (
+        chapterOf(current()).id === 'interview'
+        && now.sessionId !== null
+        && tutorRemote?.inspectApp !== undefined
+        && now.liveInterview.approvedVersion < 1
+      ) {
         try {
           const check = await tutorRemote.inspectApp({
             ...sessionContextArg(now.sessionId),
             step: current().key,
             appPath: now.appPath,
           })
-          if (check.ok && check.value.contentSha256 && check.value.contentSha256 !== now.liveInterview.appHashBeforeApproval) {
-            appUnchanged = false
+          const sha = check.ok ? check.value.contentSha256 : null
+          if (sha) {
+            const baseline = state().liveInterview.appHashBeforeApproval
+            if (baseline === null) {
+              update(curr => curr.liveInterview.appHashBeforeApproval === null
+                ? withLiveInterviewPatch(curr, { appHashBeforeApproval: sha })
+                : curr)
+            } else if (sha !== baseline) {
+              appUnchanged = false
+            }
           }
         } catch {
           // Ignore transient stat error during live refresh.
         }
       }
+      lastAppUnchanged = appUnchanged
       if (interviewClient === null || now.sessionId === null) {
         lastAppliedSnap = null
         applyInterviewSnapshot(null, pluginEnabled, appUnchanged)
@@ -548,13 +564,21 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
     if (svc !== null) {
       void refreshInterview()
       const off = svc.store.subscribe(() => {
-        if (!active()) return
+        if (!active() || refreshingInterview) return
         const now = state()
         if (now.track !== 'live' || now.sessionId === null) return
         const snap = svc.store.getSnapshot().bySession[now.sessionId] ?? null
         if (snap === lastAppliedSnap) return
+        if (
+          chapterOf(current()).id === 'interview'
+          && now.liveInterview.approvedVersion < 1
+          && tutorRemote?.inspectApp !== undefined
+        ) {
+          void refreshInterview()
+          return
+        }
         lastAppliedSnap = snap
-        applyInterviewSnapshot(snap, true, true)
+        applyInterviewSnapshot(snap, true, lastAppUnchanged)
       })
       scope.effect(() => () => {
         off()
@@ -1340,7 +1364,7 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
       })()
     },
     dismissV2Notice: () => {
-      update(now => ({ ...now, v2MigratedNotice: false, v2CompleterNeedsCh5: false }))
+      update(now => ({ ...now, v2MigratedNotice: false }))
     },
   } satisfies Omit<TutorialInjected, 'hooks'>
 

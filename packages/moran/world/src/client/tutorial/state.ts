@@ -463,6 +463,7 @@ export function normalizeTutorialState(raw: unknown): TutorialState {
         step = stepIndexOf('introSkill')
         chapterEnd = false
         v2CompleterNeedsCh5 = true
+        v2MigratedNotice = true
       }
     } else {
       // v2의 0..16걸음(1~4장)은 그대로 두고, 17..27걸음(구 5·6장)만 6칸(+6) 뒤로 옮긴다.

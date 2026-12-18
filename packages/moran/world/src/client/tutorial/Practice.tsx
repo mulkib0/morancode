@@ -3,7 +3,7 @@ import { LineIcon, PixelIcon } from '../icons.tsx'
 import { Book, Card, observations, Picker, Pills, ReviewRow, type Observation } from './Book.tsx'
 import type { TutorialActions } from './contract.ts'
 import { activePassed, type TutorialState } from './state.ts'
-import { chapterOf, stepAt, stepIndexOf } from './course.ts'
+import { chapterIndexOf, chapterOf, stepAt, stepIndexOf } from './course.ts'
 import { InterviewSimPractice } from './InterviewSimPractice.tsx'
 import type { QuestTranslate } from './quest.ts'
 import css from './Atlas.module.css'
@@ -16,7 +16,10 @@ export function Practice({ t, state, practice, updateSimInterview, exhibit, open
   const step = stepAt(state.step)
   const { key } = step
   const ok = activePassed(state)[key] === true
-  const simMemo = state.simInterview.memoText || t('tutorial.interview.memoPromptColor')
+  const interviewChapter = chapterIndexOf('interview')
+  const hasApprovedSimPrd = state.simInterview.approvedVersion >= 1
+  const simMemo = state.simInterview.memoText || (hasApprovedSimPrd ? t('tutorial.interview.memoPromptColor') : '')
+  const showSimMemoGuidance = step.chapter >= interviewChapter && simMemo !== ''
   const data = state.atlas
   const model = observations(t, data)
   const { own, rows, types, places, seasons, group, record } = model
@@ -68,7 +71,7 @@ export function Practice({ t, state, practice, updateSimInterview, exhibit, open
   const file = state.appPath?.split(/[\\/]/).pop() || 'index.html'
   const repo = <><div className={css.tiny}>{account} / {repository}</div><div className={css.fileline}>{file}<span>{t('tutorial.atlas.code')}</span></div></>
   const memo = <label className={css.phoneNote}>{t('tutorial.atlas.memo')}
-    <span className={css.tiny} data-testid="sim-memo-guidance">{simMemo}</span>
+    {showSimMemoGuidance && <span className={css.tiny} data-testid="sim-memo-guidance">{simMemo}</span>}
     <textarea rows={2} maxLength={key === 'second' || key === 'compare' ? 150 : 65} value={text}
       onChange={(e) => { setText(e.target.value); if (key === 'second' || key === 'compare') practice({ memo: e.target.value }) }} /></label>
   const mobile = (row: Observation, i: number) => {
@@ -152,10 +155,12 @@ export function Practice({ t, state, practice, updateSimInterview, exhibit, open
         [t('tutorial.atlas.path'), t('tutorial.atlas.storage')], [t('tutorial.atlas.status'), t('tutorial.atlas.review')]],
       [0, 2, 3], t('tutorial.atlas.checkTable'))}</>, 'Supabase')
     case 'permission': return paper(t('tutorial.atlas.access'), <>
-      <div className={css.urlCard}>
-        <b>{t('tutorial.interview.approvedSummaryBadge', { v: Math.max(1, state.simInterview.approvedVersion) })}</b>
-        <span data-testid="sim-perm-guidance">{simMemo}</span>
-      </div>
+      {hasApprovedSimPrd && (
+        <div className={css.urlCard}>
+          <b>{t('tutorial.interview.approvedSummaryBadge', { v: state.simInterview.approvedVersion })}</b>
+          <span data-testid="sim-perm-guidance">{simMemo}</span>
+        </div>
+      )}
       <div className={css.gridTable}>
         <div><b>{t('tutorial.atlas.action')}</b><b>{t('tutorial.atlas.student')}</b><b>{t('tutorial.atlas.teacher')}</b></div>
         <div><span>{t('tutorial.atlas.submit')}</span><span>{t('tutorial.atlas.ownTeam')}</span><span>✓</span></div>
@@ -169,7 +174,7 @@ export function Practice({ t, state, practice, updateSimInterview, exhibit, open
         onClick={() => { if (permission === 2) pass(); else setWrong(true) }}>{t('tutorial.atlas.redeploy')}</button>}
     </>, 'Supabase')
     case 'submit': return paper(t('tutorial.atlas.teamSubmit'), <>
-      <div className={css.tiny} data-testid="sim-submit-guidance">{simMemo}</div>
+      {simMemo !== '' && <div className={css.tiny} data-testid="sim-submit-guidance">{simMemo}</div>}
       <div className={css.duo}>{teams.map(mobile)}</div>
       <p className={css.result}>{t('tutorial.atlas.inbox')} {data.submitted === 3 ? 2 : data.submitted === 0 ? 0 : 1} · {t('tutorial.atlas.publicCards')} 0</p></>, t('tutorial.atlas.student'))
     case 'student': return paper(t('tutorial.atlas.shared'), <>

@@ -153,7 +153,7 @@ function Studio(props: CoachProps) {
                   onClick={retry}><LineIcon name="reset" size={14} />{t('tutorial.atlas.retry')}</button>}
               </div>
             </div>
-            {state.v2CompleterNeedsCh5 && (
+            {state.v2CompleterNeedsCh5 && state.v2MigratedNotice && (
               <div className={css.task}>
                 <span>{t('tutorial.v2.completerNotice')}</span>
                 <button type="button" className={css.txt} onClick={dismissV2Notice}>
