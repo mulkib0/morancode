@@ -277,6 +277,32 @@ function stripPlaceholderAttributes(html: string): string {
     .replace(/\bplaceholder\s*=\s*'[^']*'/giu, ' ')
 }
 
+const NAMED_HTML_ENTITIES: Readonly<Record<string, string>> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+}
+
+function decodeHtmlEntities(input: string): string {
+  return input.replace(/&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/giu, (match, dec?: string, hex?: string, named?: string) => {
+    if (dec !== undefined) {
+      const cp = Number.parseInt(dec, 10)
+      return Number.isFinite(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : match
+    }
+    if (hex !== undefined) {
+      const cp = Number.parseInt(hex, 16)
+      return Number.isFinite(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : match
+    }
+    if (named !== undefined) {
+      return NAMED_HTML_ENTITIES[named.toLowerCase()] ?? match
+    }
+    return match
+  })
+}
+
 function evaluateStepChecks(
   step: StepKey,
   combined: string,
@@ -414,7 +440,9 @@ export async function inspectTutorialApp(
   const combined = [html, ...extraTexts].join('\n')
   const expectedTrimmed = expectedMemoPrompt?.trim() ?? ''
   const visibleHtmlWithoutPlaceholders = stripPlaceholderAttributes(html)
-  const visibleMemoGuidanceMatched = expectedTrimmed !== '' && visibleHtmlWithoutPlaceholders.includes(expectedTrimmed)
+  const visibleMemoGuidanceMatched = expectedTrimmed !== ''
+    && (visibleHtmlWithoutPlaceholders.includes(expectedTrimmed)
+      || decodeHtmlEntities(visibleHtmlWithoutPlaceholders).includes(expectedTrimmed))
   const hasDistinctCounts = (/관찰/u.test(combined) && (/생물\s*이름/u.test(combined) || /종/u.test(combined)))
     && (/해석|단정|예시/u.test(combined))
 

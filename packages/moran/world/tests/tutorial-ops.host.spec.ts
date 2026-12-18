@@ -313,6 +313,15 @@ describe('inspectTutorialApp interview PRD checks', () => {
       expect(cleanPerm.visibleMemoGuidanceMatched).toBe(true)
       expect(cleanPerm.ready).toBe(true)
 
+      const encodedLabelHtml = placeholderOnlyHtml.replace(
+        '<textarea',
+        '<label for="memo">색 &amp; 무늬를 적어&#32;주세요</label>\n<textarea id="memo"',
+      )
+      await writeFile(join(appDir, 'index.html'), encodedLabelHtml, 'utf8')
+      const encodedCheck = await inspectTutorialApp(ws, null, 'permission', '색 & 무늬를 적어 주세요')
+      expect(encodedCheck.visibleMemoGuidanceMatched).toBe(true)
+      expect(encodedCheck.ready).toBe(true)
+
       const mapHtml = [
         '<!doctype html><html><body>',
         '<button>화단</button><button>연못</button><button>운동장</button>',
