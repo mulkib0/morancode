@@ -36,7 +36,7 @@ export function ConversationMainPanel(props: ConversationSlotProps) {
     || (!claimedStart && shellPhase === 'blank' && (openState === 'open' || summaryBlank === true))
   const phase = settling ? 'settling' : hero ? 'hero' : 'active'
 
-  return (
+  const children = (
     <div className={css.root} data-phase={phase}>
       {renderSlot('conversation.header', {})}
       {renderFactorySlot('conversation.content', {
@@ -48,4 +48,6 @@ export function ConversationMainPanel(props: ConversationSlotProps) {
       })}
     </div>
   )
+  // A claimed Session can present an activity around its own resident transcript and input.
+  return sessionId !== undefined && claimedStart ? renderSlot('conversation.session.frame', {}, { children }) : children
 }

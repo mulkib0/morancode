@@ -366,6 +366,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     name: 'main.conversation',
     children: {
       'conversation.header': { kind: 'single', scope: 'session-maybe' },
+      'conversation.session.frame': { kind: 'hoc', scope: 'session' },
     },
     inject: injectClaimedStart,
   }, ConversationRoot)

@@ -9,7 +9,9 @@ import { FONT_FAMILY, WORDMARK_FONT_FAMILY } from './font-family.ts'
 import type { MoranPalette } from './palette.ts'
 
 /** 팔레트 하나에서 토큰 값 하나를 고르는 식. */
-type Pick = (p: MoranPalette) => string
+type Pick = (p: MoranPalette, mode: 'light' | 'dark') => string
+
+const pair = (light: string, dark: string): Pick => (_palette, mode) => mode === 'light' ? light : dark
 
 /** upstream `--dsw-*` 색 토큰 → 디자인 색. */
 export const COLOR_TOKENS: Readonly<Record<string, Pick>> = {
@@ -88,6 +90,49 @@ export const COLOR_TOKENS: Readonly<Record<string, Pick>> = {
 
 /** MoRan 전용 토큰(upstream에 맞는 뜻의 이름이 없는 값). */
 export const MORAN_TOKENS: Readonly<Record<string, Pick>> = {
+  // 교육용 생물도감. 지도와 픽셀 단추 그림은 색을 유지하고 카드·본문·선택 상태는 테마에 맞춘다.
+  '--moran-world-trail': () => '#ffb500',
+  '--moran-world-gold': () => '#ffcf76',
+  '--moran-world-destination': () => '#ffefbb',
+  '--moran-world-brown': () => '#432914',
+  '--moran-world-jade': () => '#164b49',
+  '--moran-world-mint': () => '#d4ffda',
+  '--moran-world-navy': () => '#1e3054',
+  '--moran-atlas-ink': pair('#222e2a', '#e3eee8'),
+  '--moran-atlas-body': pair('#44554d', '#d0dfd6'),
+  '--moran-atlas-muted': pair('#66736d', '#bacac2'),
+  '--moran-atlas-green': pair('#16604a', '#86d5ac'),
+  '--moran-atlas-green-action': pair('#16604a', '#18654e'),
+  '--moran-atlas-rose-action': pair('#aa3951', '#a8334e'),
+  '--moran-atlas-border': pair('#d8e1d8', '#515c55'),
+  '--moran-atlas-selection': pair('#538867', '#82b998'),
+  '--moran-atlas-canvas': pair('#f1f5f1', '#1c2b25'),
+  '--moran-atlas-success': pair('#eaf5ec', '#233e32'),
+  '--moran-atlas-task': pair('#f6f5ef', '#37352c'),
+  '--moran-atlas-task-ink': pair('#585439', '#e9dfb7'),
+  '--moran-atlas-device': pair('#223834', '#5d766a'),
+  '--moran-atlas-sign': () => '#54301ff5',
+  '--moran-atlas-sign-edge': () => '#fff1c6',
+  '--moran-atlas-sign-text': () => '#fff5e3',
+  '--moran-atlas-caption': () => '#102f20ba',
+  '--moran-atlas-grass': () => '#cee3a1',
+  '--moran-atlas-white': () => '#ffffff',
+  '--moran-atlas-mint-edge': () => '#559777',
+  '--moran-atlas-mint-fill': () => '#e9f7ea',
+  '--moran-atlas-mint-ink': () => '#18543f',
+  '--moran-atlas-mint-plus': () => '#227354',
+  '--moran-atlas-amber-edge': () => '#d4a253',
+  '--moran-atlas-amber-fill': () => '#fff4d9',
+  '--moran-atlas-amber-ink': () => '#71450a',
+  '--moran-atlas-amber-plus': () => '#9d5b0c',
+  '--moran-atlas-blue-edge': () => '#7c97c8',
+  '--moran-atlas-blue-fill': () => '#eef4ff',
+  '--moran-atlas-blue-ink': () => '#294776',
+  '--moran-atlas-blue-plus': () => '#466393',
+  '--moran-atlas-purple-edge': () => '#ac88bd',
+  '--moran-atlas-purple-fill': () => '#faf1ff',
+  '--moran-atlas-purple-ink': () => '#673979',
+  '--moran-atlas-purple-plus': () => '#86549b',
   // 모델 선택기 안에서만 쓰는 단계 색.
   '--moran-tier-1': p => p.tier1,
   '--moran-tier-2': p => p.tier2,
@@ -157,7 +202,7 @@ export const FIXED_TOKENS: Readonly<Record<string, string>> = {
 export function buildOverrides(light: MoranPalette, dark: MoranPalette): ThemeTokenOverrides {
   const tokens: ThemeTokenOverrides = {}
   for (const [name, pick] of Object.entries({ ...COLOR_TOKENS, ...MORAN_TOKENS })) {
-    tokens[name] = { light: pick(light), dark: pick(dark) }
+    tokens[name] = { light: pick(light, 'light'), dark: pick(dark, 'dark') }
   }
   for (const [name, value] of Object.entries(FIXED_TOKENS)) tokens[name] = { light: value, dark: value }
   return tokens
