@@ -11,7 +11,8 @@
  * 다시 켜면 저장된 진행·전시·마지막 화면 그대로 붙인다.
  */
 import type { Context } from '@deepseek-ai/cordis'
-import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-api-workspace-files/remote'
 import type {} from '@deepseek-ai/dsh-api-session-controller/remote'
@@ -40,7 +41,7 @@ import {
   type ExhibitInput, type QuestId, type WorldView,
 } from './state.ts'
 import {
-  computeTown, EMPTY_TOWN, folderLabel, greenhouseOf, momoStep, sameTown, shopIdOf, workspaceIdOfShop, type Town,
+  computeTown, EMPTY_TOWN, greenhouseOf, momoStep, sameTown, shopIdOf, workspaceIdOfShop, type Town,
 } from './town.ts'
 import { WorldAbove, WorldPanel } from './WorldAbove.tsx'
 import { WorldDialog } from './WorldDialog.tsx'
@@ -212,7 +213,7 @@ export async function mountWorld(ctx: Context): Promise<void> {
 
   // ---- 작업 폴더·대화 → 공방, 대화 서재 ----
   const common = ctx.locale.bind('common')
-  const folderName = (title: string): string => folderLabel(title, common('workspace.defaultName'))
+  const folderName = (workspace: WorkspaceView): string => workspaceDisplayTitle(workspace, common('workspace.defaultName'))
   const refreshTown = (): void => {
     const next = computeTown(ctx.workspaces.list.getSnapshot(), ctx.sessions.list.getSnapshot())
     if (!sameTown(town.getSnapshot(), next)) town.set(next)
@@ -223,7 +224,7 @@ export async function mountWorld(ctx: Context): Promise<void> {
     const sessions = ctx.sessions.list.getSnapshot()
     const archived = new Set<string>(workspaces.archivedSessionIds)
     const folders = new Map<string, string>()
-    for (const item of workspaces.items) for (const id of item.sessionIds) folders.set(id, folderName(item.title))
+    for (const item of workspaces.items) for (const id of item.sessionIds) folders.set(id, folderName(item))
     return sessions.ids
       .flatMap(id => sessions.byId[id] ?? [])
       .filter(row => !row.blank && row.origin !== 'subagent' && row.parentId === undefined && !archived.has(row.id))
@@ -897,7 +898,7 @@ export async function mountWorld(ctx: Context): Promise<void> {
     formatTime,
     folderName: (workspaceId) => {
       const item = ctx.workspaces.list.getSnapshot().items.find(row => row.workspaceId === workspaceId)
-      return item === undefined ? '' : folderName(item.title)
+      return item === undefined ? '' : folderName(item)
     },
   }
   const tail: ExhibitTailInjected = {

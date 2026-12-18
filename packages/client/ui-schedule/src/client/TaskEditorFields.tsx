@@ -7,7 +7,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ScheduleCatalogEntry, SchedulePatch, ScheduleTargetRequest } from '@deepseek-ai/dsh-schedule/client'
 import { Cron, RRule } from '@deepseek-ai/dsh-util-time'
 import clsx from 'clsx'
-import { DEFAULT_WORKSPACE_DIRECTORY, workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
+import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
 import { IconClockOutlineRegular, Input, PathLabel } from '@deepseek-ai/dsh-client-ui-primitives'
 import { ClockPicker } from './ClockPicker.tsx'
 import { DatePicker } from './DatePicker.tsx'
@@ -40,8 +40,8 @@ interface ProjectChoices {
 /** Label Workspaces as the Workspace list does and select the directory a new destination starts with. */
 export function projectChoices(workspaces: WorkspaceSnapshot['items'], defaultName: string): ProjectChoices {
   return {
-    items: workspaces.map(workspace => ({ value: workspace.path, label: workspaceDisplayTitle(workspace.title, defaultName) })),
-    defaultCwd: (workspaces.find(workspace => workspace.title === DEFAULT_WORKSPACE_DIRECTORY) ?? workspaces[0])?.path ?? '',
+    items: workspaces.map(workspace => ({ value: workspace.path, label: workspaceDisplayTitle(workspace, defaultName) })),
+    defaultCwd: (workspaces.find(workspace => workspace.isDefault === true) ?? workspaces[0])?.path ?? '',
   }
 }
 

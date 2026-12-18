@@ -9,6 +9,7 @@ import { isDesktopUpdateChannel } from './settings-file.ts'
 import type { ProductEventMap } from '@deepseek-ai/dsh-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { access, readFile, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -74,6 +75,7 @@ import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
 // MoRan: Host 앞 MoRan 로그인, 계정 동작, 새 버전 알림, About 표기(src/moran/).
 import { ensureMoranAccount, moranAccountInfo, moranLocalMode } from './moran/startup.ts'
+import { moranDocumentsEnvironment } from './moran/documents.ts'
 import { moranHostEnvironment } from './moran/local-start.ts'
 import { moranHasUpdateFeed } from './moran/auto-update.ts'
 import { moranSkipAccountWatch } from './moran/host-account.ts'
@@ -561,7 +563,11 @@ async function main(): Promise<void> {
     const hostInspectPort = developmentHostInspectPort(development)
     const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject,
       // MoRan: 로그인 없이 연 실행이면 Host에 MORAN_DESKTOP_LOCAL=1을 넘기고, 아니면 뺀다(src/moran/local-start.ts).
-      hostInspectPort, { ...moranHostEnvironment(hostEnvironment, moranLocalMode()), DSH_CLIENT_VERSION: desktopClientVersion() },
+      // 문서 폴더는 OS가 알려 준 자리를 넘겨 기본 작업 폴더와 수업 폴더가 같은 곳에 모이게 한다(src/moran/documents.ts).
+      hostInspectPort, {
+        ...moranDocumentsEnvironment(moranHostEnvironment(hostEnvironment, moranLocalMode()), () => app.getPath('documents'), homedir()),
+        DSH_CLIENT_VERSION: desktopClientVersion(),
+      },
       onFailure,
       primaryRuntime,
       resources, (next) => { platformView.setSession(next) }, (record) => {
