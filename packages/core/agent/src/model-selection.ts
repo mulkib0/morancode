@@ -123,6 +123,17 @@ export const modelSelectionProjectionDefinition: Required<ProjectionDefinition<'
     if (event.type === 'model/selection') {
       return sameModelSelection(state.pending, event.data) ? state : { ...state, pending: event.data }
     }
+    if (event.type === 'turn/end') {
+      if (
+        event.data.reason.kind === 'error'
+        && event.data.reason.error.code === 'MODEL_SWITCH_COMPACTION_FAILED'
+        && state.lastUsed !== null
+        && state.pending !== null
+      ) {
+        return { ...state, pending: null }
+      }
+      return state
+    }
     if (event.type !== 'request/header') return state
     const lastUsed = selectionOfHeader(event.data.header)
     const pending = sameModelSelection(state.pending, lastUsed) ? null : state.pending

@@ -16,8 +16,8 @@ import {
 } from '@deepseek-ai/dsh-compaction'
 import type { CompactionResult } from '@deepseek-ai/dsh-compaction'
 import type { CommandId } from '@deepseek-ai/dsh-commands/brand'
-import { createUserMessage, errorChain } from '@deepseek-ai/dsh-llm'
-import type { Message, UserMessage } from '@deepseek-ai/dsh-llm'
+import { CONTEXT_WINDOW_EXCEEDED_CODE, createUserMessage, errorChain, LlmError } from '@deepseek-ai/dsh-llm'
+import type { ContentBlock, Message, UserMessage } from '@deepseek-ai/dsh-llm'
 import type { TokenMeasurement, TokenMeter } from '@deepseek-ai/dsh-token-meter'
 import { SessionSeq, type Session, type SessionEvent } from '@deepseek-ai/dsh-session'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -383,6 +383,130 @@ function prepareCompaction(
   }
 }
 
+const MAX_EXCERPT_RETRIES = 3
+const MIN_EXCERPT_CHARS = 8_000
+const EXCERPT_TRUNCATION_MARKER = '\n\n[... middle truncated for compaction summary ...]\n\n'
+
+function isContextWindowExceeded(error: unknown): boolean {
+  return error instanceof LlmError && error.code === CONTEXT_WINDOW_EXCEEDED_CODE
+}
+
+/**
+ * Pick a strictly shorter balanced prefix inside `prepared` when summarizing the
+ * full span overflows the model's context window. Prefers the largest balanced
+ * prefix within half the span's route tokens, falling back to the earliest
+ * balanced prefix so multi-unit spans always shrink.
+ */
+function selectShorterBalancedEnd(
+  session: Session,
+  prepared: PreparedCompaction,
+): SessionSeq | null {
+  const seqs = prepared.shadowedSeqs
+  const nodes = prepared.selectedNodes
+  if (seqs.length <= 1) return null
+  const targetTokens = Math.floor(prepared.shadowedRouteTokenCount / 2)
+  let accumulated = 0
+  let bestUnderHalf: SessionSeq | null = null
+  let firstBalanced: SessionSeq | null = null
+  for (let index = 0; index < seqs.length - 1; index += 1) {
+    // seqs and nodes have equal length by prepareCompaction invariant.
+    // oxlint-disable-next-line typescript/no-non-null-assertion
+    const seq = seqs[index]!
+    // oxlint-disable-next-line typescript/no-non-null-assertion
+    accumulated += nodes[index]!.tokens
+    if (!toolPairingBalancedAfter(session, seq)) continue
+    if (firstBalanced === null) firstBalanced = seq
+    if (accumulated <= targetTokens) bestUnderHalf = seq
+  }
+  return bestUnderHalf ?? firstBalanced
+}
+
+function nonSystemTextLengths(messages: readonly Message[]): number[] {
+  const lengths: number[] = []
+  for (const [index, message] of messages.entries()) {
+    if (index === 0 && message.role === 'system') continue
+    for (const block of message.content) {
+      if (block.type === 'text') lengths.push(block.text.length)
+    }
+  }
+  return lengths
+}
+
+function countNonSystemTextChars(messages: readonly Message[]): number {
+  return nonSystemTextLengths(messages).reduce((total, len) => total + len, 0)
+}
+
+function solvePerBlockCap(lengths: readonly number[], maxTotalChars: number): number {
+  const sorted = [...lengths].sort((a, b) => a - b)
+  let remainingBudget = maxTotalChars
+  let remainingCount = sorted.length
+  for (const length of sorted) {
+    const share = Math.floor(remainingBudget / remainingCount)
+    if (length <= share) {
+      remainingBudget -= length
+      remainingCount -= 1
+    } else {
+      return share
+    }
+  }
+  return maxTotalChars
+}
+
+function truncateMiddle(text: string, maxLength: number): string {
+  if (text.length <= maxLength) return text
+  const available = maxLength - EXCERPT_TRUNCATION_MARKER.length
+  if (available <= 0) return text.slice(0, Math.max(0, maxLength))
+  const head = Math.ceil(available * 0.7)
+  const tail = available - head
+  return `${text.slice(0, head)}${EXCERPT_TRUNCATION_MARKER}${tail > 0 ? text.slice(text.length - tail) : ''}`
+}
+
+/**
+ * Produce a detached summarization input whose non-system text blocks fit within
+ * `maxChars` by middle-truncating the largest text blocks. Used only after a
+ * single indivisible span overflows the summarizer's context window; durable
+ * session history is never modified.
+ */
+function truncateSummarizationInput(
+  input: SummarizationInput,
+  maxChars: number,
+): SummarizationInput | null {
+  const lengths = nonSystemTextLengths(input.messages)
+  const currentChars = lengths.reduce((total, len) => total + len, 0)
+  if (lengths.length === 0 || currentChars <= maxChars) return null
+  const cap = solvePerBlockCap(lengths, maxChars)
+  let nextChars = 0
+  const messages: Message[] = []
+  for (const [index, message] of input.messages.entries()) {
+    if (index === 0 && message.role === 'system') {
+      messages.push(message)
+      continue
+    }
+    let changed = false
+    const content: ContentBlock[] = []
+    for (const block of message.content) {
+      if (block.type !== 'text') {
+        content.push(block)
+        continue
+      }
+      const nextText = truncateMiddle(block.text, cap)
+      nextChars += nextText.length
+      if (nextText !== block.text) {
+        changed = true
+        content.push({ ...block, text: nextText })
+      } else {
+        content.push(block)
+      }
+    }
+    messages.push(changed ? { ...message, content } : message)
+  }
+  if (nextChars >= currentChars) return null
+  return {
+    ...input.tools === undefined ? {} : { tools: input.tools },
+    messages,
+  }
+}
+
 /** Run the summarizer and frame its replacement checkpoint. */
 async function summarizeCompaction(
   dependencies: RegionDependencies,
@@ -394,17 +518,40 @@ async function summarizeCompaction(
   signal?: AbortSignal,
 ): Promise<SummarizedCompaction> {
   let summaryResult: SummaryResult
+  let summarizationInput = prepared.input
+  let excerptRetries = 0
   for (;;) {
     signal?.throwIfAborted()
     try {
-      summaryResult = await dependencies.summarize(prepared.input, agent, signal)
+      summaryResult = await dependencies.summarize(summarizationInput, agent, signal)
       break
     } catch (error: unknown) {
       if (signal?.aborted === true) throw error
       assertStable(dependencies, agent.session, prepared)
-      if (!dependencies.recover(error, agent, prepared.shadowedSeqs, signal)) throw error
-      prepared = prepareCompaction(dependencies, agent.session,
-        validateSurfaceRegion(agent.session, prepared.start, prepared.end))
+      if (dependencies.recover(error, agent, prepared.shadowedSeqs, signal)) {
+        prepared = prepareCompaction(dependencies, agent.session,
+          validateSurfaceRegion(agent.session, prepared.start, prepared.end))
+        summarizationInput = prepared.input
+        excerptRetries = 0
+        continue
+      }
+      if (!isContextWindowExceeded(error)) throw error
+      const shorterEnd = selectShorterBalancedEnd(agent.session, prepared)
+      if (shorterEnd !== null) {
+        prepared = prepareCompaction(dependencies, agent.session,
+          validateSurfaceRegion(agent.session, prepared.start, shorterEnd))
+        summarizationInput = prepared.input
+        excerptRetries = 0
+        continue
+      }
+      if (excerptRetries >= MAX_EXCERPT_RETRIES) throw error
+      const currentChars = countNonSystemTextChars(summarizationInput.messages)
+      if (currentChars <= MIN_EXCERPT_CHARS) throw error
+      const nextBudget = Math.max(MIN_EXCERPT_CHARS, Math.floor(currentChars / 2))
+      const truncated = truncateSummarizationInput(summarizationInput, nextBudget)
+      if (truncated === null) throw error
+      summarizationInput = truncated
+      excerptRetries += 1
     }
   }
   const checkpointMessage = createUserMessage({
