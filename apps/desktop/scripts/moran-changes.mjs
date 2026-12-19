@@ -136,4 +136,5 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'fix', title: '스킬 카탈로그에 전체 크기 상한을 두어 새 대화 첫 턴의 컨텍스트 폭증을 방지' },
   { kind: 'fix', title: '컨텍스트 초과로 압축이 교착되지 않도록 /compact 사전 가지치기·범위 축소 복구·프리셋 임계치를 개선' },
   { kind: 'fix', title: '모델 전환 압축 실패 시 이전 모델로 선택기를 자동 복원하고 한국어 안내 문구를 표시' },
+  { kind: 'feature', title: '새 대화의 기본 권한 모드를 전체 권한(Full Access)으로 설정' },
 ])
