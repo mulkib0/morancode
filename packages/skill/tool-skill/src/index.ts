@@ -26,6 +26,7 @@ export const name = 'tool-skill'
 export const inject = ['agents', 'tools', 'skills', 'workingDirectory']
 
 const DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH = 500
+const DEFAULT_CATALOG_MAX_CHARS = 32_768
 /**
  * Durable provider and item records for one published session skill catalog. The catalog is a
  * `catalog`-form context, so it records the entries it published beside the
@@ -39,6 +40,8 @@ export interface SkillCatalogSource {
   readonly update?: true
   /** Some discovery failed; entries contain only skills found in this observation. Absence means complete. */
   readonly incomplete?: true
+  /** Count of additional model-invocable skills omitted after reaching the catalog character budget. */
+  readonly omittedCount?: number
   /** Exactly the entries this message published, in catalog order. */
   readonly entries: readonly { readonly name: string; readonly description: string }[]
 }
@@ -64,11 +67,14 @@ function catalogSourceEntries(
 export interface Config {
   /** Maximum normalized description length rendered in the session catalog; minimum 3. */
   catalogDescriptionMaxLength?: number
+  /** Maximum total characters of rendered entry lines in the session catalog; minimum 64. */
+  catalogMaxChars?: number
 }
 
 /** Validate and default the model-facing skill catalog configuration. */
 export const Config: z<Config> = z.object({
   catalogDescriptionMaxLength: z.number().default(DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH),
+  catalogMaxChars: z.number().default(DEFAULT_CATALOG_MAX_CHARS),
 })
 
 /**
@@ -80,6 +86,8 @@ export const Config: z<Config> = z.object({
 export function apply(ctx: Context, config: Config = {}): void {
   const catalogDescriptionMaxLength = config.catalogDescriptionMaxLength ?? DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH
   assertPositiveInteger('catalogDescriptionMaxLength', catalogDescriptionMaxLength, 3)
+  const catalogMaxChars = config.catalogMaxChars ?? DEFAULT_CATALOG_MAX_CHARS
+  assertPositiveInteger('catalogMaxChars', catalogMaxChars, 64)
 
   const skillTool = defineTool({
     name: 'skill',
@@ -227,9 +235,12 @@ export function apply(ctx: Context, config: Config = {}): void {
       : { skills: [], complete: true }
     signal.throwIfAborted()
     const skills = snapshot.skills.filter(isModelInvocable)
-    const entries = catalogSourceEntries(skills, catalogDescriptionMaxLength)
+    const { entries, omittedCount } = budgetCatalogEntries(
+      catalogSourceEntries(skills, catalogDescriptionMaxLength),
+      catalogMaxChars,
+    )
     const incomplete = !snapshot.complete
-    const digest = digestCatalogEntries(entries, incomplete)
+    const digest = digestCatalogEntries(entries, incomplete, omittedCount)
     const history = catalogHistory(agent)
     const existing = catalogMessage(decision.messages)
     if (history.visibleDigest === digest) {
@@ -237,15 +248,18 @@ export function apply(ctx: Context, config: Config = {}): void {
         ? decision
         : { ...decision, messages: decision.messages.filter(message => message.id !== existing.message.id) }
     }
-    if (existing !== undefined && digestCatalogEntries(existing.entries, existing.incomplete) === digest) return decision
+    if (existing !== undefined
+      && digestCatalogEntries(existing.entries, existing.incomplete, existing.omittedCount) === digest) {
+      return decision
+    }
     if (!history.published && skills.length === 0 && !incomplete) {
       return existing === undefined
         ? decision
         : { ...decision, messages: decision.messages.filter(message => message.id !== existing.message.id) }
     }
     const catalog = history.published
-      ? renderCatalogUpdate(entries, incomplete)
-      : renderCatalogMessage(entries, incomplete)
+      ? renderCatalogUpdate(entries, incomplete, omittedCount)
+      : renderCatalogMessage(entries, incomplete, omittedCount)
     return {
       ...decision,
       messages: existing === undefined
@@ -255,7 +269,11 @@ export function apply(ctx: Context, config: Config = {}): void {
   })
 }
 
-function renderCatalogMessage(entries: SkillCatalogSource['entries'], incomplete: boolean): UserMessage {
+function renderCatalogMessage(
+  entries: SkillCatalogSource['entries'],
+  incomplete: boolean,
+  omittedCount: number,
+): UserMessage {
   return createUserMessage({
     content: [{
       type: 'text',
@@ -269,6 +287,7 @@ function renderCatalogMessage(entries: SkillCatalogSource['entries'], incomplete
         ...renderCatalogEntries(entries),
         '</available_skills>',
         '',
+        ...omittedCount > 0 ? [omittedCatalogNotice(omittedCount), ''] : [],
         ...incomplete ? [incompleteCatalogNotice(), ''] : [],
         entries.length === 0
           ? 'Wait for an updated catalog before calling the `skill` tool. Do not infer skill instructions from an empty catalog.'
@@ -281,12 +300,17 @@ function renderCatalogMessage(entries: SkillCatalogSource['entries'], incomplete
       kind: 'skill-catalog',
       form: 'catalog',
       entries,
+      ...omittedCount > 0 ? { omittedCount } : {},
       ...incomplete ? { incomplete: true } : {},
     },
   })
 }
 
-function renderCatalogUpdate(entries: SkillCatalogSource['entries'], incomplete: boolean): UserMessage {
+function renderCatalogUpdate(
+  entries: SkillCatalogSource['entries'],
+  incomplete: boolean,
+  omittedCount: number,
+): UserMessage {
   const availability = entries.length === 0
     ? [
       incomplete
@@ -311,6 +335,7 @@ function renderCatalogUpdate(entries: SkillCatalogSource['entries'], incomplete:
         ...renderCatalogEntries(entries),
         '</available_skills>',
         '',
+        ...omittedCount > 0 ? [omittedCatalogNotice(omittedCount), ''] : [],
         ...incomplete ? [incompleteCatalogNotice(), ''] : [],
         ...availability,
         '</system-reminder>',
@@ -321,6 +346,7 @@ function renderCatalogUpdate(entries: SkillCatalogSource['entries'], incomplete:
       form: 'catalog',
       update: true,
       entries,
+      ...omittedCount > 0 ? { omittedCount } : {},
       ...incomplete ? { incomplete: true } : {},
     },
   })
@@ -330,6 +356,31 @@ function incompleteCatalogNotice(): string {
   return 'Some skills could not be checked. Only confirmed skills are listed; a lower-priority definition of the same name may be selected when a preferred source is unavailable. Discovery will be retried on the next request.'
 }
 
+function omittedCatalogNotice(omittedCount: number): string {
+  const verb = omittedCount === 1 ? 'skill was' : 'skills were'
+  return `${omittedCount} additional ${verb} omitted to stay within the catalog size budget. You can still load any known skill by exact name with the \`skill\` tool, or the user can invoke it with \`/<name>\`.`
+}
+
+function formatCatalogEntry(entry: SkillCatalogSource['entries'][number]): string {
+  return `- \`${entry.name}\`: ${escapeText(entry.description)}`
+}
+
+function budgetCatalogEntries(
+  allEntries: SkillCatalogSource['entries'],
+  maxChars: number,
+): { entries: SkillCatalogSource['entries']; omittedCount: number } {
+  const kept: { readonly name: string; readonly description: string }[] = []
+  let usedChars = 0
+  for (const entry of allEntries) {
+    const lineLength = formatCatalogEntry(entry).length
+    const added = kept.length === 0 ? lineLength : lineLength + 1
+    if (kept.length > 0 && usedChars + added > maxChars) break
+    kept.push(entry)
+    usedChars += added
+  }
+  return { entries: kept, omittedCount: allEntries.length - kept.length }
+}
+
 /**
  * Model-facing catalog lines, projected from the same entries the source records.
  * The pseudo-XML escaping belongs to this frame, not to the published fact, so it
@@ -337,21 +388,32 @@ function incompleteCatalogNotice(): string {
  * no escapable character.
  */
 function renderCatalogEntries(entries: SkillCatalogSource['entries']): string[] {
-  return entries.map(entry => `- \`${entry.name}\`: ${escapeText(entry.description)}`)
+  return entries.map(formatCatalogEntry)
 }
 
 /**
- * Catalog identity includes durable entries and completeness so recovery clears
- * a discovery warning even when the entries are unchanged.
+ * Catalog identity includes durable entries, omitted count, and completeness so
+ * recovery clears a discovery warning even when the entries are unchanged.
  */
-function digestCatalogEntries(entries: SkillCatalogSource['entries'], incomplete = false): string {
+function digestCatalogEntries(
+  entries: SkillCatalogSource['entries'],
+  incomplete = false,
+  omittedCount = 0,
+): string {
   // JSON per entry rather than a separator character: every separator is itself
   // a legal description character, so only quoting makes the boundary exact.
   const canonical = entries.map(entry => JSON.stringify([entry.name, entry.description])).join('\n')
   return createHash('sha256')
     .update(incomplete ? 'incomplete\n' : '')
+    .update(omittedCount > 0 ? `omitted:${omittedCount}\n` : '')
     .update(canonical)
     .digest('hex')
+}
+
+function readOmittedCount(source: unknown): number {
+  if (typeof source !== 'object' || source === null || !('omittedCount' in source)) return 0
+  const { omittedCount } = source
+  return typeof omittedCount === 'number' && Number.isInteger(omittedCount) && omittedCount > 0 ? omittedCount : 0
 }
 
 /**
@@ -390,7 +452,11 @@ function catalogHistory(agent: Agent): { visibleDigest?: string; published: bool
     if (event.type !== 'user/message' || event.data.source.kind !== 'skill-catalog') continue
     const entries = readCatalogEntries(event.data.source)
     if (entries === undefined) continue
-    const digest = digestCatalogEntries(entries, event.data.source.incomplete === true)
+    const digest = digestCatalogEntries(
+      entries,
+      event.data.source.incomplete === true,
+      readOmittedCount(event.data.source),
+    )
     published = true
     if (visible.has(event.seq)) return { visibleDigest: digest, published }
   }
@@ -399,11 +465,23 @@ function catalogHistory(agent: Agent): { visibleDigest?: string; published: bool
 
 function catalogMessage(
   messages: readonly UserMessage[],
-): { message: UserMessage; entries: SkillCatalogSource['entries']; incomplete: boolean } | undefined {
+): {
+  message: UserMessage
+  entries: SkillCatalogSource['entries']
+  incomplete: boolean
+  omittedCount: number
+} | undefined {
   for (const message of messages) {
     if (message.source.kind !== 'skill-catalog') continue
     const entries = readCatalogEntries(message.source)
-    if (entries !== undefined) return { message, entries, incomplete: message.source.incomplete === true }
+    if (entries !== undefined) {
+      return {
+        message,
+        entries,
+        incomplete: message.source.incomplete === true,
+        omittedCount: readOmittedCount(message.source),
+      }
+    }
   }
   return undefined
 }
