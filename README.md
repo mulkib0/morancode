@@ -1,4 +1,4 @@
-# MoRanCode
+![MoRanCode — 바이브코딩 첫걸음. 모모가 구름 위 마을을 바라보며 노트북을 펼칩니다.](docs/assets/morancode-cloud.webp)
 
 MoRanCode는 **바이브코딩을 처음 접하는 사람**이 AI와 대화하며 첫 웹앱을 만들도록 돕습니다. 원하는 기능을 한 문장으로 설명하고, 결과를 직접 실행해 보며 고칠 점을 찾아보세요.
 
