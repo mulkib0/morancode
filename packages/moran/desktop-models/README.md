@@ -10,6 +10,7 @@ MoRanCode Desktop의 모델 프로바이더(행 `moran-models`, Host 쪽), 계�
 - 레이어는 플러그인 관리(`plugin-manager`, `ui-plugin-manager`, `ui-settings-plugins`), 설정의 모델 탭(`ui-settings-models`), 다른 모델 제공자(`llm-pi-ai`)를 켜 둔다. 플러그인을 설치하거나 다른 제공자를 더하면 그쪽 주소(npm 레지스트리, 제공자 API)로 나간다.
 - 로그인 없이 연 실행(`MORAN_DESKTOP_LOCAL=1`, Desktop 셸이 정한다)에서는 레이어가 `moran-models` 행을 끄고 `session-title-llm`의 `provider`·`model`을 비운다. 그 실행의 모델은 설정의 모델 탭에서 더한 제공자뿐이다.
 - 레이어의 `workspace-controller` 행은 환경 변수 `MORAN_DOCUMENTS_DIR`가 있으면 그것을 문서 폴더로 쓴다(Desktop이 OS 문서 폴더를 넣고, 격리 실행은 자기 폴더를 넣는다). 없으면 Host가 OS 문서 폴더를 찾고, 기본 작업 폴더는 `<문서>/MoRanCode/my-workspace`다.
+- 레이어의 `sandbox-policy`·`approval` 행은 환경 변수 `DSH_PERMISSION_MODE`가 없을 때 새 대화 기본 권한을 `danger-full-access`(전체 권한, 승인 정책 `never`)로 둔다. `permission` 행은 덮지 않으므로 설정 › 일반 › 권한에서 바꾼 기본값 저장이 그대로 된다.
 - 호출: `POST /api/cli/chat/completions`(`stream: true`, `stream_options.include_usage`, `session_id`). 글·추론(`reasoning_content`/`reasoning`)·도구 호출 조각·사용량·끝난 까닭을 MoRanCode 청크로 바꾼다.
 - 첫 목록을 받으면 저장된 기본 모델이 `moran`이 아닐 때 `basic`(없으면 `ultrafast`, 없으면 첫 것)으로 한 번 저장하고 `llm/models-updated`를 다시 보낸다. 연수 코드 계정은 `ultrafast`·`superfast`·`deep`만 받으므로 가벼운 `ultrafast`가 기본이다.
 
