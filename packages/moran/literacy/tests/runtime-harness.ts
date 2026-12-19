@@ -20,6 +20,8 @@ import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-test
 import AgentPresets from '@deepseek-ai/dsh-agent-preset-registry'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import PermissionPresetService from '@deepseek-ai/dsh-permission-presets'
+import type { SandboxMode } from '@deepseek-ai/dsh-sandbox'
 import SandboxPolicy from '@deepseek-ai/dsh-sandbox-policy'
 import SessionTitle from '@deepseek-ai/dsh-session-title'
 import * as FirstPromptTitle from '@deepseek-ai/dsh-session-title-first-prompt-llm'
@@ -66,6 +68,8 @@ export interface HarnessOptions {
   readonly installed?: readonly string[]
   /** 세션 제목 서비스와 앱 기본 제목 생성 제공자(첫 말 LLM, `packages/bundle/base/cordis.patch.yml`의 설정)를 올릴지. */
   readonly title?: boolean
+  /** 권한 프리셋 서비스(`danger-full-access` 기본값)를 함께 올릴지. 특정 기본 프리셋 이름을 직접 넘길 수도 있다. */
+  readonly permissionPresets?: boolean | SandboxMode
   /** Loader를 올리기 전에 할 일(예: 사본 미리 두기). */
   readonly before?: (paths: { studentRoot: string; teacherRoot: string }) => Promise<void>
 }
@@ -106,7 +110,21 @@ export async function bootRuntime(options: HarnessOptions = {}): Promise<Runtime
   await ctx.plugin(AgentLoop, { agents: [] })
   await ctx.plugin(AgentPresets, { default: 'standard' })
   ctx.provide('web', { searchReady: () => true, fetchReady: () => true } as never)
-  for (const service of ['shell', 'shellEnv']) ctx.provide(service, {} as never)
+  const presetOption = options.permissionPresets
+  const mountPermissions = presetOption !== undefined && presetOption !== false
+  ctx.provide('shell', (mountPermissions ? { sandboxMode: 'danger-full-access' } : {}) as never)
+  ctx.provide('shellEnv', {} as never)
+  if (mountPermissions) {
+    ctx.provide('approval', { config: { policy: 'never' } } as never)
+    await ctx.plugin(PermissionPresetService, {
+      presets: {
+        'read-only': { sandbox: 'read-only', approval: 'ask' },
+        'workspace-write': { sandbox: 'workspace-write', approval: 'ask' },
+        'danger-full-access': { sandbox: 'danger-full-access', approval: 'never' },
+      },
+      ...(typeof presetOption === 'string' ? { defaultPreset: presetOption } : {}),
+    })
+  }
   const adapter = new MockAdapter(options.script ?? [])
   ctx.llm.registerAdapter(['moran'], adapter)
   if (options.title === true) {

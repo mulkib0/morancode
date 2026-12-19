@@ -12,6 +12,7 @@ import type { PresetDefinition } from '@deepseek-ai/dsh-agent-preset-registry'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
 import type { SandboxMode } from '@deepseek-ai/dsh-sandbox'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
+import type {} from '@deepseek-ai/dsh-permission-presets'
 import type { Session, SessionEvent, SessionEventMap } from '@deepseek-ai/dsh-session'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-session-title'
@@ -290,7 +291,15 @@ export class LessonRuntime extends TypertRemoteService {
     agent.session.append('literacy/lesson-bound', binding)
     await this.ctx.agentPresets.lock(agent, preset.id)
     agent.model.lock(binding.locks.model)
-    this.ctx.sandboxPolicy.setCeiling(agent.session, binding.locks.ceiling satisfies SandboxMode)
+    const ceiling: SandboxMode = binding.locks.ceiling
+    this.ctx.sandboxPolicy.setCeiling(agent.session, ceiling)
+    // 기본 권한이 전체 권한(danger-full-access)일 때 상한만 걸면 approval/policy가 never로 남아 프리셋이 custom으로 풀린다.
+    // 상한 적용 뒤 실제 샌드박스 모드에 맞는 프리셋을 맞춰 승인 정책을 일치시키되, 상한보다 더 좁은 사용자 기본값(read-only 등)은 넓히지 않는다.
+    const permissions = this.ctx.get('permissionPresets')
+    if (permissions !== undefined) {
+      const effectiveMode = this.ctx.sandboxPolicy.resolve({ session: agent.session }).mode
+      if (permissions.names.includes(effectiveMode)) permissions.set(agent.session, effectiveMode)
+    }
     // 명시 제목은 첫 말 전에 고정해야 자동 제목 생성(학생 말을 싣는 모델 요청)이 시작되지 않는다.
     this.ctx.get('sessionTitle')?.rename(agent.session, testTitle ?? lessonTitleOf(bundle.manifest, period))
     this.armIdle(agent.session)
