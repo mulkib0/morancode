@@ -143,7 +143,7 @@ export function buildLessonPreset(input: LessonPresetInput): PresetDefinition {
     config: [{
       id: 'compaction-basic',
       name: '@deepseek-ai/dsh-compaction-basic',
-      config: { headroomTokens: 24_576, maxTokens: 16_384 },
+      config: { headroomTokens: 24_576, maxTokens: 16_384, compactionRetries: 3, maxOverflowRetries: 3 },
     }],
   })
   return {

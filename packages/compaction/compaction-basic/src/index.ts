@@ -11,6 +11,8 @@ import type { CompactionResult, CompactionTrigger } from '@deepseek-ai/dsh-compa
 import type { EpochHeader, Session, SessionSeq } from '@deepseek-ai/dsh-session'
 import { CONTEXT_WINDOW_EXCEEDED_CODE, LlmError } from '@deepseek-ai/dsh-llm'
 import type { LlmCallConfig } from '@deepseek-ai/dsh-llm'
+import { estimateToolsTokens } from '@deepseek-ai/dsh-token-meter/estimate'
+import type { TokenMeasurement } from '@deepseek-ai/dsh-token-meter'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
 import type { CommandId } from '@deepseek-ai/dsh-commands/brand'
@@ -25,7 +27,10 @@ import {
 import {
   assertNoActiveCompaction,
   compactSurfaceRegion,
+  rangeTokens,
   selectCompactableRange,
+  selectWholeBalancedRange,
+  SummaryNotSmallerError,
 } from './region.ts'
 import { summarizeWithLlm } from './summarizer.ts'
 import type { SummarizationInput, SummaryResult } from './summarizer.ts'
@@ -44,6 +49,24 @@ export type {
   ResolvedRetention,
   ResolvedTargetPolicy,
 } from './types.ts'
+
+/** Minimum non-system span size before emergency whole-surface compaction is attempted. */
+const MIN_EMERGENCY_COMPACT_TOKENS = 1_024
+
+/** Format heuristic system/tools/messages shares for pressure-failure diagnostics. */
+function formatPressureBreakdown(
+  session: Session,
+  measurement: TokenMeasurement,
+  header: EpochHeader,
+): string {
+  const firstSeq = session.surface.nodes[0]
+  // oxlint-disable-next-line typescript/no-deprecated -- existing Session history read matching region.ts
+  const hasSystemHead = firstSeq !== undefined && session.eventAt(firstSeq)?.type === 'system/message'
+  const systemTokens = hasSystemHead ? (measurement.nodes[0]?.tokens ?? 0) : 0
+  const messageTokens = Math.max(0, measurement.surfaceTokens - systemTokens)
+  const toolsTokens = estimateToolsTokens(header)
+  return `system ~${systemTokens}, tools ~${toolsTokens}, messages ~${messageTokens}`
+}
 
 /** Resolve the exact provider/model durably routed for the latest request. */
 function routedTarget(
@@ -303,8 +326,25 @@ export class BasicCompactionEngine extends CompactionEngine {
         this.ctx.get('toolResultPruner')?.pruneSession(agent.session)
         const measurement = this.ctx.tokenMeter.measure(agent.session)
         const range = selectCompactableRange(agent.session, measurement, 0)
-        if (range === null) return null
-        return this.compactRegion(range.start, range.end, agent, signal)
+        if (range !== null) {
+          try {
+            return await this.compactRegion(range.start, range.end, agent, signal)
+          } catch (error: unknown) {
+            if (!(error instanceof SummaryNotSmallerError)) throw error
+            const fullRange = selectWholeBalancedRange(
+              agent.session,
+              this.ctx.tokenMeter.measure(agent.session),
+              MIN_EMERGENCY_COMPACT_TOKENS,
+            )
+            if (fullRange === null || (fullRange.start === range.start && fullRange.end === range.end)) {
+              throw error
+            }
+            return this.compactRegion(fullRange.start, fullRange.end, agent, signal)
+          }
+        }
+        const fullRange = selectWholeBalancedRange(agent.session, measurement, MIN_EMERGENCY_COMPACT_TOKENS)
+        if (fullRange === null) return null
+        return this.compactRegion(fullRange.start, fullRange.end, agent, signal)
       }
       /* v8 ignore next -- closed-union exhaustiveness guard */
       default:
@@ -351,22 +391,59 @@ export class BasicCompactionEngine extends CompactionEngine {
 
     let result: CompactionResult | null = null
     for (let attempt = 0; attempt <= spec.compactionRetries; attempt += 1) {
-      const range = selectCompactableRange(agent.session, measurement, spec.retainTokens)
+      let relaxedToZero = false
+      let range = selectCompactableRange(agent.session, measurement, spec.retainTokens)
+      // When an oversized earlier span straddles `retainTokens` so keeping the
+      // recent tail absorbs it into the retained suffix, relax retention to 0
+      // as long as the compactable prefix itself is substantial.
+      if (range === null && spec.retainTokens > 0) {
+        const relaxed = selectCompactableRange(agent.session, measurement, 0)
+        if (relaxed !== null) {
+          const prefixTokens = rangeTokens(measurement, relaxed.start, relaxed.end)
+          if (prefixTokens > spec.retainTokens
+            || (requireBelowThreshold && prefixTokens >= MIN_EMERGENCY_COMPACT_TOKENS)) {
+            range = relaxed
+            relaxedToZero = true
+          }
+        }
+      }
       if (range === null) {
         if (result === null && !requireBelowThreshold) return null
+        const breakdown = formatPressureBreakdown(agent.session, measurement, header)
         throw new Error(
           'no safe compaction range can reduce context below threshold '
-          + `(${measurement.totalTokens} estimated tokens >= threshold ${spec.thresholdTokens})`,
+          + `(${measurement.totalTokens} estimated tokens >= threshold ${spec.thresholdTokens}; ${breakdown})`,
         )
       }
-      result = await this.compactRegion(range.start, range.end, agent, signal)
+      try {
+        result = await this.compactRegion(range.start, range.end, agent, signal)
+      } catch (error: unknown) {
+        if (error instanceof SummaryNotSmallerError && !relaxedToZero && spec.retainTokens > 0) {
+          const refreshed = meter.measure(agent.session, header)
+          const relaxed = selectCompactableRange(agent.session, refreshed, 0)
+          if (relaxed !== null && (relaxed.start !== range.start || relaxed.end !== range.end)) {
+            const prefixTokens = rangeTokens(refreshed, relaxed.start, relaxed.end)
+            if (prefixTokens > spec.retainTokens
+              || (requireBelowThreshold && prefixTokens >= MIN_EMERGENCY_COMPACT_TOKENS)) {
+              result = await this.compactRegion(relaxed.start, relaxed.end, agent, signal)
+            } else {
+              throw error
+            }
+          } else {
+            throw error
+          }
+        } else {
+          throw error
+        }
+      }
       measurement = meter.measure(agent.session, header)
       if (measurement.totalTokens < spec.thresholdTokens) return result
     }
 
+    const breakdown = formatPressureBreakdown(agent.session, measurement, header)
     throw new Error(
       `compaction still above threshold after ${spec.compactionRetries + 1} compaction attempts `
-      + `(${measurement.totalTokens} estimated tokens >= threshold ${spec.thresholdTokens})`,
+      + `(${measurement.totalTokens} estimated tokens >= threshold ${spec.thresholdTokens}; ${breakdown})`,
     )
   }
 
@@ -413,31 +490,50 @@ export class BasicCompactionEngine extends CompactionEngine {
     try {
       return agent.runMaintenance(async (agentSignal) => {
         const operationSignal = AbortSignal.any([agentSignal, signal])
+        const compactSpan = (start: SessionSeq, end: SessionSeq): Promise<CompactionResult> => compactSurfaceRegion(
+          this.regionDependencies(),
+          agent.session,
+          start,
+          end,
+          agent,
+          {
+            owner: null,
+            stability: 'selected-span',
+            ...sourceCommandId === undefined ? {} : { sourceCommandId },
+            flush: async () => {
+              await this.ctx.sessions.flush(agent.session)
+            },
+          },
+          operationSignal,
+        )
         try {
           operationSignal.throwIfAborted()
           this.ctx.get('toolResultPruner')?.pruneSession(agent.session)
-          const range = selectCompactableRange(
-            agent.session,
-            this.ctx.tokenMeter.measure(agent.session),
-            0,
-          )
-          if (range === null) return null
-          return await compactSurfaceRegion(
-            this.regionDependencies(),
-            agent.session,
-            range.start,
-            range.end,
-            agent,
-            {
-              owner: null,
-              stability: 'selected-span',
-              ...sourceCommandId === undefined ? {} : { sourceCommandId },
-              flush: async () => {
-                await this.ctx.sessions.flush(agent.session)
-              },
-            },
-            operationSignal,
-          )
+          const measurement = this.ctx.tokenMeter.measure(agent.session)
+          const range = selectCompactableRange(agent.session, measurement, 0)
+          if (range !== null) {
+            try {
+              return await compactSpan(range.start, range.end)
+            } catch (error: unknown) {
+              if (!(error instanceof ManualCompactionError)
+                || error.code !== 'summary'
+                || !(error.cause instanceof SummaryNotSmallerError)) {
+                throw error
+              }
+              const fullRange = selectWholeBalancedRange(
+                agent.session,
+                this.ctx.tokenMeter.measure(agent.session),
+                MIN_EMERGENCY_COMPACT_TOKENS,
+              )
+              if (fullRange === null || (fullRange.start === range.start && fullRange.end === range.end)) {
+                throw error
+              }
+              return await compactSpan(fullRange.start, fullRange.end)
+            }
+          }
+          const fullRange = selectWholeBalancedRange(agent.session, measurement, MIN_EMERGENCY_COMPACT_TOKENS)
+          if (fullRange === null) return null
+          return await compactSpan(fullRange.start, fullRange.end)
         } catch (error: unknown) {
           if (agentSignal.aborted && operationSignal.reason === agentSignal.reason) {
             throw new ManualCompactionError(

@@ -5,7 +5,7 @@
  * @module @morancode/desktop-models/adapter
  */
 
-import { APP_IDENTITY, attributionHeaders, LlmAdapter, LlmError } from '@deepseek-ai/dsh-llm'
+import { APP_IDENTITY, attributionHeaders, CONTEXT_WINDOW_EXCEEDED_CODE, LlmAdapter, LlmError } from '@deepseek-ai/dsh-llm'
 import type {
   AppIdentity, GenerateOptions, LlmModelInfo, LlmProviderInfo, LlmResolvedModelInfo, PreparedAdapterCall, StreamChunk,
 } from '@deepseek-ai/dsh-llm'
@@ -19,6 +19,7 @@ import type { MoranCredentials } from './credentials.ts'
 import { gatewayError, MESSAGES, transportError } from './errors.ts'
 import { sseData, toStreamChunks } from './stream.ts'
 import { toWireRequest } from './wire.ts'
+import type { WireMessage, WireRequest } from './wire.ts'
 
 /** 이 어댑터가 맡는 프로바이더 라우트. */
 export const MORAN_PROVIDER = 'moran'
@@ -71,6 +72,9 @@ export function requestHeaders(token: string): Record<string, string> {
   }
 }
 
+/** 비-JSON 오류 응답에서 분류 보조용으로 보존하는 최대 문자 수. */
+const MAX_RAW_ERROR_TEXT_CHARS = 1_024
+
 async function readJson(response: Response): Promise<unknown> {
   try {
     return await response.json()
@@ -78,6 +82,64 @@ async function readJson(response: Response): Promise<unknown> {
     // 본문이 JSON이 아니면 상태 코드만으로 분류한다.
     return undefined
   }
+}
+
+function parseErrorPayload(text: string): { readonly body: unknown; readonly rawText?: string } {
+  try {
+    return { body: JSON.parse(text) }
+  } catch {
+    const trimmed = text.trim()
+    return trimmed === '' ? { body: undefined } : { body: undefined, rawText: trimmed.slice(0, MAX_RAW_ERROR_TEXT_CHARS) }
+  }
+}
+
+function wireMessageChars(message: WireMessage): number {
+  let total = message.content?.length ?? 0
+  if (message.role === 'assistant') {
+    total += message.reasoning_content?.length ?? 0
+    for (const call of message.tool_calls ?? []) {
+      total += call.function.name.length + call.function.arguments.length
+    }
+  }
+  return total
+}
+
+/** 민감 본문 없이 컨텍스트 초과 원인 진단용 크기 요약만 기록한다. */
+function logContextOverflowDiagnostics(
+  body: WireRequest,
+  payloadBytes: number,
+  status: number | 'stream',
+  requestId: string | undefined,
+): void {
+  let systemChars = 0
+  let nonSystemMessageChars = 0
+  let largestMessageRole: WireMessage['role'] | 'none' = 'none'
+  let largestMessageChars = 0
+  for (const message of body.messages) {
+    const chars = wireMessageChars(message)
+    if (message.role === 'system') systemChars += chars
+    else nonSystemMessageChars += chars
+    if (chars > largestMessageChars) {
+      largestMessageChars = chars
+      largestMessageRole = message.role
+    }
+  }
+  const toolsCount = body.tools?.length ?? 0
+  const toolsChars = toolsCount === 0 ? 0 : JSON.stringify(body.tools).length
+  console.warn('[moran-models] context window exceeded', {
+    model: body.model,
+    status,
+    ...requestId === undefined ? {} : { requestId },
+    bodyBytes: payloadBytes,
+    messageCount: body.messages.length,
+    systemChars,
+    nonSystemMessageChars,
+    largestMessageRole,
+    largestMessageChars,
+    toolsCount,
+    toolsChars,
+    ...body.max_tokens === undefined ? {} : { maxTokens: body.max_tokens },
+  })
 }
 
 /** MoRan 게이트웨이 어댑터. */
@@ -215,12 +277,14 @@ export class MoranAdapter extends LlmAdapter {
     if (this.options.fixture) throw new LlmError(MESSAGES.fixtureCall, 'MODEL_UNSUPPORTED')
     const { token, origin } = await this.credentials()
     const body = toWireRequest(options, aliasFor(aliases, options.model)?.alias ?? options.model)
+    const payload = JSON.stringify(body)
+    const payloadBytes = Buffer.byteLength(payload, 'utf8')
     let response: Response
     try {
       response = await this.fetchImpl(`${origin}/api/cli/chat/completions`, {
         method: 'POST',
         headers: { ...requestHeaders(token), 'content-type': 'application/json', accept: 'text/event-stream' },
-        body: JSON.stringify(body),
+        body: payload,
         ...options.signal === undefined ? {} : { signal: options.signal },
       })
     } catch {
@@ -228,8 +292,12 @@ export class MoranAdapter extends LlmAdapter {
       throw transportError(origin, options.signal)
     }
     if (!response.ok) {
-      const error = gatewayError('chat', response.status, await readJson(response), token, response.headers)
+      const { body: errorBody, rawText } = parseErrorPayload(await response.text().catch(() => ''))
+      const error = gatewayError('chat', response.status, errorBody, token, response.headers, rawText)
       if (error.code === 'ACCOUNT_TOKEN_INVALID') this.invalidate()
+      if (error.code === CONTEXT_WINDOW_EXCEEDED_CODE) {
+        logContextOverflowDiagnostics(body, payloadBytes, response.status, error.failure.requestId)
+      }
       throw error
     }
     if (response.body === null) throw new LlmError(MESSAGES.streamClosed, 'STREAM_CLOSED')
@@ -237,7 +305,12 @@ export class MoranAdapter extends LlmAdapter {
       yield* toStreamChunks(sseData(response.body), token)
     } catch (error) {
       if (options.signal?.aborted === true) throw new LlmError(MESSAGES.aborted, 'ABORTED')
-      if (error instanceof LlmError) throw error
+      if (error instanceof LlmError) {
+        if (error.code === CONTEXT_WINDOW_EXCEEDED_CODE) {
+          logContextOverflowDiagnostics(body, payloadBytes, 'stream', error.failure.requestId)
+        }
+        throw error
+      }
       throw new LlmError(MESSAGES.streamFailed, 'TRANSPORT')
     }
   }

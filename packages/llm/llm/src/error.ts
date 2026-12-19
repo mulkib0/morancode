@@ -131,6 +131,17 @@ const EXCEEDS_MODEL_CONTEXT = new RegExp(
   'i',
 )
 
+/** Structured codes naming an input/prompt size overflow across providers. */
+const STRUCTURED_INPUT_OVERFLOW = /(?:^|[^a-z0-9])(?:prompt|input)[_-]too[_-](?:long|large)(?:$|[^a-z0-9])/i
+
+/** Anthropic/Gemini style explicit token-count limit errors (never rate-limit TPM). */
+const PROMPT_TOKEN_LIMIT_EXCEEDED = new RegExp(
+  String.raw`(?:\b(?:prompt|input|request|messages?)\s+(?:is\s+|are\s+)?too\s+(?:long|large)\s*:\s*\d+\s+tokens?\s*>\s*\d+)`
+  + String.raw`|(?:\b(?:input|prompt)\s+token\s+count\b.{0,40}\bexceed(?:s|ed)?\b.{0,40}\b(?:maximum|max)\b)`
+  + String.raw`|(?:\b(?:prompt|input|messages?)\b.{0,30}\bexceed(?:s|ed)?\b.{0,40}\b(?:maximum|max)(?:\s+number\s+of)?(?:\s+input)?\s+tokens?\b)`,
+  'i',
+)
+
 /**
  * Recognize the context-overflow wording used by OpenAI-compatible providers
  * and library adapters. Adapters pass all available provider code, type, and
@@ -140,6 +151,8 @@ const EXCEEDS_MODEL_CONTEXT = new RegExp(
  */
 export function isContextWindowExceededError(detail: string): boolean {
   return STRUCTURED_CONTEXT_OVERFLOW.test(detail)
+    || STRUCTURED_INPUT_OVERFLOW.test(detail)
+    || PROMPT_TOKEN_LIMIT_EXCEEDED.test(detail)
     || /\b(?:maximum|max)(?:\s+(?:allowed|supported))?\s+context\s+(?:length|window)\b/i.test(detail)
     || TOO_LARGE_FOR_CONTEXT.test(detail)
     || /\b(?:input|prompt|request)\s+(?:is\s+)?too\s+(?:long|large)\s+for\s+(?:this|the)\s+model\b/i.test(detail)

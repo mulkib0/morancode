@@ -9,14 +9,73 @@
 import type { ContentBlock, Message } from '@deepseek-ai/dsh-llm'
 import type { EpochHeader } from '@deepseek-ai/dsh-session'
 
-/** Fixed text-density estimate used until exact tokenization is needed. */
+/** Fixed ASCII text-density baseline used until exact tokenization is needed. */
 const CHARS_PER_TOKEN = 4
+
+/** Quarter-token weights per character class (`Math.ceil(units / 4)` tokens). */
+const ASCII_QUARTER_TOKENS = 1
+const NON_ASCII_QUARTER_TOKENS = 3
+const CJK_QUARTER_TOKENS = 4
+const HANGUL_QUARTER_TOKENS = 6
+const SURROGATE_PAIR_QUARTER_TOKENS = 6
 
 /** Per-block structural overhead for JSON framing and type tags. */
 const BLOCK_OVERHEAD = 4
 
 /** Role-field framing overhead added to every priced message. */
 export const ROLE_OVERHEAD = 4
+
+function isHangulCode(code: number): boolean {
+  return (code >= 0xac00 && code <= 0xd7af)
+    || (code >= 0x1100 && code <= 0x11ff)
+    || (code >= 0x3130 && code <= 0x318f)
+    || (code >= 0xa960 && code <= 0xa97f)
+    || (code >= 0xd7b0 && code <= 0xd7ff)
+}
+
+function isCjkCode(code: number): boolean {
+  return (code >= 0x4e00 && code <= 0x9fff)
+    || (code >= 0x3400 && code <= 0x4dbf)
+    || (code >= 0xf900 && code <= 0xfaff)
+    || (code >= 0x3000 && code <= 0x30ff)
+    || (code >= 0xff00 && code <= 0xffef)
+}
+
+function textQuarterTokens(text: string): number {
+  let quarterTokens = 0
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index)
+    if (code <= 0x7f) {
+      quarterTokens += ASCII_QUARTER_TOKENS
+    } else if (code >= 0xd800 && code <= 0xdbff
+      && index + 1 < text.length
+      && text.charCodeAt(index + 1) >= 0xdc00
+      && text.charCodeAt(index + 1) <= 0xdfff) {
+      quarterTokens += SURROGATE_PAIR_QUARTER_TOKENS
+      index += 1
+    } else if (isHangulCode(code)) {
+      quarterTokens += HANGUL_QUARTER_TOKENS
+    } else if (isCjkCode(code)) {
+      quarterTokens += CJK_QUARTER_TOKENS
+    } else {
+      quarterTokens += NON_ASCII_QUARTER_TOKENS
+    }
+  }
+  return quarterTokens
+}
+
+/**
+ * Heuristically price one string using script-aware token density.
+ * ASCII retains the 4-char/token baseline (`Math.ceil(length / 4)`), while
+ * Hangul (~1.5 tokens/char), CJK (~1.0 token/char), astral code points
+ * (~1.5 tokens), and other non-ASCII scripts (~0.75 tokens/char) avoid
+ * severe underestimation on Korean and multilingual conversations.
+ * @param text - UTF-16 string to price without mutation.
+ * @returns conservative heuristic token count.
+ */
+export function estimateTextTokens(text: string): number {
+  return Math.ceil(textQuarterTokens(text) / CHARS_PER_TOKEN)
+}
 
 /**
  * Structural JSON price of one block outside the typed pricing arms: the
@@ -29,13 +88,13 @@ export const ROLE_OVERHEAD = 4
 export function estimateStructuralBlock(block: ContentBlock): number {
   if (block.type === 'image') {
     const { offloaded: _offloaded, ...reference } = block
-    return BLOCK_OVERHEAD + Math.ceil(JSON.stringify(reference).length / CHARS_PER_TOKEN)
+    return BLOCK_OVERHEAD + estimateTextTokens(JSON.stringify(reference))
   }
-  return BLOCK_OVERHEAD + Math.ceil(JSON.stringify(block).length / CHARS_PER_TOKEN)
+  return BLOCK_OVERHEAD + estimateTextTokens(JSON.stringify(block))
 }
 
 /**
- * Price content blocks recursively under the fixed density heuristic.
+ * Price content blocks recursively under the script-aware density heuristic.
  * @param blocks - content blocks to price without mutation.
  * @returns heuristic tokens including per-block structural overhead.
  */
@@ -45,11 +104,11 @@ export function estimateContent(blocks: readonly ContentBlock[]): number {
     switch (block.type) {
       case 'text':
       case 'reasoning':
-        tokens += Math.ceil(block.text.length / CHARS_PER_TOKEN) + BLOCK_OVERHEAD
+        tokens += estimateTextTokens(block.text) + BLOCK_OVERHEAD
         break
       case 'tool-call':
-        tokens += Math.ceil(block.name.length / CHARS_PER_TOKEN)
-          + Math.ceil(block.arguments.length / CHARS_PER_TOKEN)
+        tokens += estimateTextTokens(block.name)
+          + estimateTextTokens(block.arguments)
           + BLOCK_OVERHEAD
         break
       default:
@@ -72,11 +131,11 @@ export function estimateContent(blocks: readonly ContentBlock[]): number {
  */
 export function estimateSystemMessage(message: Message): number {
   if (message.content.length === 0) return 0
-  let characters = 0
+  let quarterTokens = 0
   for (const block of message.content) {
-    characters += block.type === 'text' ? block.text.length : JSON.stringify(block).length
+    quarterTokens += textQuarterTokens(block.type === 'text' ? block.text : JSON.stringify(block))
   }
-  return Math.ceil(characters / CHARS_PER_TOKEN) + ROLE_OVERHEAD
+  return Math.ceil(quarterTokens / CHARS_PER_TOKEN) + ROLE_OVERHEAD
 }
 
 /**
@@ -98,5 +157,5 @@ export function estimateMessage(message: Message): number {
  */
 export function estimateToolsTokens(header: EpochHeader | undefined): number {
   if (header?.tools === undefined || header.tools.length === 0) return 0
-  return Math.ceil(JSON.stringify(header.tools).length / CHARS_PER_TOKEN) + BLOCK_OVERHEAD
+  return estimateTextTokens(JSON.stringify(header.tools)) + BLOCK_OVERHEAD
 }

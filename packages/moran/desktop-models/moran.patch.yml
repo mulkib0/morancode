@@ -111,6 +111,13 @@
   config:
     policy: !!js "(process.env.DSH_PERMISSION_MODE ?? 'danger-full-access') === 'danger-full-access' ? 'never' : 'ask'"
 
+# ── 이전 대화 참조(@session) 상한 ─────────────────────────────────
+# 한국어 대화는 1바이트당 토큰 밀도가 높아 기본 0.2(컨텍스트의 20% × 4B/tok)로 여러 대화를 참조하면 첫 턴에 바로 넘칠 수 있다.
+# base(packages/bundle/web-app/cordis.patch.yml)의 이 행에는 config가 없고 설정 화면에도 없다.
+- id: session-reference
+  config:
+    referenceContextFraction: 0.1
+
 # ── MoRan 플러그인 ────────────────────────────────────────────────
 # 패키지는 @deepseek-ai/dsh(apps/cli)의 dependencies에 있어야 Loader가 이름을 푼다.
 - insert:

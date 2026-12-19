@@ -45,4 +45,17 @@ describe('MODEL_SWITCH_COMPACTION_FAILED localized chat rendering', () => {
       expect(dict['message.failure.modelSwitchCompactionFailed'].trim().length).toBeGreaterThan(0)
     }
   })
+
+  it('renders localized message for CONTEXT_WINDOW_EXCEEDED across all built-in chat locales', () => {
+    const raw = 'prompt is too long: 215000 tokens > 200000 maximum'
+    const enView = renderTurnError(en, 'CONTEXT_WINDOW_EXCEEDED', raw)
+    expect(enView.getByRole('status').textContent).toContain(en['message.failure.contextWindowExceeded'])
+    expect(enView.getByRole('status').textContent).not.toContain('215000 tokens')
+    expect(enView.getByRole('status').textContent).toContain('CONTEXT_WINDOW_EXCEEDED')
+    cleanup()
+
+    for (const dict of [zh, en, ja, es, fr, de, ru, pt]) {
+      expect(dict['message.failure.contextWindowExceeded'].trim().length).toBeGreaterThan(0)
+    }
+  })
 })

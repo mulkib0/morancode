@@ -143,4 +143,33 @@ describe('tool-skill catalog total character budget', () => {
     const home = await makeTempDir('invalid')
     await expect(setup(home, { catalogMaxChars: 63 })).rejects.toThrow('greater than or equal to 64')
   })
+
+  it('bounds large Korean skill catalogs under the default 16 KiB character cap', async () => {
+    const home = await makeTempDir('default-cap')
+    const skillsRoot = join(home, '.agents', 'skills')
+    const koreanDesc = '모란코드 연수 현장 한국어 스킬 설명 문장입니다. '.repeat(14)
+    for (let index = 1; index <= 80; index += 1) {
+      const padded = String(index).padStart(3, '0')
+      await writeSkill(skillsRoot, `korean-skill-${padded}`, `스킬 ${padded} ${koreanDesc}`, `Body ${padded}`)
+    }
+
+    const ctx = await setup(home)
+    const agent = makeAgent(home)
+    const decision = await runPreStep(ctx, agent)
+    expect(decision.kind).toBe('enter')
+    if (decision.kind !== 'enter') return
+
+    const catalog = decision.messages.find(msg => msg.source.kind === 'skill-catalog')
+    expect(catalog?.source.kind).toBe('skill-catalog')
+    if (catalog === undefined || catalog.source.kind !== 'skill-catalog') return
+
+    expect(catalog.source.entries.length).toBeGreaterThan(0)
+    expect(catalog.source.entries.length).toBeLessThan(80)
+    expect(catalog.source.omittedCount).toBe(80 - catalog.source.entries.length)
+    const text = catalog.content[0]?.type === 'text' ? catalog.content[0].text : ''
+    // Default cap is 16,384 chars for entries plus a small framing header/footer.
+    expect(text.length).toBeLessThan(18_500)
+
+    await ctx.fiber.dispose()
+  })
 })

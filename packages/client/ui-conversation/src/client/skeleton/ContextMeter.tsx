@@ -51,24 +51,52 @@ export interface ContextMeterProps {
   useProjection: UseProjection
   /** The owning bar's locale seat, passed down as a plain prop. */
   t: ComposerBarProps['t']
+  /** Optional callback that invokes `/compact` for the active session when idle. */
+  onCompact?: (() => Promise<void>) | undefined
 }
 
-export function ContextMeter({ useProjection, t }: ContextMeterProps) {
+export function ContextMeter({ useProjection, t, onCompact }: ContextMeterProps) {
   const pressure = useProjection('contextPressure')
   const breakdown = useProjection('contextBreakdown')
   const [open, setOpen] = useState(false)
+  const [compacting, setCompacting] = useState(false)
+  const [compactError, setCompactError] = useState(false)
+  const mountedRef = useRef(true)
   const rootRef = useRef<HTMLSpanElement | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
-  const context = contextOccupancy(pressure)
+  const breakdownTotal = breakdown === undefined
+    ? 0
+    : breakdown.systemTokens + breakdown.toolsTokens + breakdown.messageTokens
+  const directContext = contextOccupancy(pressure)
+  // Before the first provider usage sample arrives (e.g. a Turn 1 overflow),
+  // fall back to the heuristic contextBreakdown total when capacity is known.
+  const context = directContext ?? (
+    pressure?.contextWindow !== undefined && breakdown !== undefined && breakdownTotal > 0
+      ? {
+        percent: Math.min(100, Math.round(breakdownTotal / pressure.contextWindow * 100)),
+        usedTokens: breakdownTotal,
+        contextWindow: pressure.contextWindow,
+      }
+      : null
+  )
   const available = context !== null
   const anchorName = `--dsh-context-${useId().replaceAll(':', '')}`
   useDismissOnOutsidePointer(rootRef, open && available, setOpen, panelRef)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
 
   // A model switch can temporarily remove capacity while this component stays
   // mounted. Close the now-unavailable panel instead of preserving stale UI.
   useEffect(() => {
     if (!available && open) setOpen(false)
   }, [available, open])
+
+  useEffect(() => {
+    if (!open && compactError) setCompactError(false)
+  }, [open, compactError])
 
   useEffect(() => {
     if (!open || !available) return
@@ -81,6 +109,7 @@ export function ContextMeter({ useProjection, t }: ContextMeterProps) {
 
   if (context === null) return null
   const percent = context.percent
+  const level = percent >= 90 ? 'critical' : percent >= 75 ? 'warning' : undefined
   const reading = `${percent}%`
   const [headBefore = '', headAfter = ''] = t('context.aria', { percent: READING_SLOT })
     .split(READING_SLOT)
@@ -90,13 +119,28 @@ export function ContextMeter({ useProjection, t }: ContextMeterProps) {
   // breakdown only proportions its colored parts. A zero-width part is dropped
   // instead of rendered: `.segment`'s min-width keeps a hairline part visible,
   // which at 0% occupancy would draw a filled bar over an empty context.
-  const breakdownTotal = breakdown === undefined
-    ? 0
-    : breakdown.systemTokens + breakdown.toolsTokens + breakdown.messageTokens
   const parts = breakdown === undefined || breakdownTotal === 0
     ? [{ key: 'total', color: undefined, width: percent }]
     : ROWS.map(row => ({ key: row.key, color: row.color, width: percent * breakdown[row.key] / breakdownTotal }))
   const segments = parts.filter(part => part.width > 0)
+
+  const handleCompact = (): void => {
+    if (onCompact === undefined || compacting) return
+    setCompacting(true)
+    setCompactError(false)
+    void onCompact().then(
+      () => {
+        if (!mountedRef.current) return
+        setCompacting(false)
+        setOpen(false)
+      },
+      () => {
+        if (!mountedRef.current) return
+        setCompacting(false)
+        setCompactError(true)
+      },
+    )
+  }
 
   return (
     <span ref={rootRef} style={{ anchorName }} className={css.root}>
@@ -104,6 +148,7 @@ export function ContextMeter({ useProjection, t }: ContextMeterProps) {
         <button
           type="button"
           className={css.trigger}
+          data-pressure={level}
           aria-label={t('context.aria', { percent: reading })}
           aria-haspopup="dialog"
           aria-expanded={open}
@@ -135,7 +180,7 @@ export function ContextMeter({ useProjection, t }: ContextMeterProps) {
             {/* Empty sides collapse through `.headline:empty` so the locale that
                 needs no leading (or trailing) text spends no header gap. */}
             <span className={css.headline}>{headBefore}</span>
-            <span className={css.percent}>{reading}</span>
+            <span className={css.percent} data-pressure={level}>{reading}</span>
             <span className={css.headline}>{headAfter}</span>
             {/* `~`: usedTokens prefers projectedTokens, whose surface delta is
                 heuristically repriced on top of the provider-anchored sample. */}
@@ -164,6 +209,24 @@ export function ContextMeter({ useProjection, t }: ContextMeterProps) {
                 </div>
               ))}
             </dl>
+          )}
+          {onCompact !== undefined && (
+            <div className={css.actions}>
+              <button
+                type="button"
+                className={css.compactButton}
+                disabled={compacting}
+                aria-busy={compacting || undefined}
+                onClick={handleCompact}
+              >
+                {compacting ? t('context.compacting') : t('context.compact')}
+              </button>
+              {compactError && (
+                <div className={css.compactError} role="alert">
+                  {t('context.compactFailed')}
+                </div>
+              )}
+            </div>
           )}
         </div>,
         document.body,
