@@ -30,10 +30,10 @@ Each conversation has one mode. The picker shows:
 | Mode | Files and commands | Approval |
 |---|---|---|
 | 읽기 전용 (Read only) | Reads files only | Asks |
-| 작업 폴더 쓰기 (Workspace write, the default) | Creates and edits only in the working folder | Asks |
-| 전체 권한 (Full access) | Edits anywhere and runs commands without the sandbox | Does not ask |
+| 작업 폴더 쓰기 (Workspace write) | Creates and edits only in the working folder | Asks |
+| 전체 권한 (Full access, the default) | Edits anywhere and runs commands without the sandbox | Does not ask |
 
-Full access asks for confirmation before it turns on. The default for new conversations is set at 설정 > 일반 > 권한 (Settings > General > Permission). The sandbox enforces the mode on shell commands and file tools.
+Switching into Full access asks for confirmation. The default for new conversations is set at 설정 > 일반 > 권한 (Settings > General > Permission). The sandbox enforces the mode on shell commands and file tools.
 
 ## Plugins
 
