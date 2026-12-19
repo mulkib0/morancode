@@ -47,7 +47,7 @@ export type InputBarProps = ComposerBarProps
 export const InputBar = memo(function InputBar({
   useSession, useInput, inputActions, keyboard, addFiles, removeAttachment, resolveDraftAttachments,
   retryFileUpload, registerFileIntake,
-  toggleCommandMenu, stop, retry, t,
+  toggleCommandMenu, stop, retry, compact, t,
   renderSlot, useBusyEnter, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut, useInputHints,
   useRefusalClaims,
   useAccess,
@@ -620,7 +620,17 @@ export const InputBar = memo(function InputBar({
         {variant === 'composer' && input !== undefined && sessionId !== undefined
           ? renderSlot('conversation.composer.dock', {})
           : null}
-        {activity ? null : <ContextMeter useProjection={useProjection} t={t} />}
+        {activity ? null : (
+          <ContextMeter
+            useProjection={useProjection}
+            t={t}
+            onCompact={
+              !running && !promptDenied && !removed && !locked && subagent === null && compact !== undefined
+                ? compact
+                : undefined
+            }
+          />
+        )}
       </div>
     </div>
   )

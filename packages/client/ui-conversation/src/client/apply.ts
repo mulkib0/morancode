@@ -524,6 +524,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
           toggleCommandMenu: undefined,
           stop: undefined,
           retry: undefined,
+          compact: undefined,
           hooks: {
             stopShortcut,
             inputHints,
@@ -607,6 +608,18 @@ export function apply(ctx: Context, config: Config = Config({})): void {
           },
         stop: () => { stop(sessionId) },
         retry: (failureSeq) => { inputHub.retry(sessionId, failureSeq) },
+        compact: async () => {
+          const binding = sessions.binding(sessionId)
+          if (binding === undefined || typeof binding.session.command !== 'function') {
+            throw new Error('ui-conversation: compact command unavailable')
+          }
+          const outcome = await binding.session.command('/compact')
+          if (outcome.ok) {
+            if (!outcome.value.matched) throw new Error('ui-conversation: /compact command not registered')
+            return
+          }
+          throw new Error(outcome.error.message)
+        },
         hooks: {
           stopShortcut,
           inputHints,

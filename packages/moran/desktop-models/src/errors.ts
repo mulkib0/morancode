@@ -69,6 +69,17 @@ function retryAfterMs(headers: Headers | undefined): number | undefined {
 /** 어느 요청의 실패인지. 같은 상태라도 목록 조회와 모델 호출의 안내가 다르다. */
 export type GatewayOperation = 'session' | 'chat'
 
+/** MoRan 게이트웨이의 한국어 컨텍스트 초과 안내 글 또는 chat 413(Payload Too Large)을 식별한다. */
+function isMoranContextOverflow(detail: string, operation: GatewayOperation, status: number | undefined): boolean {
+  if (isContextWindowExceededError(detail)) return true
+  if (operation === 'chat' && status === 413) return true
+  if (operation === 'chat' && /\b(?:payload|request\s+entity)\s+too\s+large\b/i.test(detail)) return true
+  return /보낸\s*대화가\s*너무\s*길/u.test(detail)
+    || /대화가\s*너무\s*길어/u.test(detail)
+    || /컨텍스트.{0,20}(?:초과|넘|한도)/u.test(detail)
+    || /입력\s*토큰.{0,20}(?:초과|한도)/u.test(detail)
+}
+
 /**
  * 게이트웨이 실패를 분류한다.
  * - 401 → `ACCOUNT_TOKEN_INVALID`(다시 로그인 안내. UI가 고정 문구로 바꾸지 않는 코드). `training_expired`면 연수 코드 기간 안내
@@ -76,13 +87,14 @@ export type GatewayOperation = 'session' | 'chat'
  *   고정 문구로 바꾸고 예산 카드(`shell.quota-notice`)를 띄우므로, 서버 글이 그대로 보이게 다른 코드로 낸다. 기본 재시도 대상도 아니다
  * - 403 `classroom_inactive` → `HTTP_403`(재시도하지 않고 안내를 그대로 보인다)
  * - 400·403 `unknown_alias`·`alias_forbidden` → `MODEL_UNSUPPORTED`
- * - 컨텍스트 초과 글 → `CONTEXT_WINDOW_EXCEEDED`(압축이 이어받는다)
+ * - 컨텍스트 초과 글(영문·한국어)·chat 413 → `CONTEXT_WINDOW_EXCEEDED`(압축이 이어받는다)
  * - 429 → `RATE_LIMIT`, 5xx → `SERVER`(기본 재시도 대상), 502 `upstream_rejected` → `HTTP_502`(재시도 안 함)
  * @param operation - 실패한 요청.
  * @param status - HTTP 상태. 스트림 안 오류면 `undefined`.
  * @param body - 응답 JSON(없으면 `undefined`).
  * @param token - 이번 요청의 토큰. 글에서 지운다.
  * @param headers - 응답 헤더(재시도 대기, 요청 id).
+ * @param rawText - JSON이 아닌 응답 본문 앞부분(오류 분류 보조용, 사용자 메시지에는 노출하지 않는다).
  * @returns 던질 오류.
  */
 export function gatewayError(
@@ -91,10 +103,11 @@ export function gatewayError(
   body: unknown,
   token: string | undefined,
   headers?: Headers,
+  rawText?: string,
 ): LlmError {
   const error = gatewayErrorOf(body)
   const serverMessage = error.message === undefined ? undefined : redactToken(error.message, token)
-  const detail = `${error.type ?? ''} ${error.code ?? ''} ${error.message ?? ''} ${error.detail ?? ''}`
+  const detail = `${error.type ?? ''} ${error.code ?? ''} ${error.message ?? ''} ${error.detail ?? ''} ${rawText ?? ''}`
   const fallback = operation === 'session' ? MESSAGES.sessionFailed(status ?? 0) : MESSAGES.requestFailed(status ?? 0)
   let code: BuiltinLlmFailureCode
   let message: string
@@ -114,7 +127,7 @@ export function gatewayError(
   } else if (error.code === 'unknown_alias' || error.code === 'alias_forbidden') {
     code = 'MODEL_UNSUPPORTED'
     message = serverMessage ?? fallback
-  } else if (isContextWindowExceededError(detail)) {
+  } else if (isMoranContextOverflow(detail, operation, status)) {
     code = 'CONTEXT_WINDOW_EXCEEDED'
     message = serverMessage ?? MESSAGES.upstreamRejected
   } else if (status === 429) {

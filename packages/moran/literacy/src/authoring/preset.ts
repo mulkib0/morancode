@@ -84,7 +84,7 @@ export function lessonAuthoringPreset(authoringPlugin: string): PresetDefinition
           {
             id: 'compaction-basic',
             name: '@deepseek-ai/dsh-compaction-basic',
-            config: { headroomTokens: 24_576, maxTokens: 16_384 },
+            config: { headroomTokens: 24_576, maxTokens: 16_384, compactionRetries: 3, maxOverflowRetries: 3 },
           },
           { id: 'command-compact', name: '@deepseek-ai/dsh-command-compact' },
           { id: 'tool-result-pruner', name: '@deepseek-ai/dsh-compaction-tool-result-pruner' },

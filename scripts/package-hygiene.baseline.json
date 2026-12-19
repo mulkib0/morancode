@@ -1217,8 +1217,7 @@
     "65c57aac196c5431cb8f854e23e2e8f4c8cdf57a845a619becb930161a66086a": 2
   },
   "packages/moran/desktop-models/src/adapter.ts": {
-    "6b4aae801d4a4c949854c808d8c19fc73b99b132e2c1837ce01c148700682de9": 1,
-    "dc37788d4818252e6c7a3acb881af421bb95f2926bb530e1778c022959ede06a": 1
+    "6b4aae801d4a4c949854c808d8c19fc73b99b132e2c1837ce01c148700682de9": 1
   },
   "packages/moran/desktop-shell/src/client/index.ts": {
     "293ded11c4571b7266e30ee4866d53a027df579ee8b07937ab46cfb747a56e74": 1

@@ -15,7 +15,7 @@
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
-              maxBytes: 65536
+              maxBytes: 32768
           - id: time-context
             name: '@deepseek-ai/dsh-time-context'
           - id: tool-bash
@@ -81,6 +81,8 @@
                 config:
                   headroomTokens: 24576
                   maxTokens: 16384
+                  compactionRetries: 3
+                  maxOverflowRetries: 3
               - id: command-compact
                 name: '@deepseek-ai/dsh-command-compact'
               - id: tool-result-pruner

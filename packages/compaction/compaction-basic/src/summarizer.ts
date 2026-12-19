@@ -6,11 +6,17 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import { contentHasImage, BlockAssembler, LlmError } from '@deepseek-ai/dsh-llm'
+import { estimateMessage, estimateTextTokens, ROLE_OVERHEAD } from '@deepseek-ai/dsh-token-meter/estimate'
 import { deepFreeze } from '@deepseek-ai/dsh-util-values'
 import type {
-  ContentBlock, FinishReason, GenerateOptions, Message, RequestMessage, TokenUsage, ToolSchema,
+  ContentBlock, FinishReason, GenerateOptions, LlmResolvedModelInfo, Message, RequestMessage, TokenUsage, ToolSchema,
 } from '@deepseek-ai/dsh-llm'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+
+/** Minimum output budget floor when dynamically clamping against remaining window capacity. */
+const MIN_CLAMPED_SUMMARY_MAX_TOKENS = 256
+/** Structural overhead for serialized tools JSON matching token-meter's BLOCK_OVERHEAD. */
+const TOOLS_OVERHEAD = 4
 
 interface SummaryConfig {
   readonly summarizationProvider: string
@@ -149,13 +155,21 @@ export async function summarizeWithLlm(
       content: [{ type: 'text', text: COMPACTION_INSTRUCTION }],
     }),
   ]
+  const effectiveMaxTokens = await resolveSummaryMaxTokens(
+    ctx,
+    target,
+    config.maxTokens,
+    input.messages,
+    input.tools,
+    signal,
+  )
   const options: GenerateOptions = {
     provider: target.provider,
     model: target.model,
     messages,
     toolHistory: agent.session.toolHistory(),
     ...input.tools === undefined ? {} : { tools: [...input.tools] },
-    maxTokens: config.maxTokens,
+    maxTokens: effectiveMaxTokens,
     sessionId: agent.session.id,
     purpose: 'compaction',
     ...signal === undefined ? {} : { signal },
@@ -175,9 +189,50 @@ export async function summarizeWithLlm(
     llmStreamCall: true,
     provider: options.provider,
     model: options.model,
-    maxTokens: config.maxTokens,
+    maxTokens: effectiveMaxTokens,
     ...(assembler.usage === undefined ? {} : { usage: assembler.usage }),
   }
+}
+
+/**
+ * Clamp the summarization output budget to the target model's declared output
+ * cap and remaining context window so small-window or nearly-full sessions do
+ * not reject summarization solely because `input + maxTokens > contextWindow`.
+ */
+async function resolveSummaryMaxTokens(
+  ctx: Context,
+  target: { readonly provider: string; readonly model: string },
+  configuredMaxTokens: number,
+  prefixMessages: readonly Message[],
+  tools: readonly ToolSchema[] | undefined,
+  signal?: AbortSignal,
+): Promise<number> {
+  let info: LlmResolvedModelInfo | undefined
+  try {
+    info = await ctx.llm.resolveModelInfo(target.provider, target.model, signal)
+  } catch (error: unknown) {
+    if (signal?.aborted === true) throw error
+    // Custom middleware or uncatalogued test routes may have no registered adapter.
+    return configuredMaxTokens
+  }
+  let effective = configuredMaxTokens
+  if (info.defaultMaxTokens !== undefined && Number.isInteger(info.defaultMaxTokens) && info.defaultMaxTokens > 0) {
+    effective = Math.min(effective, info.defaultMaxTokens)
+  }
+  const contextWindow = info.context?.contextWindow
+  if (contextWindow !== undefined && Number.isInteger(contextWindow) && contextWindow > 0) {
+    const toolsTokens = tools !== undefined && tools.length > 0
+      ? estimateTextTokens(JSON.stringify(tools)) + TOOLS_OVERHEAD
+      : 0
+    const prefixTokens = prefixMessages.reduce((sum, message) => sum + estimateMessage(message), 0)
+    const instructionTokens = estimateTextTokens(COMPACTION_INSTRUCTION) + TOOLS_OVERHEAD + ROLE_OVERHEAD
+    const remaining = contextWindow - (toolsTokens + prefixTokens + instructionTokens)
+    if (remaining < effective) {
+      const floor = Math.min(effective, MIN_CLAMPED_SUMMARY_MAX_TOKENS)
+      effective = remaining >= floor ? remaining : floor
+    }
+  }
+  return Math.max(1, Math.floor(effective))
 }
 
 /**

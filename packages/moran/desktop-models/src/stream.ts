@@ -58,7 +58,9 @@ interface WireUsage {
   prompt_tokens?: number
   completion_tokens?: number
   total_tokens?: number
-  prompt_tokens_details?: { cached_tokens?: number }
+  cache_read_input_tokens?: number
+  cache_creation_input_tokens?: number
+  prompt_tokens_details?: { cached_tokens?: number; cache_creation_tokens?: number }
   completion_tokens_details?: { reasoning_tokens?: number }
 }
 
@@ -67,21 +69,32 @@ function count(value: unknown): number | undefined {
 }
 
 /**
- * OpenAI 사용량 → MoRanCode 사용량. 캐시 읽기는 `prompt_tokens`에서 빼 따로 센다(서로 겹치지 않게).
+ * OpenAI 사용량 → MoRanCode 사용량. 캐시 읽기·쓰기는 `prompt_tokens`와 겹치지 않게 분리한다.
  * @param usage - 응답 `usage`.
  * @returns MoRanCode 사용량.
  */
 export function mapUsage(usage: WireUsage): TokenUsage {
   const prompt = count(usage.prompt_tokens) ?? 0
   const output = count(usage.completion_tokens) ?? 0
-  const cached = Math.min(count(usage.prompt_tokens_details?.cached_tokens) ?? 0, prompt)
+  const cached = Math.min(
+    count(usage.prompt_tokens_details?.cached_tokens) ?? count(usage.cache_read_input_tokens) ?? 0,
+    prompt,
+  )
+  const cacheWrite = count(usage.prompt_tokens_details?.cache_creation_tokens)
+    ?? count(usage.cache_creation_input_tokens)
+    ?? 0
+  const uncachedAfterRead = prompt - cached
+  const inputTokens = cacheWrite > 0 && uncachedAfterRead >= cacheWrite
+    ? uncachedAfterRead - cacheWrite
+    : uncachedAfterRead
   const total = count(usage.total_tokens)
   const reasoning = count(usage.completion_tokens_details?.reasoning_tokens)
   return {
-    inputTokens: prompt - cached,
+    inputTokens,
     outputTokens: output,
     ...total === undefined ? {} : { totalTokens: total },
     ...cached > 0 ? { cacheReadTokens: cached } : {},
+    ...cacheWrite > 0 ? { cacheWriteTokens: cacheWrite } : {},
     ...reasoning === undefined ? {} : { reasoningTokens: reasoning },
   }
 }

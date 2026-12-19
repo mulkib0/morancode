@@ -76,6 +76,13 @@ interface CompactionEntryState {
  */
 class SurfaceChangedError extends Error {}
 
+/**
+ * Raised when a generated compaction summary is not smaller than the shadowed
+ * region, letting callers distinguish a tiny-prefix shrink failure from model
+ * or transport errors.
+ */
+export class SummaryNotSmallerError extends Error {}
+
 /** Whether the summary may still replace the span it was built from. */
 type StabilityCheck = (
   dependencies: RegionDependencies,
@@ -152,6 +159,70 @@ export function selectCompactableRange(
   // oxlint-disable-next-line typescript/no-non-null-assertion
   const cutoff = surfaceNodes[keepFromIdx - 1]!
   return { start: first, end: cutoff }
+}
+
+/**
+ * Select the full non-system surface span as a last-resort emergency range when
+ * normal tail-preserving selection cannot shrink an oversized trailing or single
+ * balanced unit. Refuses small spans below `minTokens` and any span with open
+ * or unbalanced tool calls.
+ * @param session - session supplying authoritative current surface positions.
+ * @param measurement - unified pressure and surface measurement from the conversation meter.
+ * @param minTokens - minimum route-priced token size required to justify whole-span compaction.
+ * @returns the inclusive non-system surface range, or `null` when ineligible.
+ */
+export function selectWholeBalancedRange(
+  session: Session,
+  measurement: TokenMeasurement,
+  minTokens: number,
+): { start: SessionSeq; end: SessionSeq } | null {
+  const pricedNodes = measurement.nodes
+  if (pricedNodes.length === 0) return null
+
+  const surfaceNodes = session.surface.nodes
+  if (surfaceNodes.length !== pricedNodes.length
+    || surfaceNodes.some((seq, index) => seq !== pricedNodes[index]?.seq)) {
+    throw new Error('compaction: token-meter surface does not match the current session surface')
+  }
+  // oxlint-disable-next-line typescript/no-non-null-assertion
+  const firstIdx = systemHead(session, surfaceNodes[0]!) === undefined ? 0 : 1
+  const lastIdx = surfaceNodes.length - 1
+  if (firstIdx > lastIdx) return null
+
+  // oxlint-disable-next-line typescript/no-non-null-assertion
+  const first = surfaceNodes[firstIdx]!
+  // oxlint-disable-next-line typescript/no-non-null-assertion
+  const last = surfaceNodes[lastIdx]!
+  if (!toolPairingBalancedBefore(session, first) || !toolPairingBalancedAfter(session, last)) {
+    return null
+  }
+  const spanTokens = pricedNodes
+    .slice(firstIdx, lastIdx + 1)
+    .reduce((total, node) => total + node.tokens, 0)
+  if (spanTokens < minTokens) return null
+  return { start: first, end: last }
+}
+
+/**
+ * Sum route-priced tokens for the inclusive positional seq span `[start, end]`.
+ * @param measurement - unified pressure and surface measurement from the conversation meter.
+ * @param start - inclusive first surface-node seq.
+ * @param end - inclusive last surface-node seq.
+ * @returns route-priced token total across the span.
+ */
+export function rangeTokens(
+  measurement: TokenMeasurement,
+  start: SessionSeq,
+  end: SessionSeq,
+): number {
+  let total = 0
+  let inside = false
+  for (const node of measurement.nodes) {
+    if (node.seq === start) inside = true
+    if (inside) total += node.tokens
+    if (node.seq === end) break
+  }
+  return total
 }
 
 /**
@@ -384,7 +455,8 @@ function prepareCompaction(
 }
 
 const MAX_EXCERPT_RETRIES = 3
-const MIN_EXCERPT_CHARS = 8_000
+const MIN_EXCERPT_CHARS = 4_000
+const MAX_FALLBACK_SYSTEM_CHARS = 8_000
 const EXCERPT_TRUNCATION_MARKER = '\n\n[... middle truncated for compaction summary ...]\n\n'
 
 function isContextWindowExceeded(error: unknown): boolean {
@@ -421,19 +493,32 @@ function selectShorterBalancedEnd(
   return bestUnderHalf ?? firstBalanced
 }
 
-function nonSystemTextLengths(messages: readonly Message[]): number[] {
+function truncatableBlockLength(block: ContentBlock): number | null {
+  switch (block.type) {
+    case 'text':
+    case 'reasoning':
+      return block.text.length
+    case 'tool-call':
+      return block.arguments.length
+    default:
+      return null
+  }
+}
+
+function nonSystemTruncatableLengths(messages: readonly Message[]): number[] {
   const lengths: number[] = []
   for (const [index, message] of messages.entries()) {
     if (index === 0 && message.role === 'system') continue
     for (const block of message.content) {
-      if (block.type === 'text') lengths.push(block.text.length)
+      const length = truncatableBlockLength(block)
+      if (length !== null) lengths.push(length)
     }
   }
   return lengths
 }
 
-function countNonSystemTextChars(messages: readonly Message[]): number {
-  return nonSystemTextLengths(messages).reduce((total, len) => total + len, 0)
+function countNonSystemTruncatableChars(messages: readonly Message[]): number {
+  return nonSystemTruncatableLengths(messages).reduce((total, len) => total + len, 0)
 }
 
 function solvePerBlockCap(lengths: readonly number[], maxTotalChars: number): number {
@@ -461,50 +546,85 @@ function truncateMiddle(text: string, maxLength: number): string {
   return `${text.slice(0, head)}${EXCERPT_TRUNCATION_MARKER}${tail > 0 ? text.slice(text.length - tail) : ''}`
 }
 
+function truncateToolCallArguments(rawArgs: string, maxLength: number): string {
+  if (rawArgs.length <= maxLength) return rawArgs
+  const previewBudget = Math.max(64, maxLength - 64)
+  return JSON.stringify({
+    _truncated_for_summary: true,
+    preview: truncateMiddle(rawArgs, previewBudget),
+  })
+}
+
 /**
- * Produce a detached summarization input whose non-system text blocks fit within
- * `maxChars` by middle-truncating the largest text blocks. Used only after a
- * single indivisible span overflows the summarizer's context window; durable
- * session history is never modified.
+ * Produce a detached summarization input that fits a tighter emergency budget:
+ * drops tool schemas (the summarizer never calls tools), caps an oversized
+ * leading system prompt, and middle-truncates oversized non-system text,
+ * reasoning, and tool-call argument blocks. Used only after a single
+ * indivisible span overflows the summarizer's context window; durable session
+ * history is never modified.
  */
 function truncateSummarizationInput(
   input: SummarizationInput,
   maxChars: number,
 ): SummarizationInput | null {
-  const lengths = nonSystemTextLengths(input.messages)
+  const hadTools = input.tools !== undefined && input.tools.length > 0
+  const lengths = nonSystemTruncatableLengths(input.messages)
   const currentChars = lengths.reduce((total, len) => total + len, 0)
-  if (lengths.length === 0 || currentChars <= maxChars) return null
-  const cap = solvePerBlockCap(lengths, maxChars)
+  const cap = lengths.length > 0 && currentChars > maxChars
+    ? solvePerBlockCap(lengths, maxChars)
+    : Number.POSITIVE_INFINITY
+  let anyReduced = hadTools
   let nextChars = 0
   const messages: Message[] = []
   for (const [index, message] of input.messages.entries()) {
     if (index === 0 && message.role === 'system') {
-      messages.push(message)
+      let sysChanged = false
+      const content: ContentBlock[] = []
+      for (const block of message.content) {
+        if (block.type === 'text' && block.text.length > MAX_FALLBACK_SYSTEM_CHARS) {
+          const shortened = truncateMiddle(block.text, MAX_FALLBACK_SYSTEM_CHARS)
+          if (shortened.length < block.text.length) {
+            sysChanged = true
+            anyReduced = true
+            content.push({ ...block, text: shortened })
+            continue
+          }
+        }
+        content.push(block)
+      }
+      messages.push(sysChanged ? { ...message, content } : message)
       continue
     }
     let changed = false
     const content: ContentBlock[] = []
     for (const block of message.content) {
-      if (block.type !== 'text') {
-        content.push(block)
-        continue
-      }
-      const nextText = truncateMiddle(block.text, cap)
-      nextChars += nextText.length
-      if (nextText !== block.text) {
-        changed = true
-        content.push({ ...block, text: nextText })
+      if (block.type === 'text' || block.type === 'reasoning') {
+        const nextText = truncateMiddle(block.text, cap)
+        nextChars += nextText.length
+        if (nextText !== block.text) {
+          changed = true
+          content.push({ ...block, text: nextText })
+        } else {
+          content.push(block)
+        }
+      } else if (block.type === 'tool-call') {
+        const nextArgs = truncateToolCallArguments(block.arguments, cap)
+        nextChars += nextArgs.length
+        if (nextArgs !== block.arguments && nextArgs.length < block.arguments.length) {
+          changed = true
+          content.push({ ...block, arguments: nextArgs })
+        } else {
+          content.push(block)
+        }
       } else {
         content.push(block)
       }
     }
     messages.push(changed ? { ...message, content } : message)
   }
-  if (nextChars >= currentChars) return null
-  return {
-    ...input.tools === undefined ? {} : { tools: input.tools },
-    messages,
-  }
+  if (nextChars < currentChars) anyReduced = true
+  if (!anyReduced) return null
+  return { messages }
 }
 
 /** Run the summarizer and frame its replacement checkpoint. */
@@ -545,9 +665,10 @@ async function summarizeCompaction(
         continue
       }
       if (excerptRetries >= MAX_EXCERPT_RETRIES) throw error
-      const currentChars = countNonSystemTextChars(summarizationInput.messages)
-      if (currentChars <= MIN_EXCERPT_CHARS) throw error
-      const nextBudget = Math.max(MIN_EXCERPT_CHARS, Math.floor(currentChars / 2))
+      const currentChars = countNonSystemTruncatableChars(summarizationInput.messages)
+      const nextBudget = currentChars > MIN_EXCERPT_CHARS
+        ? Math.max(MIN_EXCERPT_CHARS, Math.floor(currentChars / 2))
+        : MIN_EXCERPT_CHARS
       const truncated = truncateSummarizationInput(summarizationInput, nextBudget)
       if (truncated === null) throw error
       summarizationInput = truncated
@@ -563,7 +684,7 @@ async function summarizeCompaction(
   // question — does the replacement lower the next request's pressure.
   const framedSummaryTokenCount = dependencies.meter.estimateMessage(checkpointMessage)
   if (framedSummaryTokenCount >= prepared.shadowedRouteTokenCount) {
-    throw new Error(
+    throw new SummaryNotSmallerError(
       `summary is not smaller than the shadowed content (${framedSummaryTokenCount} estimated framed tokens >= ${prepared.shadowedRouteTokenCount})`,
     )
   }
