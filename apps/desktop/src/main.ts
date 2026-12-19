@@ -81,6 +81,7 @@ import { moranHasUpdateFeed } from './moran/auto-update.ts'
 import { moranSkipAccountWatch } from './moran/host-account.ts'
 import { installMoranAccountActions } from './moran/account-actions.ts'
 import { moranMessages } from './moran/messages.ts'
+import { prepareMoranUpdate } from './moran/verified-update.ts'
 import { createMoranUpdateNotice } from './moran/update-notice.ts'
 import { MORAN_APPLICATION_NAME, moranAboutCredits, moranAboutDetail, moranNoticePaths } from './moran/about.ts'
 import { MORANCODE_SCHEME } from './moran/config.ts'
@@ -505,8 +506,14 @@ async function main(): Promise<void> {
   }
   // MoRan: 업데이트 피드가 실린 서명된 빌드만 upstream 업데이트 흐름을 쓴다(src/moran/auto-update.ts). 그 밖에는 새 버전 알림(src/moran/update-notice.ts).
   const moranAutoUpdate = moranHasUpdateFeed(app.isPackaged, process.resourcesPath)
+  const installerTarget = process.platform === 'win32' && process.arch === 'x64' ? 'win-x64.exe'
+    : process.platform === 'darwin' && process.arch === 'arm64' ? 'mac-arm64.dmg' : undefined
   const moranUpdateNotice = createMoranUpdateNotice({ currentVersion: moranAppVersion, show: ordinaryMessageBox,
     messages: () => moranMessages(locale.id).shell, openExternal: url => shell.openExternal(url),
+    ...(!moranAutoUpdate && app.isPackaged && installerTarget ? {
+      prepare: (version: string) => prepareMoranUpdate(version, join(app.getPath('userData'), 'verified-updates'),
+        path => shell.openPath(path), installerTarget),
+    } : {}),
     automatic: app.isPackaged && !moranAutoUpdate })
   const commandManager = new DesktopCommandManager({
     resources: process.resourcesPath,
