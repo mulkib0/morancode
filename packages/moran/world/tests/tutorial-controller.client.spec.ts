@@ -799,4 +799,28 @@ describe('mountTutorial', () => {
     expect(state().v2MigratedNotice).toBe(false)
     expect(state().v2CompleterNeedsCh5).toBe(true)
   })
+
+  it('marks enableInterview passed automatically when @morancode/interview is already enabled on switching to live', async () => {
+    const listBundles = vi.fn(async () => ({ ok: true as const, value: [{ name: '@morancode/interview', enabled: true }] }))
+    const setBundleEnabled = vi.fn(async () => ({ ok: true as const, value: { application: 'applied' } }))
+    const { act, state } = setup({
+      panel: null,
+      files: [],
+      pluginManager: { listBundles, setBundleEnabled },
+    })
+
+    act.start()
+    act.setTrack('sim')
+    act.jump(stepIndexOf('enableInterview'))
+    await flush()
+    expect(state().liveInterview.pluginEnabled).toBe(false)
+    expect(state().passed.enableInterview).toBeUndefined()
+
+    act.setTrack('live')
+    await flush()
+    expect(listBundles).toHaveBeenCalled()
+    expect(setBundleEnabled).not.toHaveBeenCalled()
+    expect(state().liveInterview.pluginEnabled).toBe(true)
+    expect(state().passed.enableInterview).toBe(true)
+  })
 })

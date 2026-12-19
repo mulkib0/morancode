@@ -293,6 +293,7 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
       showChat(false)
       if (state().track === 'live') {
         await prepareLiveWorkspace(sessionId)
+        if (current().key === 'enableInterview' && (interviewClient !== null || checkInterviewEnabled !== null)) void refreshInterview()
         void refreshPreview()
         void refreshEnv()
       }
@@ -1065,9 +1066,12 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
     setTrack: (track) => {
       update(now => withTrack(now, track))
       setLive({ actionError: null })
-      if (track === 'live' && state().sessionId !== null) {
-        void prepareLiveWorkspace(state().sessionId as string).then(() => refreshPreview())
-        void refreshEnv()
+      if (track === 'live') {
+        if (interviewClient !== null || checkInterviewEnabled !== null) void refreshInterview()
+        if (state().sessionId !== null) {
+          void prepareLiveWorkspace(state().sessionId as string).then(() => refreshPreview())
+          void refreshEnv()
+        }
       }
     },
     goToSite: () => { enterOnArrival = true; goToSite() },
