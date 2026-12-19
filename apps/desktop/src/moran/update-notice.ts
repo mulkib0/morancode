@@ -1,5 +1,5 @@
 /**
- * 새 버전 알림. 자동 설치는 하지 않고, 최신 버전 번호를 받아 지금 버전보다 새것이면 다운로드 페이지를 열게 한다.
+ * 새 버전이 있으면 지원 기기에서 서명을 검증한 설치 파일을 준비하고, 그 밖에는 다운로드 페이지를 안내한다.
  * upstream 업데이트 코디네이터(electron-updater)와 강제 업데이트 정책 파일은 지우지 않고 부르지 않는다.
  */
 
@@ -33,6 +33,7 @@ export interface MoranUpdateNoticeOptions {
   messages(): MoranShellMessages
   openExternal(url: string): Promise<void>
   /** 자동 확인을 켤지. 패키징 앱만 켠다(upstream 업데이트도 개발 실행에서는 꺼져 있다). */
+  readonly prepare?: (version: string) => Promise<() => Promise<void>>
   readonly automatic: boolean
   readonly fetchImpl?: (input: string, init?: RequestInit) => Promise<Response>
   readonly now?: () => number
@@ -64,6 +65,22 @@ export function createMoranUpdateNotice(options: MoranUpdateNoticeOptions): Mora
   }
   const offer = async (version: string): Promise<void> => {
     const m = options.messages()
+    if (options.prepare) {
+      try {
+        const launch = await options.prepare(version)
+        const choice = await options.show({
+          type: 'info', title: m.updateTitle,
+          message: formatMoranMessage(m.updateAvailable, { version: moranDisplayVersion(version) }),
+          detail: m.updateReady, buttons: [m.updateInstall, m.updateLater], defaultId: 1, cancelId: 1,
+        })
+        if (choice.response === 0) await launch()
+        return
+      } catch (error) {
+        console.warn(error instanceof Error ? error.message : String(error))
+        await options.show({ type: 'error', title: m.updateTitle, message: m.updateUnavailable, buttons: [m.ok], cancelId: 0 })
+        return
+      }
+    }
     const result = await options.show({
       type: 'info', title: m.updateTitle,
       message: formatMoranMessage(m.updateAvailable, { version: moranDisplayVersion(version) }),

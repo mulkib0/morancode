@@ -39,6 +39,9 @@ export interface MoranShellMessages {
   readonly updateCurrent: string
   readonly updateCurrentVersion: string
   readonly updateAvailable: string
+  readonly updateReady: string
+  readonly updateInstall: string
+  readonly updateUnavailable: string
   readonly updateBody: string
   readonly updateFailed: string
   readonly updateOpenDownload: string
@@ -138,6 +141,9 @@ const ko: MoranMessages = {
     updateCurrent: '최신 버전을 쓰고 있어요.',
     updateCurrentVersion: '현재 버전: {version}',
     updateAvailable: '새 버전이 나왔어요: {version}',
+    updateReady: '설치 파일을 내려받아 서명을 확인했어요. 작업을 저장한 뒤 설치 파일을 열어 주세요.',
+    updateInstall: '설치 파일 열기',
+    updateUnavailable: '업데이트 파일을 준비하거나 열지 못했어요. 잠시 후 업데이트 확인 메뉴에서 다시 시도하세요.',
     updateBody: '다운로드 페이지(dl.moran.school)에서 새 설치 파일을 받아 직접 설치하세요.',
     updateFailed: '업데이트를 확인하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도하세요.',
     updateOpenDownload: '다운로드 페이지 열기',
@@ -229,6 +235,9 @@ const en: MoranMessages = {
     updateCurrent: "You're up to date.",
     updateCurrentVersion: 'Current version: {version}',
     updateAvailable: 'New version available: {version}',
+    updateReady: 'The installer has been downloaded and its signature verified. Save your work before opening it.',
+    updateInstall: 'Open installer',
+    updateUnavailable: 'Could not prepare or open the installer. Try Check for Updates again later.',
     updateBody: 'Download the new installer from dl.moran.school and install it manually.',
     updateFailed: 'Could not check for updates. Check your connection and try again.',
     updateOpenDownload: 'Open download page',
