@@ -24,6 +24,11 @@ it('allows only audio checks from the owned primary application frame', () => {
   expect(f.check(f.primary, 'media', 'dsh-app://app', { ...details, isMainFrame: false })).toBe(false)
   expect(f.check(f.primary, 'media', 'dsh-app://app', { ...details, mediaType: 'video' })).toBe(false)
   expect(f.check(f.primary, 'clipboard-sanitized-write', 'dsh-app://app', details)).toBe(true)
+  expect(f.check(f.primary, 'clipboard-sanitized-write', 'dsh-app://app', { ...details, isMainFrame: false })).toBe(false)
+  expect(f.check(f.primary, 'clipboard-sanitized-write', 'https://example.com', details)).toBe(false)
+  for (const blocked of ['clipboard-read', 'geolocation', 'notifications', 'openExternal', 'mediaKeySystem'] as const) {
+    expect(f.check(f.primary, blocked, 'dsh-app://app', details)).toBe(false)
+  }
 })
 it.each(['not-determined', 'granted', 'denied', 'restricted', 'unknown'] as const)(
   'reports existing macOS microphone authorization for %s', (status) => {
@@ -59,6 +64,12 @@ it('requests macOS microphone access and reports operating-system rejection', as
   }
   f.request(f.primary, 'clipboard-sanitized-write', done, details)
   expect(done).toHaveBeenLastCalledWith(true)
+  f.request(f.primary, 'clipboard-sanitized-write', done, { ...details, isMainFrame: false })
+  expect(done).toHaveBeenLastCalledWith(false)
+  f.request(f.primary, 'clipboard-read', done, details)
+  expect(done).toHaveBeenLastCalledWith(false)
+  f.request(f.primary, 'geolocation', done, details)
+  expect(done).toHaveBeenLastCalledWith(false)
 })
 it.each(['win32', 'linux'] as const)('leaves system authorization to Chromium on %s', (platform) => {
   const f = fixture(platform), done = vi.fn()

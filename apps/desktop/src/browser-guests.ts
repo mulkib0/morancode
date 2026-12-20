@@ -145,7 +145,11 @@ export class DesktopBrowserGuests {
     browserSession.setDisplayMediaRequestHandler((_request, callback) => { callback({}) })
     browserSession.on('will-download', (event) => { event.preventDefault() })
     browserSession.webRequest.onBeforeRequest((details, callback) => {
-      const url = new URL(details.url)
+      const url = URL.parse(details.url)
+      if (url === null) {
+        callback({ cancel: true })
+        return
+      }
       const network = ['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol)
       callback({ cancel: network
         ? url.username !== '' || url.password !== '' || this.isApplicationHost(url)
@@ -163,8 +167,14 @@ export class DesktopBrowserGuests {
   private isApplicationHost(url: URL): boolean {
     const value = this.hostUrl()
     if (value === undefined) return false
-    const host = new URL(value)
-    return url.port === host.port
-      && (url.hostname === host.hostname || ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
+    const host = URL.parse(value)
+    if (host === null || url.port !== host.port) return false
+    const normalized = url.hostname.toLowerCase().replace(/\.+$/u, '')
+    if (normalized === host.hostname.toLowerCase().replace(/\.+$/u, '')) return true
+    if (normalized === 'localhost' || normalized.endsWith('.localhost')) return true
+    if (normalized === '0.0.0.0' || /^127(?:\.\d{1,3}){3}$/u.test(normalized)) return true
+    if (normalized === '[::]' || normalized === '[::1]') return true
+    if (normalized.startsWith('[::ffff:7f') || normalized === '[::ffff:0:0]') return true
+    return false
   }
 }
