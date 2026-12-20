@@ -10,6 +10,7 @@
     { "path": "../../team/agent-team" },
     { "path": "../../api/session-controller/tsconfig.client.json" },
     { "path": "../../api/remotes/tsconfig.client.json" },
+    { "path": "../ui-commands" },
     { "path": "../ui-model-selection" },
     { "path": "../ui-layout" },
     { "path": "../../core/agent" },

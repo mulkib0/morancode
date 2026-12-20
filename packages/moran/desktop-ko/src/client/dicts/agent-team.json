@@ -8,6 +8,7 @@
   "command.failed": "실패",
   "command.failedReason": "실패: {reason}",
   "trigger": "작업 보드",
+  "swarm.description": "이 대화에서 팀 협업을 켜고 팀 패널을 열어요.",
   "mode.label": "에이전트 팀 협업 켜기",
   "mode.infoLabel": "에이전트 팀 협업 안내",
   "mode.description": "공유 작업 보드로 여러 에이전트가 작업과 진행 상황을 함께 조율해요. 복잡한 작업에서 더 나은 결과를 얻을 수 있지만 토큰 비용도 그만큼 늘어나요.",

@@ -155,4 +155,5 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'feature', title: '입문 완료 후 작업 폴더를 기본으로 표시하고 사이드바에서 모란월드와 튜토리얼을 따로 여닫거나 설정에서 숨기기' },
   { kind: 'fix', title: '입문 완료 후 작업 탭 하단의 모란월드·튜토리얼 바를 제거하고 상단 작업·마을 탭으로 통합' },
   { kind: 'feature', title: '대화 옆 팀 협업 패널에서 선행 작업과 담당 대화를 확인하고 게시물과 멘션 관계를 시간순으로 재생' },
+  { kind: 'feature', title: '대화에서 /swarm 명령으로 에이전트 팀 협업을 켜고 오른쪽 패널 열기' },
 ])
