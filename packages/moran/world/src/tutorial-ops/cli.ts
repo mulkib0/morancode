@@ -31,6 +31,8 @@ export interface CliRunOptions {
   readonly input?: string
   readonly extraEnv?: Readonly<Record<string, string>>
   readonly signal?: AbortSignal
+  /** Set to `false` only when the caller must parse raw secret tokens from stdout in memory (stderr/errors stay redacted). */
+  readonly redactStdout?: boolean
 }
 
 /**
@@ -127,7 +129,7 @@ export function runCli(
         encoding: 'utf8',
       },
       (error, stdout, stderr) => {
-        const out = redactSecrets(stdout)
+        const out = options.redactStdout === false ? stdout : redactSecrets(stdout)
         const err = redactSecrets(stderr)
         if (error === null) {
           resolve({ ok: true, exitCode: 0, stdout: out, stderr: err, timedOut: false, unavailable: false })
@@ -149,9 +151,13 @@ export function runCli(
       },
     )
     if (options.input !== undefined && child.stdin !== null) {
+      child.stdin.on('error', () => {
+        // Ignore EPIPE when the child exits before consuming stdin.
+      })
       child.stdin.write(options.input)
       child.stdin.end()
     } else if (child.stdin !== null) {
+      child.stdin.on('error', () => {})
       child.stdin.end()
     }
   })

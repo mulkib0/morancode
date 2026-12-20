@@ -379,7 +379,7 @@ interface ResolvedApiKeys {
 }
 
 function isUsableApiKey(key: string): boolean {
-  return key !== '' && !/[*•·]|\.\.\./u.test(key)
+  return key !== '' && !/\[REDACTED\]|[*•·]|\.\.\./u.test(key)
 }
 
 /**
@@ -432,10 +432,11 @@ async function fetchProjectKeys(projectRef: string): Promise<ResolvedApiKeys | n
   const revealRes = await runCli(
     'supabase',
     ['projects', 'api-keys', '--project-ref', projectRef, '--reveal', '-o', 'json', '--yes'],
+    { redactStdout: false },
   )
   const res = revealRes.ok
     ? revealRes
-    : await runCli('supabase', ['projects', 'api-keys', '--project-ref', projectRef, '-o', 'json', '--yes'])
+    : await runCli('supabase', ['projects', 'api-keys', '--project-ref', projectRef, '-o', 'json', '--yes'], { redactStdout: false })
   if (!res.ok) return null
   return resolveProjectApiKeysFromRows(parseJsonArray(res.stdout))
 }

@@ -138,4 +138,5 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'fix', title: '모델 전환 압축 실패 시 이전 모델로 선택기를 자동 복원하고 한국어 안내 문구를 표시' },
   { kind: 'feature', title: '새 대화의 기본 권한 모드를 전체 권한(Full Access)으로 설정' },
   { kind: 'feature', title: '전체 권한 모드에서도 학생 계정·수업 저작에는 작업 공간 쓰기 상한을, 플러그인 설치·변경에는 명시적 사용자 승인을 적용' },
+  { kind: 'fix', title: '모란월드 튜토리얼의 작업 폴더·미리보기·Supabase 키 처리와 PRD 승인 흐름 안정성 강화' },
 ])
