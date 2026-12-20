@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { decideMoranStartup } from '../src/moran/account.ts'
 import type { MoranCredentials } from '../src/moran/credentials.ts'
 import {
-  clearMoranLocalStart, MORAN_LOCAL_ENV, moranHostEnvironment, moranLocalStartPath,
+  clearMoranLocalStart, MORAN_ACCOUNT_ROLE_ENV, MORAN_LOCAL_ENV, moranHostEnvironment, moranLocalStartPath,
   readMoranLocalStart, writeMoranLocalStart,
 } from '../src/moran/local-start.ts'
 import { MORAN_NAME_ENVIRONMENT } from '../src/moran/product-names.ts'
@@ -88,6 +88,11 @@ describe('로컬 모드의 홈과 Host 환경', () => {
     expect(moranHostEnvironment({ DSH_USER_AGENT: 'stale' }, false)).toEqual({ ...MORAN_NAME_ENVIRONMENT })
     expect(moranHostEnvironment({ DSH_USER_AGENT: 'stale' }, false, '1.0.61'))
       .toEqual({ ...MORAN_NAME_ENVIRONMENT, DSH_USER_AGENT: 'MoRanCode-Desktop/1.0.61 (+https://www.moran.school)' })
+    // 계정 역할은 계정 모드에서만 설정하고, 로컬 모드나 미지정이면 물려받은 값도 뺀다.
+    expect(moranHostEnvironment({ [MORAN_ACCOUNT_ROLE_ENV]: 'teacher' }, false, '1.0.61', 'student'))
+      .toEqual({ ...MORAN_NAME_ENVIRONMENT, DSH_USER_AGENT: 'MoRanCode-Desktop/1.0.61 (+https://www.moran.school)', MORAN_ACCOUNT_ROLE: 'student' })
+    expect(moranHostEnvironment({ [MORAN_ACCOUNT_ROLE_ENV]: 'student' }, true, '1.0.61', 'student'))
+      .toEqual({ ...MORAN_NAME_ENVIRONMENT, MORAN_DESKTOP_LOCAL: '1', DSH_USER_AGENT: 'MoRanCode-Desktop/1.0.61 (+https://www.moran.school)' })
     // 받은 환경은 바꾸지 않는다.
     expect(inherited[MORAN_LOCAL_ENV]).toBe('stale')
   })

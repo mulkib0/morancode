@@ -575,7 +575,7 @@ async function main(): Promise<void> {
       // MoRan: 로그인 없이 연 실행이면 Host에 MORAN_DESKTOP_LOCAL=1을 넘기고, 아니면 뺀다(src/moran/local-start.ts).
       // 문서 폴더는 OS가 알려 준 자리를 넘겨 기본 작업 폴더와 수업 폴더가 같은 곳에 모이게 한다(src/moran/documents.ts).
       hostInspectPort, {
-        ...moranDocumentsEnvironment(moranHostEnvironment(hostEnvironment, moranLocalMode()), () => app.getPath('documents'), homedir()),
+        ...moranDocumentsEnvironment(moranHostEnvironment(hostEnvironment, moranLocalMode(), undefined, moranAccountInfo()?.role), () => app.getPath('documents'), homedir()),
         DSH_CLIENT_VERSION: desktopClientVersion(),
       },
       onFailure,

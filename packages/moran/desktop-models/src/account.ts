@@ -143,10 +143,16 @@ export class MoranAccount extends Service {
       throw new MoranAccountError(message, code)
     }
     const { token, origin } = read.credentials
-    const url = path.startsWith('/') && !path.startsWith('//') ? new URL(path, origin) : undefined
+    const url = path.startsWith('/') && !path.startsWith('//') ? URL.parse(path, origin) ?? undefined : undefined
     if (url?.origin !== origin) throw new MoranAccountError(`MoRan 서버 경로가 아니에요: ${path}`, 'MORAN_INVALID_PATH')
-    const headers = new Headers(init.headers)
-    for (const [key, value] of Object.entries(requestHeaders(token))) headers.set(key, value)
+    let headers: Headers
+    try {
+      headers = new Headers(init.headers)
+      for (const [key, value] of Object.entries(requestHeaders(token))) headers.set(key, value)
+    } catch {
+      // 잘못된 헤더 값 예외(TypeError)에 원문 Bearer 토큰이 포함될 수 있어 절대 밖으로 흘리지 않는다.
+      throw new MoranAccountError(MESSAGES.signedOut, 'MORAN_SIGNED_OUT')
+    }
     try {
       return await this.fetchImpl(url.href, { ...init, headers })
     } catch (error) {

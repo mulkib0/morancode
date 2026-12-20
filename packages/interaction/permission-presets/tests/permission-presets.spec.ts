@@ -470,4 +470,36 @@ describe('new-session default', () => {
     await configurations.get(ctx)!.update({ defaultPreset: 'workspace-write' })
     expect(ctx.permissionPresets.defaultPreset).toBe('workspace-write')
   })
+
+  it('clamps fresh and restored sessions with a sandbox ceiling away from danger-full-access / never', async () => {
+    const ctx = await mounted({
+      bashDefault: 'danger-full-access',
+      approvalDefault: 'never',
+      config: { defaultPreset: 'danger-full-access' },
+    })
+
+    const freshSeed = freshSession('ceiling-fresh-seed')
+    freshSeed.append('sandbox/ceiling', { mode: 'workspace-write' })
+    const fresh = (await ctx.agents.create({
+      sessionId: SessionId('ceiling-fresh'),
+      seed: freshSeed.snapshotEvents(),
+    })).agent.session
+    expect(ctx.permissionPresets.current(fresh)).toBe('workspace-write')
+    expect(fresh.snapshotEvents()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'permission/preset', data: { preset: 'workspace-write' } }),
+      expect.objectContaining({ type: 'sandbox/mode', data: { mode: 'workspace-write' } }),
+      expect.objectContaining({ type: 'approval/policy', data: { policy: 'ask' } }),
+    ]))
+
+    const legacySeed = freshSession('ceiling-legacy-seed')
+    legacySeed.append('sandbox/ceiling', { mode: 'workspace-write' })
+    legacySeed.append('sandbox/mode', { mode: 'workspace-write' })
+    const restored = (await ctx.agents.create({
+      sessionId: SessionId('ceiling-legacy'),
+      seed: legacySeed.snapshotEvents(),
+    })).agent.session
+    expect(restored.snapshotEvents()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'approval/policy', data: { policy: 'ask' } }),
+    ]))
+  })
 })

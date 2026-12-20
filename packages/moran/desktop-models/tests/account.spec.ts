@@ -1,6 +1,8 @@
 /** 계정 서비스 `moranAccount`: 계정 사실, 토큰을 실은 요청, 토큰 비노출, fiber와 함께 내려가기. */
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MoranAccount, MoranAccountError } from '../src/index.ts'
 import { moranAccountKey, readMoranCredentials } from '../src/credentials.ts'
@@ -146,5 +148,71 @@ describe('credentials.json optional fields', () => {
     })
     await writeCredentials(home, defaultCredentials({ classroom: 'not an object' }))
     expect(await readMoranCredentials(join(home, 'credentials.json'))).not.toHaveProperty('classroom')
+  })
+
+  it('rejects tokens containing whitespace or control characters without leaking the raw token', async () => {
+    const badToken = 'mrn_bad_SECRET\r\nX-Injected: 1'
+    const home = await moranHome(defaultCredentials({ token: badToken }))
+    expect(await readMoranCredentials(join(home, 'credentials.json'))).toBeUndefined()
+    const ctx = await mount({ MORAN_HOME: home })
+    const err = await ctx.moranAccount.fetch('/api/cli/session').catch((e: unknown) => e)
+    expect(err).toMatchObject({ code: 'MORAN_SIGNED_OUT' })
+    expect(String(err)).not.toContain('mrn_bad_SECRET')
+  })
+})
+
+describe('student account Full Access ceiling', () => {
+  it('enforces workspace-write ceiling and ask approval for student sessions while leaving teacher sessions uncapped', async () => {
+    const studentHome = await moranHome(STUDENT)
+    const setCeilings: Array<{ session: Session; mode: string }> = []
+    const presetCalls: Array<{ session: Session; preset: string }> = []
+    const existingSession = Session.create(SessionId('student-existing'))
+    const createdSession = Session.create(SessionId('student-created'))
+    const readOnlySession = Session.create(SessionId('student-readonly'))
+
+    const ctx = await mount({ MORAN_HOME: studentHome, DSH_HOME: await accountHome(studentHome, 'student1') }, (c) => {
+      c.provide('sandboxPolicy', {
+        ceilingOf: (s: Session) => (s === readOnlySession ? 'read-only' : undefined),
+        setCeiling: (s: Session, mode: string) => { setCeilings.push({ session: s, mode }) },
+        resolve: () => ({ mode: 'danger-full-access', workspaceRoot: '/workspace' }),
+      } as never)
+      c.provide('permissionPresets', {
+        names: ['read-only', 'workspace-write', 'danger-full-access'],
+        set: (s: Session, preset: string) => { presetCalls.push({ session: s, preset }) },
+      } as never)
+      c.provide('approval', {
+        overrideOf: () => 'never',
+      } as never)
+      c.provide('agents', {
+        list: () => [{ session: existingSession } as Agent],
+      } as never)
+    })
+
+    await ctx.serial('agent/created', { agent: { session: createdSession } as Agent, source: 'startup' })
+    await ctx.serial('agent/created', { agent: { session: readOnlySession } as Agent, source: 'startup' })
+
+    expect(setCeilings).toEqual([
+      { session: existingSession, mode: 'workspace-write' },
+      { session: createdSession, mode: 'workspace-write' },
+    ])
+    expect(presetCalls).toEqual([
+      { session: existingSession, preset: 'workspace-write' },
+      { session: createdSession, preset: 'workspace-write' },
+      { session: readOnlySession, preset: 'read-only' },
+    ])
+
+    const teacherHome = await moranHome(defaultCredentials({ role: 'teacher' }))
+    const teacherCeilings: string[] = []
+    const teacherSession = Session.create(SessionId('teacher-sess'))
+    const teacherCtx = await mount({ MORAN_HOME: teacherHome }, (c) => {
+      c.provide('sandboxPolicy', {
+        ceilingOf: () => undefined,
+        setCeiling: (_s: Session, mode: string) => { teacherCeilings.push(mode) },
+        resolve: () => ({ mode: 'danger-full-access', workspaceRoot: '/workspace' }),
+      } as never)
+      c.provide('agents', { list: () => [] } as never)
+    })
+    await teacherCtx.serial('agent/created', { agent: { session: teacherSession } as Agent, source: 'startup' })
+    expect(teacherCeilings).toEqual([])
   })
 })
