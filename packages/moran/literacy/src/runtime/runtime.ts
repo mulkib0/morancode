@@ -163,11 +163,12 @@ export class LessonRuntime extends TypertRemoteService {
       for (const timer of this.idleTimers.values()) clearTimeout(timer)
       this.idleTimers.clear()
     })
-    // 런타임만 다시 올라온 경우(에이전트는 살아 있음)에도 타이머를 다시 건다.
+    await this.restorePresets()
+    // 런타임만 다시 올라온 경우(에이전트는 살아 있음)에도 도구 가림과 타이머를 다시 건다.
     for (const agent of ctx.agents.list()) {
+      this.confine(agent)
       if (this.stateOf(agent.session) !== null) this.armIdle(agent.session)
     }
-    await this.restorePresets()
   }
 
   /**
@@ -209,7 +210,8 @@ export class LessonRuntime extends TypertRemoteService {
    */
   private confine(agent: Agent): void {
     const preset = this.ctx.agentPresets.presetForSession(agent.session)
-    if (preset?.startsWith(LESSON_PRESET_PREFIX) !== true) return
+    const bound = this.stateOf(agent.session) !== null
+    if (preset?.startsWith(LESSON_PRESET_PREFIX) !== true && !bound) return
     const global = new Set(this.ctx.tools.definitions())
     const names = new Map<string, LessonToolId>()
     const fixed: string[] = []
@@ -219,7 +221,8 @@ export class LessonRuntime extends TypertRemoteService {
       if (tool !== undefined) names.set(definition.name, tool)
       else if (LESSON_PLAN_TOOL_NAMES.includes(definition.name)) fixed.push(definition.name)
     }
-    const confinement: ToolConfinement = { names, enabled: this.presetTools.get(preset) ?? [], fixed, lift: () => {} }
+    const enabled = preset == null ? [] : (this.presetTools.get(preset) ?? [])
+    const confinement: ToolConfinement = { names, enabled, fixed, lift: () => {} }
     this.confined.set(agent, confinement)
     this.restrictTools(agent, confinement)
   }
@@ -253,7 +256,7 @@ export class LessonRuntime extends TypertRemoteService {
     const { lessonId, mode } = request
     const checked = testTitleOf(mode, request.title)
     if ('issues' in checked) throw new RemoteError('literacy/value-invalid', 'invalid lesson session title', { issues: checked.issues })
-    const copy = mode === 'student' ? await this.studentCopy(lessonId) : await this.testCopy(lessonId)
+    const copy = mode === 'student' ? await this.studentCopy(lessonId, request.digest) : await this.testCopy(lessonId)
     const release = this.copies.hold(copy.dir)
     try {
       return await this.openOnCopy(request, copy.dir, checked.title)
@@ -296,9 +299,11 @@ export class LessonRuntime extends TypertRemoteService {
     // 기본 권한이 전체 권한(danger-full-access)일 때 상한만 걸면 approval/policy가 never로 남아 프리셋이 custom으로 풀린다.
     // 상한 적용 뒤 실제 샌드박스 모드에 맞는 프리셋을 맞춰 승인 정책을 일치시키되, 상한보다 더 좁은 사용자 기본값(read-only 등)은 넓히지 않는다.
     const permissions = this.ctx.get('permissionPresets')
-    if (permissions !== undefined) {
-      const effectiveMode = this.ctx.sandboxPolicy.resolve({ session: agent.session }).mode
-      if (permissions.names.includes(effectiveMode)) permissions.set(agent.session, effectiveMode)
+    const effectiveMode = this.ctx.sandboxPolicy.resolve({ session: agent.session }).mode
+    if (permissions?.names.includes(effectiveMode)) {
+      permissions.set(agent.session, effectiveMode)
+    } else {
+      agent.session.append('approval/policy', { policy: 'ask' })
     }
     // 명시 제목은 첫 말 전에 고정해야 자동 제목 생성(학생 말을 싣는 모델 요청)이 시작되지 않는다.
     this.ctx.get('sessionTitle')?.rename(agent.session, testTitle ?? lessonTitleOf(bundle.manifest, period))
@@ -450,12 +455,20 @@ export class LessonRuntime extends TypertRemoteService {
    * 받은 수업 폴더에서 버전 고정 사본을 뜬다. 같은 버전의 사본이 이미 있으면 그 사본을 쓰되, 받은 폴더와 내용이 다르면
    * (같은 버전 번호로 다른 내용) 거부한다.
    */
-  private async studentCopy(lessonId: LessonId): Promise<{ dir: string }> {
+  private async studentCopy(lessonId: LessonId, expectedDigest?: string): Promise<{ dir: string }> {
     const detail = await readLessonDetail(this.spec.studentLessonsRoot, lessonId)
     if (detail.bundle === null) throw lessonInvalid(lessonId, detail.diagnostics)
     const version = detail.bundle.manifest.version
     const dir = lessonCopyDir(this.spec.studentLessonsRoot, lessonId, version)
     const source = join(this.spec.studentLessonsRoot, lessonId)
+    if (expectedDigest !== undefined) {
+      const sourceDigest = await digestLessonDir(source)
+      if (sourceDigest !== expectedDigest) {
+        throw new RemoteError('literacy/lesson-digest-mismatch', `lesson copy "${lessonId}" does not match the received digest`, {
+          lessonId, expected: expectedDigest, actual: sourceDigest,
+        })
+      }
+    }
     if (!await copyFolderOnce(source, dir)) {
       const [expected, actual] = await Promise.all([digestLessonDir(source), digestLessonDir(dir)])
       if (expected !== actual) {

@@ -50,6 +50,8 @@ interface HarnessOptions {
   readonly writtenSinceObservation?: ReadonlyMap<SessionId, readonly SessionEvent[]>
   /** Live Sessions whose preset switch the roster refuses as already started. */
   readonly locked?: ReadonlySet<SessionId>
+  /** Sessions with an explicit `agent-preset/lock` event reported by `lockedOf`. */
+  readonly presetLocked?: ReadonlySet<SessionId>
   /** Declared presets whose activation failed. */
   readonly broken?: ReadonlySet<string>
   /** Requested presets whose resolution waits for the paired promise. */
@@ -97,6 +99,7 @@ async function harness(options: HarnessOptions = {}) {
         }
       },
       presetForSession: (session: Session) => preset.stateOf(session),
+      lockedOf: (session: Session) => (options.presetLocked?.has(session.id) === true ? (preset.stateOf(session) ?? undefined) : undefined),
       resolve: (id?: string) => Promise.resolve(id === undefined ? undefined : options.resolving?.get(id))
         .then(() => ({ id: known(id) })),
       mount: (_ctx: Context, id?: string) => Promise.resolve().then(() => ({ id: usable(id) })),
@@ -766,5 +769,36 @@ describe('session.create of a hidden preset named over the wire', () => {
     const { remote } = await harness({ presets: ['standard', 'lesson'], hidden: ['lesson'] })
 
     expect(await remote.create({ agentPreset: 'lesson' })).toMatchObject({ ok: true, value: { agentPreset: 'lesson' } })
+  })
+
+  it('does not reuse a live or cold blank session whose preset is explicitly locked', async () => {
+    const lockedId = SessionId('locked-blank')
+    const coldLockedId = SessionId('cold-locked-blank')
+    const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-session-preset-locked-')))
+    tempDirs.push(cwd)
+    const { remote, selections, presetOf } = await harness({
+      presets: ['standard', 'lesson'],
+      hidden: ['lesson'],
+      presetLocked: new Set([lockedId, coldLockedId]),
+      stored: new Map([
+        [coldLockedId, {
+          header: storedHeader(coldLockedId, cwd, { agentPreset: 'lesson' }),
+          events: [presetSelection(0, 'lesson')],
+        }],
+      ]),
+    })
+    await remote.create({ sessionId: lockedId, agentPreset: 'lesson' })
+
+    const createdLive = await remote.create({ sessionId: lockedId, agentPreset: 'standard' })
+    if (!createdLive.ok) throw new Error(`create failed: ${createdLive.error.message}`)
+    expect(createdLive.value.sessionId).not.toBe(lockedId)
+    expect(createdLive.value.agentPreset).toBe('standard')
+    expect(selections).toEqual([])
+    expect(presetOf(lockedId)).toBe('lesson')
+
+    const createdCold = await remote.create({ sessionId: coldLockedId, cwd, agentPreset: 'standard' })
+    if (!createdCold.ok) throw new Error(`create failed: ${createdCold.error.message}`)
+    expect(createdCold.value.sessionId).not.toBe(coldLockedId)
+    expect(createdCold.value.agentPreset).toBe('standard')
   })
 })

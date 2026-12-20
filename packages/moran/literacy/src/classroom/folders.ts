@@ -33,9 +33,12 @@ export async function readVersionFolder(dir: string): Promise<VersionFile[]> {
   const entries = await readdir(dir, { recursive: true, withFileTypes: true })
   const files: VersionFile[] = []
   for (const entry of entries) {
-    if (!entry.isFile()) continue
     const path = relative(dir, join(entry.parentPath, entry.name)).split(sep).join('/')
     if (path.split('/').some(segment => segment.startsWith('.'))) continue
+    if (entry.isSymbolicLink()) {
+      throw new LiteracyClassroomError('invalid_path', { path })
+    }
+    if (!entry.isFile()) continue
     const data = await readFile(join(dir, path))
     const kind = lessonFileKind(path)
     files.push(kind?.kind === 'text'

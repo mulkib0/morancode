@@ -1,6 +1,6 @@
 /** 수업 파일 형식: 시안 L1 · L2 고정물 읽기, 진단의 위치와 이유, 다시 쓰기. */
 
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, onTestFinished } from 'vitest'
@@ -302,5 +302,17 @@ describe('readLessonFiles', () => {
     const files = await readLessonFiles(dir)
     expect([...files.texts.entries()].sort()).toEqual([['activities/01-a.md', 'a'], ['lesson.yml', 'name: a\n']])
     expect([...files.others].sort()).toEqual(['activities/deep/b.md', 'notes.yml', '자료/책.pdf'])
+  })
+
+  it('rejects symbolic links inside a lesson folder', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'literacy-symlink-'))
+    const outside = await mkdtemp(join(tmpdir(), 'literacy-outside-'))
+    onTestFinished(async () => {
+      await rm(dir, { recursive: true, force: true })
+      await rm(outside, { recursive: true, force: true })
+    })
+    await writeFile(join(outside, 'secret.txt'), 'secret')
+    await symlink(join(outside, 'secret.txt'), join(dir, 'lesson.yml'))
+    await expect(readLessonFiles(dir)).rejects.toThrow(/symbolic link/)
   })
 })
