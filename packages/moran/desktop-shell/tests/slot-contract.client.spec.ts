@@ -113,7 +113,7 @@ describe('desktop-shell slot contract', () => {
     const upstream = upstreamSidebarChildren()
     expect(Object.keys(upstream).length).toBeGreaterThan(0)
     expect(Object.fromEntries(Object.entries(SIDEBAR_CHILDREN).map(([name, spec]) => [name, spec.kind])))
-      .toEqual({ ...upstream, 'sidebar.extra': 'list' })
+      .toEqual({ ...upstream, 'sidebar.extra': 'list', 'sidebar.frame': 'hoc' })
   })
 
   it('declares the services it uses', () => {

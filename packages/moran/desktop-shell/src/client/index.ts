@@ -61,8 +61,8 @@ const SIDEBAR_SECTION_INJECT: SidebarSectionInjected = {
 
 /**
  * Child seats of `sidebar`, in ui-sidebar's declaration order
- * (packages/client/ui-sidebar/src/client/index.ts), then the one seat MoRan adds
- * (`sidebar.extra`, sections under the workspace tree). tests/slot-contract.spec.ts
+ * (packages/client/ui-sidebar/src/client/index.ts), then the two seats MoRan adds
+ * (`sidebar.extra` under the tree and `sidebar.frame` around it). tests/slot-contract.spec.ts
  * fails when upstream declares a seat this list lacks.
  */
 export const SIDEBAR_CHILDREN = {
@@ -75,6 +75,7 @@ export const SIDEBAR_CHILDREN = {
   'sidebar.footer.action': { kind: 'list', scope: 'root' },
   'sidebar.session.action': { kind: 'hoc', scope: 'root' },
   'sidebar.extra': { kind: 'list', scope: 'root' },
+  'sidebar.frame': { kind: 'hoc', scope: 'root' },
 } as const
 
 /**
