@@ -22,7 +22,8 @@ const QUEST_ICONS: Readonly<Record<QuestId, PixelIconName>> = {
  */
 export function Guide({ t, useWorld, useTutorial, openQuest, openQuick, openDemo, toggleGuide }: WorldGuideProps): ReactNode {
   // 튜토리얼을 하는 동안에는 바로 위의 여섯 장 목록이 길잡이라, 첫걸음 네 단계는 감추고 빠른 이동만 남긴다.
-  const touring = useTutorial(state => state.status === 'active')
+  const active = useTutorial(state => state.status === 'active')
+  const touring = useWorld(state => !state.tutorialOff) && active
   const quests = useWorld(state => state.quests)
   const expanded = useWorld(state => state.guideExpanded)
   const exhibits = useWorld(state => state.exhibits.length)

@@ -3,6 +3,11 @@ import type { ko } from './ko.ts'
 
 /** Simplified Chinese copy. */
 export const zh: Record<keyof typeof ko, string> = {
+  'tutorial.sidebar.world': '墨兰世界',
+  'tutorial.sidebar.tutorial': '教程',
+  'tutorial.sidebar.worldHint': '关闭后将隐藏村庄、快捷入口和教程。进度会保留。',
+  'tutorial.sidebar.tutorialHint': '保留村庄，隐藏入门教程和复习。',
+  'tutorial.sidebar.disabled': '开启墨兰世界后将恢复之前的设置。',
   'tutorial.sidebar.work': '返回工作',
   'tutorial.modes': '切换视图',
   'tutorial.mode.town': '逛逛村庄',

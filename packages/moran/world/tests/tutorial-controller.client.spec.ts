@@ -149,6 +149,29 @@ describe('mountTutorial', () => {
     expect(panel.getSnapshot().activePanelId).toBeNull()
   })
 
+  it('releases the lesson and restores the same session when either switch changes', async () => {
+    const { act, world, bridge, state, dialog, setStep, release, conversation } = setup()
+    act.start()
+    act.enterStudio()
+    await flush()
+    const before = state()
+    expect(before.sessionId).toBe(SESSION)
+    for (const key of ['tutorialOff', 'off'] as const) {
+      act.openDialog('journey')
+      world.update((draft) => { draft[key] = true })
+      expect(dialog()).toBeNull()
+      expect(bridge.target()).toBeNull()
+      expect(release).toHaveBeenCalled()
+      expect(setStep).toHaveBeenLastCalledWith({ sessionId: SESSION, step: null, appPath: null })
+      expect(conversation.placeholders.storeFor(SESSION).getSnapshot()).toBeUndefined()
+      world.update((draft) => { draft[key] = false })
+      expect(bridge.target()).not.toBeNull()
+      expect(setStep).toHaveBeenLastCalledWith(expect.objectContaining({ sessionId: SESSION, step: 'ask' }))
+      expect(state()).toEqual(before)
+    }
+    expect(conversation.starts.claim).toHaveBeenCalledTimes(3)
+  })
+
   it('starts in the village, walks to the workshop, and enters the tutorial chat', async () => {
     const { bridge, act, state, live, engine, deps, ctx, conversation, setStep, sidebarRight, world } = setup({ panel: null })
     expect(bridge.target()).toBeNull()

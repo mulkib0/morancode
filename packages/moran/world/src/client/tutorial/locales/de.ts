@@ -3,6 +3,11 @@ import type { ko } from './ko.ts'
 
 /** German copy. */
 export const de: Record<keyof typeof ko, string> = {
+  'tutorial.sidebar.world': 'MoRan-Welt',
+  'tutorial.sidebar.tutorial': 'Tutorial',
+  'tutorial.sidebar.worldHint': 'Blendet Dorf, Verknüpfungen und Tutorial aus. Ihr Fortschritt bleibt erhalten.',
+  'tutorial.sidebar.tutorialHint': 'Lektionen und Rückblick ausblenden, das Dorf bleibt sichtbar.',
+  'tutorial.sidebar.disabled': 'Aktivieren Sie die MoRan-Welt, um Ihre Auswahl wiederherzustellen.',
   'tutorial.sidebar.work': 'Zurück zur Arbeit',
   'tutorial.modes': 'Ansicht wechseln',
   'tutorial.mode.town': 'Dorf erkunden',

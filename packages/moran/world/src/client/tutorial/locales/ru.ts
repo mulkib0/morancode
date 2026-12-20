@@ -3,6 +3,11 @@ import type { ko } from './ko.ts'
 
 /** Russian copy. */
 export const ru: Record<keyof typeof ko, string> = {
+  'tutorial.sidebar.world': 'Мир MoRan',
+  'tutorial.sidebar.tutorial': 'Обучение',
+  'tutorial.sidebar.worldHint': 'При отключении деревня, ярлыки и обучение будут скрыты. Прогресс сохранится.',
+  'tutorial.sidebar.tutorialHint': 'Можно скрыть уроки и повторение, оставив деревню.',
+  'tutorial.sidebar.disabled': 'Включите мир MoRan, чтобы восстановить настройку.',
   'tutorial.sidebar.work': 'К работе',
   'tutorial.modes': 'Сменить вид',
   'tutorial.mode.town': 'Прогулка по деревне',

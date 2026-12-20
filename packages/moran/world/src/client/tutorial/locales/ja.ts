@@ -3,6 +3,11 @@ import type { ko } from './ko.ts'
 
 /** Japanese copy. */
 export const ja: Record<keyof typeof ko, string> = {
+  'tutorial.sidebar.world': 'MoRanワールド',
+  'tutorial.sidebar.tutorial': 'チュートリアル',
+  'tutorial.sidebar.worldHint': 'オフにすると村とショートカット、チュートリアルを非表示にします。進捗は保存されます。',
+  'tutorial.sidebar.tutorialHint': '村を残して入門ガイドと復習を非表示にできます。',
+  'tutorial.sidebar.disabled': 'MoRanワールドをオンにすると元の設定に戻ります。',
   'tutorial.sidebar.work': '作業に戻る',
   'tutorial.modes': '表示を切り替え',
   'tutorial.mode.town': '村を歩く',

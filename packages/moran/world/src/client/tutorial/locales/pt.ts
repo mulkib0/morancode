@@ -3,6 +3,11 @@ import type { ko } from './ko.ts'
 
 /** Brazilian Portuguese copy. */
 export const pt: Record<keyof typeof ko, string> = {
+  'tutorial.sidebar.world': 'Mundo MoRan',
+  'tutorial.sidebar.tutorial': 'Tutorial',
+  'tutorial.sidebar.worldHint': 'Desativar oculta a vila, os atalhos e o tutorial. O progresso é salvo.',
+  'tutorial.sidebar.tutorialHint': 'Oculte as lições e a revisão mantendo a vila.',
+  'tutorial.sidebar.disabled': 'Ative o Mundo MoRan para restaurar sua escolha.',
   'tutorial.sidebar.work': 'Voltar ao trabalho',
   'tutorial.modes': 'Trocar de visão',
   'tutorial.mode.town': 'Explorar a vila',

@@ -1,5 +1,10 @@
 /** 우리 학교 생물도감 수업의 기준 문구. */
 export const ko = {
+  'tutorial.sidebar.world': '모란월드',
+  'tutorial.sidebar.tutorial': '튜토리얼',
+  'tutorial.sidebar.worldHint': '끄면 마을 화면과 바로가기, 튜토리얼이 함께 숨겨져요. 진행 기록은 유지돼요.',
+  'tutorial.sidebar.tutorialHint': '마을은 그대로 두고 입문 안내와 복습을 숨길 수 있어요.',
+  'tutorial.sidebar.disabled': '모란월드를 켜면 이전 설정으로 돌아와요.',
   'tutorial.sidebar.work': '작업으로 돌아가기',
   'tutorial.modes': '보기 전환',
   'tutorial.mode.town': '마을 탐험',

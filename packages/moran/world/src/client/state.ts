@@ -71,6 +71,8 @@ export interface WorldState {
   exhibits: readonly WorldExhibit[]
   /** 사용자가 플러그인 화면에서 마을을 껐는지. 꺼도 나머지 칸(진행·전시·마지막 화면)은 그대로 둔다. 옛 저장값에는 없다(켜짐). */
   off: boolean
+  /** 마을을 끄더라도 튜토리얼만 따로 끈 선택은 남긴다. */
+  tutorialOff: boolean
 }
 
 /** 처음 여는 사람의 상태: 함께 보기, 분수 광장. */
@@ -87,6 +89,7 @@ export const DEFAULT_WORLD_STATE: WorldState = {
   guideExpanded: false,
   exhibits: [],
   off: false,
+  tutorialOff: false,
 }
 
 /** 확대 범위. */
@@ -178,7 +181,7 @@ export function normalizeWorldState(raw: unknown): WorldState {
   const off = v.off === true
   return {
     version: WORLD_STATE_VERSION, view, lastWorkView, splitSize, chatSplitSize, zoom, hero, visited, quests,
-    guideExpanded, exhibits, off,
+    guideExpanded, exhibits, off, tutorialOff: v.tutorialOff === true,
   }
 }
 

@@ -165,5 +165,5 @@ export type TutorialDialogProps =
 /** `sidebar.extra` 자리 튜토리얼 섹션의 props. */
 export type TutorialGuideProps =
   PropsRuntime<'sidebar.extra'>
-  & InjectFace<TutorialInjected>
+  & Pick<InjectFace<TutorialInjected>, 'useTutorial' | 'start' | 'openDialog' | 'openChapter'>
   & PropsLocale<'moran-world'>
