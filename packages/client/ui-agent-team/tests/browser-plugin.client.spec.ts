@@ -1,3 +1,4 @@
+import type { CommandContribution } from '@deepseek-ai/dsh-client-ui-commands/client'
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -184,4 +185,107 @@ it('opens a team page and reads the exact root and child deliveries through sess
   events.mockResolvedValueOnce({ ok: false })
   expect(await actions.readPost({ ...post, from: to, to: from }, signal)).toBeNull()
   expect(events).toHaveBeenLastCalledWith({ address: { kind: 'session', sessionId: lead }, throughSeq: 12, maxMessages: 1 }, signal)
+})
+
+async function swarmBench() {
+  const { ctx, fiber } = await bench()
+  const sessionId = SessionId('lead')
+  const original = { ctx }
+  const binding = vi.fn((): typeof original | undefined => original)
+  const mounted = vi.fn(() => sessionId)
+  const notify = vi.fn()
+  const openTab = vi.fn()
+  const unregister = vi.fn()
+  const register = vi.fn((_command: CommandContribution) => unregister)
+  const setEnabled = vi.fn<Context['remote']['agentTeams']['setEnabled']>()
+  const subagentAddress = vi.fn((): object | undefined => undefined)
+  const values = { agentTeam: { enabled: false }, modelSelection: {} }
+  const list = {
+    byId: { [sessionId]: { origin: '' } },
+    projectionsBySession: { [sessionId]: { values } },
+  }
+  ctx.provide('sessions', { binding, subagentAddress, list: { getSnapshot: () => list } } as never)
+  ctx.provide('sidebarRight', { openTab, mounted: { getSnapshot: mounted } } as never)
+  ctx.provide('sidebarRightTabs', { register: () => () => {} } as never)
+  ctx.provide('conversation', { input: { for: () => ({ notify }) } } as never)
+  ctx.provide('commandUi', { register } as never)
+  new TestRemote(ctx, { session: {}, agentTeams: { setEnabled } })
+  await vi.waitFor(() => { expect(register).toHaveBeenCalledOnce() })
+  const command = register.mock.calls[0]![0]
+  const run = () => {
+    if (command.ui.kind !== 'action') throw new Error('expected a client action')
+    command.ui.run({ sessionId })
+  }
+  return { command, run, sessionId, list, values, binding, mounted, setEnabled, openTab, notify, subagentAddress, unregister, fiber }
+}
+
+describe('/swarm', () => {
+  it('offers a localized action only on a root with team and model projections', async () => {
+    const { command, sessionId, list, values, subagentAddress } = await swarmBench()
+    expect(command.name).toBe('swarm')
+    expect(command.label?.()).toBe('Agent teamwork')
+    expect(command.description?.()).toContain('open the team panel')
+    expect(command.available({ sessionId })).toBe(true)
+    expect(command.available({ sessionId: SessionId('absent') })).toBe(false)
+    subagentAddress.mockReturnValueOnce({})
+    expect(command.available({ sessionId })).toBe(false)
+    list.byId[sessionId]!.origin = 'subagent'
+    expect(command.available({ sessionId })).toBe(false)
+    list.byId[sessionId]!.origin = ''
+    Reflect.deleteProperty(values, 'modelSelection')
+    expect(command.available({ sessionId })).toBe(false)
+  })
+
+  it('enables once, opens after saving and reopens without disabling or creating another request', async () => {
+    const f = await swarmBench()
+    f.setEnabled.mockResolvedValue({ ok: true, value: undefined })
+    f.run()
+    f.run()
+    expect(f.setEnabled).toHaveBeenCalledExactlyOnceWith(f.sessionId, true)
+    expect(f.openTab).not.toHaveBeenCalled()
+    await vi.waitFor(() => { expect(f.openTab).toHaveBeenCalledExactlyOnceWith('team-workspace') })
+    f.values.agentTeam.enabled = true
+    f.run()
+    expect(f.openTab).toHaveBeenCalledTimes(2)
+    expect(f.setEnabled).toHaveBeenCalledOnce()
+  })
+
+  it('reports a rejected save, accepts a retry and never opens a different conversation', async () => {
+    const f = await swarmBench()
+    f.setEnabled.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'offline', {}) })
+    f.run()
+    await vi.waitFor(() => { expect(f.notify).toHaveBeenCalledWith('error', expect.stringContaining('offline')) })
+    f.setEnabled.mockRejectedValueOnce('transport closed')
+    f.run()
+    await vi.waitFor(() => { expect(f.notify).toHaveBeenCalledWith('error', expect.stringContaining('transport closed')) })
+    f.setEnabled.mockResolvedValueOnce({ ok: true, value: undefined })
+    f.run()
+    f.mounted.mockReturnValue(SessionId('another'))
+    await vi.waitFor(() => { expect(f.mounted).toHaveBeenCalled() })
+    expect(f.openTab).not.toHaveBeenCalled()
+  })
+
+  it('drops a late response after disposal and releases the slash registration', async () => {
+    const f = await swarmBench()
+    f.binding.mockReturnValueOnce(undefined)
+    f.run()
+    expect(f.setEnabled).not.toHaveBeenCalled()
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof f.setEnabled>>>()
+    f.setEnabled.mockReturnValueOnce(pending.promise)
+    f.run()
+    await f.fiber.dispose()
+    pending.resolve({ ok: true, value: undefined })
+    await pending.promise
+    expect(f.unregister).toHaveBeenCalledOnce()
+    expect(f.openTab).not.toHaveBeenCalled()
+  })
+
+  it('ignores a late failure if the original session generation has been released', async () => {
+    const f = await swarmBench()
+    f.setEnabled.mockRejectedValueOnce(new Error('closed'))
+    f.run()
+    f.binding.mockReturnValue(undefined)
+    await vi.waitFor(() => { expect(f.binding).toHaveBeenCalledTimes(2) })
+    expect(f.notify).not.toHaveBeenCalled()
+  })
 })
