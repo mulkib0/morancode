@@ -314,7 +314,10 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
     },
   })
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (['http:', 'https:'].includes(new URL(url).protocol)) void shell.openExternal(url)
+    const parsed = URL.parse(url)
+    if (parsed !== null && ['http:', 'https:'].includes(parsed.protocol) && parsed.username === '' && parsed.password === '') {
+      void shell.openExternal(parsed.href).catch(() => undefined)
+    }
     return { action: 'deny' }
   })
   if (process.platform === 'darwin' || process.platform === 'win32') {
@@ -386,12 +389,19 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
     }
   })
   window.webContents.on('will-navigate', (event, url) => {
-    const destination = new URL(url)
-    const current = new URL(window.webContents.getURL())
-    if (destination.protocol !== `${SCHEME}:`
-      && !(destination.protocol === 'http:' && destination.origin === current.origin)) {
+    const destination = URL.parse(url)
+    if (destination === null) {
       event.preventDefault()
-      if (['http:', 'https:'].includes(destination.protocol)) void shell.openExternal(url)
+      return
+    }
+    const current = URL.parse(window.webContents.getURL())
+    const isInternalApp = destination.protocol === `${SCHEME}:` && destination.hostname === 'app'
+    const isSameOriginHttp = current !== null && destination.protocol === 'http:' && destination.origin === current.origin
+    if (!isInternalApp && !isSameOriginHttp) {
+      event.preventDefault()
+      if (['http:', 'https:'].includes(destination.protocol) && destination.username === '' && destination.password === '') {
+        void shell.openExternal(destination.href).catch(() => undefined)
+      }
     }
   })
   return window
