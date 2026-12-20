@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ko } from '../src/client/locales.ts'
 import { DEFAULT_WORLD_STATE, QUEST_IDS, type WorldState } from '../src/client/state.ts'
-import { CHAPTERS, STEPS } from '../src/client/tutorial/course.ts'
+import { STEPS } from '../src/client/tutorial/course.ts'
 import { TUTORIAL_DICTS } from '../src/client/tutorial/locales/index.ts'
 import { DEFAULT_TUTORIAL_STATE, type TutorialStatus } from '../src/client/tutorial/state.ts'
 import { OnboardingGuides, WorldSettings, WorldSidebar } from '../src/client/WorldSidebar.tsx'
@@ -49,37 +49,8 @@ it('only replaces the onboarding sections when the course finishes, independentl
   expect(button('작업').getAttribute('aria-pressed')).toBe('true')
   expect(screen.getByText('folders')).toBeTruthy()
   expect(container.querySelector('[data-world-guide], [data-world-explore], [data-tutorial-guide]')).toBeNull()
-})
-
-it('opens one drawer at a time, links to review, and returns focus without leaving work', () => {
-  const { sidebar, chooseView, openDialog } = setup()
-  const { container } = render(sidebar('finished'))
-  const village = button('모란월드')
-  const tutorial = button('튜토리얼')
-  fireEvent.click(village)
-  expect(village.getAttribute('aria-expanded')).toBe('true')
-  expect(container.querySelector('[data-world-guide]')).toBeTruthy()
-  fireEvent.click(tutorial)
-  expect(container.querySelector('[data-world-guide]')).toBeNull()
-  expect(container.querySelectorAll('[data-tutorial-guide] button[aria-expanded]')).toHaveLength(CHAPTERS.length)
-  fireEvent.click(button(copy['tutorial.chapter.interview.sidebar']))
-  expect(screen.getByText(copy['tutorial.chapter.interview.summary'])).toBeTruthy()
-  fireEvent.pointerDown(button(copy['tutorial.chapter.interview.sidebar']))
-  fireEvent.click(button(copy['tutorial.chapter.interview.sidebar']))
-  expect(screen.queryByText(copy['tutorial.chapter.interview.summary'])).toBeNull()
-  fireEvent.keyDown(tutorial, { key: 'Tab' })
-  fireEvent.click(button(copy['tutorial.guide.review']))
-  expect(openDialog).toHaveBeenCalledWith('journey')
-  fireEvent.keyDown(tutorial, { key: 'Escape' })
-  expect(document.activeElement).toBe(tutorial)
-  expect(tutorial.getAttribute('aria-expanded')).toBe('false')
-  fireEvent.click(village)
-  fireEvent.click(village)
-  expect(village.getAttribute('aria-expanded')).toBe('false')
-  fireEvent.click(tutorial)
-  fireEvent.pointerDown(screen.getByText('folders'))
-  expect(tutorial.getAttribute('aria-expanded')).toBe('false')
-  expect(chooseView).not.toHaveBeenCalled()
+  expect(screen.queryByRole('button', { name: '모란월드' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '튜토리얼' })).toBeNull()
 })
 
 it('switches the folder and village surfaces, including a village with no tutorial entry', () => {
@@ -97,8 +68,11 @@ it('switches the folder and village surfaces, including a village with no tutori
   fireEvent.click(button('작업'))
   expect(chooseView).toHaveBeenCalledWith('work')
   rerender(sidebar('active', { tutorialOff: true }))
+  expect(button('작업')).toBeTruthy()
+  expect(button('마을')).toBeTruthy()
+  expect(screen.getByText('folders')).toBeTruthy()
+  expect(screen.queryByText('모란월드')).toBeNull()
   expect(screen.queryByText('튜토리얼')).toBeNull()
-  expect(button('모란월드')).toBeTruthy()
   expect(container.querySelector('[data-tutorial-guide]')).toBeNull()
 })
 
@@ -112,15 +86,6 @@ it('keeps the chosen split layout when reselecting Work or returning from the vi
   rerender(sidebar('finished', { view: 'world', lastWorkView: 'split' }))
   fireEvent.click(button('작업'))
   expect(chooseView).toHaveBeenLastCalledWith('split')
-})
-
-it('previews the new chapter for a returning graduate without claiming it was completed', () => {
-  const { sidebar } = setup()
-  render(sidebar('finished', {}, STEPS.filter(step => step.chapter !== 4)))
-  fireEvent.click(button('튜토리얼'))
-  fireEvent.click(button(copy['tutorial.chapter.interview.sidebar']))
-  expect(screen.getByText(copy['tutorial.chapter.interview.skill'])).toBeTruthy()
-  expect(screen.queryByText(copy['tutorial.chapter.interview.summary'])).toBeNull()
 })
 
 it('disables the tutorial switch with the village off without changing the saved choice', () => {
