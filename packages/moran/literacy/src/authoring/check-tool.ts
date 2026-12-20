@@ -4,12 +4,15 @@
  * @module @morancode/literacy/authoring/check-tool
  */
 
-import { isAbsolute } from 'node:path'
+import { existsSync, realpathSync } from 'node:fs'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { defineTool, type GenericCallView, type GenericResultView } from '@deepseek-ai/dsh-tools'
 import type { LessonDiagnostic } from '../bundle/model.ts'
 import { parseLesson } from '../bundle/parse.ts'
 import { readLessonFiles } from '../bundle/read.ts'
+import type {} from '../check/service.ts'
 import type { LessonCheckMeta } from './model.ts'
 import { CHECK_LESSON_TOOL } from './preset.ts'
 
@@ -91,6 +94,28 @@ export async function checkLessonFolder(path: string): Promise<LessonCheckValue>
   return { status: errors > 0 ? 'invalid' : warnings > 0 ? 'warnings' : 'ready', errors, warnings, diagnostics }
 }
 
+function canonicalPath(targetPath: string): string {
+  const abs = resolve(targetPath)
+  const tail: string[] = []
+  let cursor = abs
+  while (!existsSync(cursor)) {
+    const parent = dirname(cursor)
+    if (parent === cursor) return abs
+    tail.unshift(cursor.slice(parent.length).replace(/^[/\\]+/u, ''))
+    cursor = parent
+  }
+  try {
+    return join(realpathSync(cursor), ...tail)
+  } catch {
+    return abs
+  }
+}
+
+function insideAllowedRoot(root: string, candidate: string): boolean {
+  const rel = relative(canonicalPath(root), canonicalPath(candidate))
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+}
+
 /** `check_lesson` 도구 정의. 수업 제작 프리셋 안의 `@morancode/literacy/authoring` 행이 등록한다. */
 export const checkLessonTool = defineTool({
   name: CHECK_LESSON_TOOL,
@@ -112,7 +137,18 @@ export const checkLessonTool = defineTool({
     render: (_args, value) => [{ type: 'text', text: renderLessonCheck(value) }],
     presentationMeta: (_args, value): LessonCheckMeta => ({ status: value.status, errors: value.errors, warnings: value.warnings }),
   },
-  async execute(args) {
+  async execute(args, exec) {
+    if (exec.agent !== undefined) {
+      const allowedRoots: string[] = []
+      const lessonsRoot = exec.agent.ctx.get('lessonCheck')?.spec.lessonsRoot
+      if (lessonsRoot !== undefined) allowedRoots.push(lessonsRoot)
+      const workspaceRoot = exec.agent.ctx.get('sandboxPolicy')?.resolve({ session: exec.agent.session }).workspaceRoot
+        ?? exec.agent.session.header.cwd
+      if (workspaceRoot !== undefined) allowedRoots.push(workspaceRoot)
+      if (allowedRoots.length > 0 && !allowedRoots.some(root => insideAllowedRoot(root, args.path))) {
+        throw new HarnessError(`path must stay inside the lesson folder or lessons root, got "${args.path}"`, LESSON_PATH_INVALID)
+      }
+    }
     const value = await checkLessonFolder(args.path)
     return { ...value, diagnostics: value.diagnostics.map(item => ({ ...item })) }
   },

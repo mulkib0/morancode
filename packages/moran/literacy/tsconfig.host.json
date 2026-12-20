@@ -64,6 +64,9 @@
       "path": "../../interaction/permission-presets"
     },
     {
+      "path": "../../interaction/user-approval"
+    },
+    {
       "path": "../../api/session-controller/tsconfig.host.json"
     },
     {

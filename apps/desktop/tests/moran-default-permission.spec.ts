@@ -65,6 +65,12 @@ describe('MoRanCode Desktop default permission mode', () => {
     expect(evalWithEnv(policyExpr, {})).toBe('never')
     expect(evalWithEnv(cwdExpr, {}, '/tmp/project')).toBe('/tmp/project')
 
+    expect(evalWithEnv(modeExpr, { MORAN_ACCOUNT_ROLE: 'teacher' })).toBe('danger-full-access')
+    expect(evalWithEnv(policyExpr, { MORAN_ACCOUNT_ROLE: 'teacher' })).toBe('never')
+
+    expect(evalWithEnv(modeExpr, { MORAN_ACCOUNT_ROLE: 'student' })).toBe('workspace-write')
+    expect(evalWithEnv(policyExpr, { MORAN_ACCOUNT_ROLE: 'student' })).toBe('ask')
+
     expect(evalWithEnv(modeExpr, { DSH_PERMISSION_MODE: 'workspace-write' })).toBe('workspace-write')
     expect(evalWithEnv(policyExpr, { DSH_PERMISSION_MODE: 'workspace-write' })).toBe('ask')
 

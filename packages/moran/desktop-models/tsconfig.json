@@ -10,6 +10,11 @@
   "references": [
     { "path": "../../../vendor/cordis" },
     { "path": "../../llm/llm" },
-    { "path": "../../core/agent-default-model" }
+    { "path": "../../core/agent" },
+    { "path": "../../core/agent-default-model" },
+    { "path": "../../core/session" },
+    { "path": "../../sandbox/sandbox-policy" },
+    { "path": "../../interaction/permission-presets" },
+    { "path": "../../interaction/user-approval" }
   ]
 }
