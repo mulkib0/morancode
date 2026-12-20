@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto'
 import { constants as fsConstants } from 'node:fs'
-import { access, copyFile, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { access, copyFile, mkdir, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import type { StepKey } from '../client/tutorial/course.ts'
 import type { TutorialAppCheck, TutorialAppInspection, TutorialProjectInfo } from '../types.ts'
@@ -48,8 +48,10 @@ if(window.__moranAtlasTelemetry)return;window.__moranAtlasTelemetry=true;
 var send=function(ev,el){
   try{
     var tag=el&&el.tagName?String(el.tagName).toLowerCase():'';
+    var inputType=tag==='input'&&typeof el.type==='string'?el.type.toLowerCase():'';
+    var isSensitive=inputType==='password'||inputType==='hidden';
     var text=el&&el.textContent?String(el.textContent).trim().slice(0,80):'';
-    var val=el&&typeof el.value==='string'?el.value.slice(0,80):'';
+    var val=!isSensitive&&el&&typeof el.value==='string'?el.value.slice(0,80):'';
     window.parent&&window.parent.postMessage({source:'moran-atlas-preview',event:ev,tag:tag,text:text,value:val},'*');
   }catch(e){}
 };
@@ -194,6 +196,16 @@ function inside(baseDir: string, candidate: string): boolean {
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
 }
 
+async function insideReal(baseDir: string, candidate: string): Promise<boolean> {
+  if (!inside(baseDir, candidate)) return false
+  try {
+    const [realBase, realCandidate] = await Promise.all([realpath(baseDir), realpath(candidate)])
+    return inside(realBase, realCandidate)
+  } catch {
+    return false
+  }
+}
+
 function mimeForExt(path: string): string {
   switch (extname(path).toLowerCase()) {
     case '.webp': return 'image/webp'
@@ -210,7 +222,7 @@ async function readLocalTextIfSafe(projectDir: string, ref: string): Promise<str
   const clean = ref.split(/[?#]/u)[0] ?? ''
   if (clean === '' || /^(?:[a-z][a-z\d+.-]*:|\/\/)/iu.test(clean)) return null
   const full = resolve(projectDir, clean.replace(/^\.\//u, ''))
-  if (!inside(projectDir, full)) return null
+  if (!await insideReal(projectDir, full)) return null
   const info = await stat(full).catch(() => null)
   if (info === null || !info.isFile() || info.size > MAX_READ_BYTES) return null
   return readFile(full, 'utf8').catch(() => null)
@@ -246,10 +258,13 @@ export async function packHtmlWithAssets(projectDir: string, rawHtml: string, wi
     }
   }
   const assetRefs = [...new Set([...html.matchAll(/(?:\.\/)?assets\/([a-z0-9._-]+\.(?:webp|png|jpe?g|gif|svg))/giu)].map(m => m[0]))]
+    .sort((a, b) => b.length - a.length)
   for (const ref of assetRefs) {
     const rel = ref.replace(/^\.\//u, '')
     const full = resolve(projectDir, rel)
-    if (!inside(projectDir, full)) continue
+    if (!await insideReal(projectDir, full)) continue
+    const info = await stat(full).catch(() => null)
+    if (info === null || !info.isFile() || info.size > MAX_READ_BYTES) continue
     const data = await readFile(full).catch(() => null)
     if (data === null) continue
     const dataUri = `data:${mimeForExt(full)};base64,${data.toString('base64')}`
@@ -405,13 +420,13 @@ export async function inspectTutorialApp(
   let appPath = defaultApp
   if (requestedPath !== null && requestedPath !== '') {
     const candidate = isAbsolute(requestedPath) ? resolve(requestedPath) : resolve(projectDir, requestedPath)
-    if ((candidate === projectDir || inside(projectDir, candidate) || inside(workspaceRoot, candidate)) && await exists(candidate)) {
+    if (await insideReal(projectDir, candidate) && await exists(candidate)) {
       appPath = candidate
     }
   }
   const hasPrdLeakInApp = await exists(join(projectDir, 'PRD.md'))
   const info = await stat(appPath).catch(() => null)
-  if (info === null || !info.isFile()) {
+  if (info === null || !info.isFile() || info.size > MAX_READ_BYTES || !await insideReal(projectDir, appPath)) {
     return {
       exists: false,
       projectDir,
@@ -456,7 +471,7 @@ export async function inspectTutorialApp(
     visibleMemoGuidanceMatched,
     hasDistinctCounts,
   })
-  const packedHtml = await packHtmlWithAssets(projectDir, html, true)
+  const packedHtml = secretIssues.length > 0 ? null : await packHtmlWithAssets(projectDir, html, true)
   return {
     exists: true,
     projectDir,

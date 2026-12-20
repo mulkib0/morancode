@@ -93,6 +93,19 @@ describe('튜토리얼 지침', () => {
     expect(ctx.worldTutorial.contextText('s8')).not.toBe('')
     expect(ctx.worldTutorial.contextText('s9')).toBe('')
   })
+
+  it('세션 cwd나 등록된 작업 공간이 아닌 임의 workspaceRoot RPC는 거절한다', async () => {
+    const { ctx } = await harness()
+    ctx.provide('workspaceRegistry', {
+      resolveByPath: async () => undefined,
+    } as never)
+    await expect(ctx.worldTutorial.inspectApp({
+      sessionId: 'unknown-session',
+      workspaceRoot: '/etc',
+      appPath: null,
+      step: 'ask',
+    })).rejects.toThrow(/authorized tutorial workspace/)
+  })
 })
 
 describe('지침 글', () => {

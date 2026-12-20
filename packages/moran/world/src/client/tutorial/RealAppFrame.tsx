@@ -2,7 +2,7 @@
  * 실제 작업 폴더의 `school-bio-atlas/index.html`(패킹된 HTML Blob) 또는 배포된 Vercel URL을
  * 안전한 샌드박스 iframe 안에서 띄우고, 단계별 자동 점검 항목과 상호작용 기록을 보여 준다.
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { TutorialAppCheck } from '../../types.ts'
 import { LineIcon } from '../icons.tsx'
 import type { TutorialKey } from './locales/index.ts'
@@ -73,6 +73,7 @@ export function RealAppFrame(props: RealAppFrameProps): ReactNode {
   } = props
   const [blobUrl, setBlobUrl] = useState<string | null>(null)
   const [reloadNonce, setReloadNonce] = useState(0)
+  const iframeRef = useRef<HTMLIFrameElement | null>(null)
 
   useEffect(() => {
     if (packedHtml === null) {
@@ -86,6 +87,7 @@ export function RealAppFrame(props: RealAppFrameProps): ReactNode {
 
   useEffect(() => {
     const onMessage = (event: MessageEvent): void => {
+      if (iframeRef.current === null || event.source !== iframeRef.current.contentWindow) return
       const data: unknown = event.data
       if (data === null || typeof data !== 'object') return
       if (Reflect.get(data, 'source') !== 'moran-atlas-preview') return
@@ -145,6 +147,7 @@ export function RealAppFrame(props: RealAppFrameProps): ReactNode {
 
       {(useExternal || blobUrl !== null) && (
         <iframe
+          ref={iframeRef}
           key={`${useExternal ? externalUrl : blobUrl ?? ''}:${String(reloadNonce)}`}
           className={css.realIframe}
           src={useExternal ? externalUrl : (blobUrl ?? undefined)}

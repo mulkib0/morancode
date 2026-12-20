@@ -125,9 +125,10 @@ export function InterviewLivePractice(props: InterviewLivePracticeProps): ReactN
           <button
             type="button"
             className={li.pluginEnabled ? css.outline : css.solid}
-            disabled={busy}
-            onClick={() => { toggleInterviewPlugin(!li.pluginEnabled) }}
+            disabled={busy || li.pluginEnabled}
+            onClick={() => { if (!li.pluginEnabled) toggleInterviewPlugin(true) }}
           >
+            {li.pluginEnabled && <LineIcon name="check" size={14} />}
             {t(li.pluginEnabled ? 'tutorial.interview.pluginOn' : 'tutorial.interview.enablePluginAction')}
           </button>
         </div>

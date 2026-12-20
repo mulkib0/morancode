@@ -5,7 +5,7 @@
  */
 import { execFile } from 'node:child_process'
 import { createServer } from 'node:http'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
@@ -270,6 +270,14 @@ describe('supabase RLS & private storage SQL policy audit', () => {
       apikey: unmaskedSecret,
       'content-type': 'application/json',
     })
+
+    // [REDACTED] 치환 문자열은 절대 유효한 키로 받아들이지 않는다.
+    const redacted = resolveProjectApiKeysFromRows([
+      { name: 'default', type: 'publishable', api_key: '[REDACTED]' },
+      { name: 'default', type: 'secret', api_key: '[REDACTED]' },
+      { name: 'service_role', type: 'legacy', api_key: '[REDACTED]' },
+    ])
+    expect(redacted).toBeNull()
   })
 })
 
@@ -335,6 +343,30 @@ describe('inspectTutorialApp interview PRD checks', () => {
       const ownCheck = await inspectTutorialApp(ws, null, 'own')
       expect(ownCheck.hasDistinctCounts).toBe(true)
       expect(ownCheck.ready).toBe(true)
+
+      // secretIssues가 있으면 packedHtml을 반환하지 않는다.
+      await writeFile(join(appDir, 'index.html'), '<!doctype html><html><body>sb_secret_leaked_key_123456</body></html>', 'utf8')
+      const secretCheck = await inspectTutorialApp(ws, null, 'ask')
+      expect(secretCheck.secretIssues.length).toBeGreaterThan(0)
+      expect(secretCheck.packedHtml).toBeNull()
+
+      // 프리뷰 텔레메트리 스크립트는 password / hidden 입력 값을 전송하지 않는다.
+      await writeFile(join(appDir, 'index.html'), '<!doctype html><html><body><input type="password" /></body></html>', 'utf8')
+      const safePreview = await inspectTutorialApp(ws, null, 'ask')
+      expect(safePreview.packedHtml).toContain("inputType==='password'")
+      expect(safePreview.packedHtml).toContain("inputType==='hidden'")
+
+      // 프로젝트 폴더 밖을 가리키는 심볼릭 링크 index.html은 읽지 않는다.
+      const outside = await mkdtemp(join(tmpdir(), 'moran-world-outside-'))
+      try {
+        await writeFile(join(outside, 'secret.html'), '<html>SECRET_OUTSIDE_CONTENT</html>', 'utf8')
+        await rm(join(appDir, 'index.html'))
+        await symlink(join(outside, 'secret.html'), join(appDir, 'index.html'))
+        const escaped = await inspectTutorialApp(ws, join(appDir, 'index.html'), 'ask')
+        expect(escaped.packedHtml).toBeNull()
+      } finally {
+        await rm(outside, { recursive: true, force: true })
+      }
     } finally {
       await rm(ws, { recursive: true, force: true })
     }
