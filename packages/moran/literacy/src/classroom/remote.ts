@@ -47,7 +47,6 @@ import type {
   ShareList,
   ShareQuery,
   ShareRequest,
-  SubmissionBundle,
   SubmissionId,
 } from './model.ts'
 import { readClassroomAvailability, requireClassroom, type LiteracyClassroom } from './service.ts'
@@ -232,15 +231,9 @@ export class LiteracyClassroomRemote extends TypertRemoteService {
   }
 
   /**
-   * 제출한다.
-   * @param sessionId - 자기 대화.
-   * @param bundle - 제출 묶음.
-   * @returns 제출 요약.
+   * 제출은 Host의 `LessonSubmit.submitLesson`이 세션 로그와 교사 보기 정책(`teacherView`)을 검증해 직접 호출한다.
+   * 클라이언트가 임의 번들로 대화 기록을 누락·위조할 수 없도록 원시 `submit`은 `@Remote`로 노출하지 않는다.
    */
-  @Remote
-  async submit(sessionId: ClassSessionId, bundle: SubmissionBundle): Promise<ClassSubmission> {
-    return await this.call(classroom => classroom.submit(sessionId, bundle))
-  }
 
   /**
    * 학생 자기 제출.
