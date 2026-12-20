@@ -387,6 +387,27 @@ export interface UpdateState {
   readonly outputOpen: boolean
 }
 
+/**
+ * The build scripts a finished update can be retried with: the pending names of a failed target installation, while the
+ * installed version stayed or was installed again. A package the update left uninstalled is not updated again.
+ * @param update - the update.
+ * @returns The pending names, empty when no retry is offered.
+ */
+export function pendingUpdateBuilds(update: UpdateState): readonly string[] {
+  const result = update.phase === 'done' ? update.result : null
+  if (result?.step !== 'install' || !failedChange(result.result) || (result.restore !== undefined && failedChange(result.restore))) return []
+  return result.result.pendingBuilds ?? []
+}
+
+/**
+ * Whether a change result left its operation undone.
+ * @param change - a step's result.
+ * @returns Whether the step failed or was cancelled.
+ */
+export function failedChange(change: PluginUpdateResult['result']): boolean {
+  return change.application === 'failed' || change.application === 'cancelled'
+}
+
 /** What the tab renders. */
 export interface PluginManagerState {
   /** `unavailable` when the Host runs without a managed profile; `error` keeps the last packages. */
@@ -497,6 +518,8 @@ export interface PluginManagerFace {
   openGitUpdate: (target: PluginTabUpdate) => void
   /** Start the confirmed update. */
   runUpdate: () => void
+  /** Allow the build scripts the failed update's target installation left pending and run the same update again. */
+  approveUpdateBuildsAndRetry: () => void
   /** Leave the confirmation or the outcome; a running update keeps its dialog. */
   closeUpdate: () => void
   /** Fold or unfold a failed installation's pnpm output. */
@@ -889,6 +912,11 @@ export class PluginManagerController {
         this.openUpdateDialog(packageName, pkg.version, version, { kind: 'git', spec })
       },
       runUpdate: () => { void this.runUpdate() },
+      approveUpdateBuildsAndRetry: () => {
+        const update = this.getSnapshot().update
+        const pending = update === null ? [] : pendingUpdateBuilds(update)
+        if (pending.length > 0) void this.runUpdate(pending)
+      },
       closeUpdate: () => { if (this.getSnapshot().update?.phase !== 'running') this.patch({ update: null }) },
       toggleUpdateOutput: () => {
         const update = this.getSnapshot().update
@@ -949,16 +977,21 @@ export class PluginManagerController {
     for (const pkg of this.getSnapshot().packages.filter(item => item.update === 'registry')) await this.checkVersions(pkg.name)
   }
 
-  /** Hand the confirmed update to the Host, keep its outcome, then read the package and a registry package's versions again. */
-  private async runUpdate(): Promise<void> {
+  /**
+   * Hand the confirmed update, or a failed one retried with build approval, to the Host, keep its outcome, then read the
+   * package and a registry package's versions again.
+   * @param approvedBuilds - the pending build scripts the person allowed on the failed outcome.
+   */
+  private async runUpdate(approvedBuilds?: readonly string[]): Promise<void> {
     const update = this.getSnapshot().update
-    if (this.disposed || update === null || update.phase !== 'confirm') return
+    if (this.disposed || update === null || update.phase !== (approvedBuilds === undefined ? 'confirm' : 'done')) return
     const requestId = randomUUID() as PluginInstallRequestId
-    const running: UpdateState = { ...update, phase: 'running', steps: [], requestId, result: null }
+    const running: UpdateState = { ...update, phase: 'running', steps: [], requestId, result: null, outputOpen: false }
     this.patch({ update: running })
     const { source } = update
+    const approval = approvedBuilds === undefined ? {} : { approvedBuilds: [...approvedBuilds] }
     const answer = await this.ctx.remote.pluginManager.updateBundle(update.packageName, update.to,
-      source.kind === 'registry' ? { registry: source.registry, requestId } : { spec: source.spec, requestId })
+      source.kind === 'registry' ? { registry: source.registry, requestId, ...approval } : { spec: source.spec, requestId, ...approval })
     // Nothing closes or replaces a running update before its answer; after disposal `patch` publishes nothing.
     const current = this.getSnapshot().update as UpdateState
     this.patch({ update: { ...current, phase: 'done', ...answer.ok ? { result: answer.value } : { lost: answer.error.message } } })
@@ -1114,26 +1147,22 @@ export class PluginManagerController {
         this.rerun = false
         const generation = ++this.generation
         if (this.getSnapshot().status === 'idle') this.patch({ status: 'loading' })
-        // The manager Remote is mounted whether or not the Host manages a
-        // profile; the inventory says whether it does.
-        const inventory = await this.ctx.remote.pluginInventory.list()
-        if (generation !== this.generation) return
-        if (!inventory.ok) {
-          this.patch({ status: 'error' })
-          continue
-        }
-        if (inventory.value.managementAvailable !== true) {
-          this.hasCachedInventory = false
-          this.patch({ status: 'unavailable', packages: [] })
-          continue
-        }
         const [bundles, plugins] = await Promise.all([
           this.ctx.remote.pluginManager.listBundles(),
           this.ctx.remote.pluginManager.listPlugins(),
         ])
         if (generation !== this.generation) return
         if (!bundles.ok || !plugins.ok) {
-          this.patch({ status: 'error' })
+          // A refused manager read does not say whether the Host runs the plugin manager; the inventory does. It is read
+          // only here because every inventory call reads each plugin's display metadata from disk.
+          const inventory = await this.ctx.remote.pluginInventory.list()
+          if (generation !== this.generation) return
+          if (inventory.ok && inventory.value.managementAvailable !== true) {
+            this.hasCachedInventory = false
+            this.patch({ status: 'unavailable', packages: [] })
+          } else {
+            this.patch({ status: 'error' })
+          }
           continue
         }
         this.hasCachedInventory = true
@@ -1498,7 +1527,8 @@ export class PluginManagerController {
 
   /**
    * Run one action under a busy key, turn its failure into the notice, and
-   * re-read the Host afterwards whatever happened.
+   * re-read the Host afterwards whatever happened. The key stays busy until
+   * that read publishes, so a control never shows the pre-action state as settled.
    */
   private async run(
     key: string,
@@ -1512,10 +1542,12 @@ export class PluginManagerController {
     } catch (error) {
       // `patch` drops the notice after disposal.
       this.patch({ notice: failedNotice(error, subject, ++this.noticeSeq) })
+    }
+    try {
+      await this.load()
     } finally {
       this.patch({ busy: this.getSnapshot().busy.filter(entry => entry !== key) })
     }
-    await this.load()
   }
 
   /**
