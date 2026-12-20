@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { AppFrame } from '../src/client/AppFrame.tsx'
 import type { AppFrameProps } from '../src/client/AppFrame.tsx'
+import { CENTER_MIN, SIDEBAR_DEFAULT } from '../src/client/columns.ts'
 import type { MainPanelId, RightbarOwnerProps, SidebarOwnerProps } from '../src/client/index.ts'
 import { createLayoutStore } from '../src/client/stores.ts'
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
@@ -639,6 +640,25 @@ describe('AppFrame pointer resizing', () => {
     expect(rightOwner().width).toBe(410)
     expect(tracks(frame)[1]).toBe(410)
     expect(handle.style.left).toBe('690px')
+  })
+
+  it('keeps a conceded right preference on a press without travel', () => {
+    const { frame, instance, rightOwner } = mountFrame()
+    act(() => { instance.actions.openRightbar(true, false) })
+    resize(1100)
+    const conceded = 1100 - SIDEBAR_DEFAULT - CENTER_MIN
+    const handleX = 1100 - conceded
+    const handle = handleFor(frame, 'rightbar')
+    pointer(handle, 'pointerdown', handleX)
+    pointer(handle, 'pointermove', handleX)
+    act(flushFrames)
+    pointer(handle, 'pointerup', handleX)
+    expect(instance.getSnapshot().layoutInfo.rightbar).toBe(864)
+    expect(rightOwner().width).toBe(conceded)
+    pointer(handle, 'pointerdown', handleX)
+    pointer(handle, 'pointermove', handleX + 20)
+    pointer(handle, 'pointerup', handleX)
+    expect(instance.getSnapshot().layoutInfo.rightbar).toBe(conceded)
   })
 
   it('widens to the 70% limit and shrinks to 300px through pointer input', () => {
