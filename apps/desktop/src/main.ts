@@ -302,6 +302,7 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
       // 'followWindow' washes the sidebar out behind an unfocused window.
       visualEffectState: 'active' as const,
       backgroundColor: '#00000000',
+      acceptFirstMouse: true,
     } : {}),
     webPreferences: {
       preload,
