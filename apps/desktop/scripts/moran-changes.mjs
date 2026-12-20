@@ -143,4 +143,5 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'feature', title: 'MoRanCode Desktop에서 인터뷰(@morancode/interview) 플러그인을 기본으로 활성화' },
   { kind: 'fix', title: '단계 시작 전 실패·중단 시 보낸 메시지가 사라지지 않도록 대기열로 복구하고 모델 전환 압축을 직전 응답 모델로 실행' },
   { kind: 'fix', title: '다른 대화로 오가도 입력창 첨부가 유지되고 질문 카드·대기열에서 쓰던 글이 닫히면 입력창 초안으로 보존되며 추천 꼬리말을 제거' },
+  { kind: 'fix', title: 'undici 보안 판 고정·Markdown 표 파서 성능 개선·LibreOffice Kit 0.2.5 및 내장 Python pypdf 추가' },
 ])
