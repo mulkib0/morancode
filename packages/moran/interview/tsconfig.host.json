@@ -31,6 +31,9 @@
       "path": "../../api/session-controller/tsconfig.host.json"
     },
     {
+      "path": "../../interaction/commands"
+    },
+    {
       "path": "../../llm/llm"
     },
     {
@@ -44,9 +47,6 @@
     },
     {
       "path": "../../util/brand"
-    },
-    {
-      "path": "../../util/home-paths"
     },
     {
       "path": "../../util/values"

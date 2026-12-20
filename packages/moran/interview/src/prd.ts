@@ -552,8 +552,9 @@ export function parsePrdMarkdown(
     }
   }
 
+  const hadExplicitOpenQuestions = openQuestions.length > 0
   for (const dec of decisions) {
-    if (dec.status === 'deferred' && openQuestions.length === 0) {
+    if (dec.status === 'deferred' && !hadExplicitOpenQuestions) {
       openQuestions.push(`${dec.topic}: ${dec.answer}`)
     }
     if (dec.exactGuidanceCopy) guidanceSet.add(dec.exactGuidanceCopy)
@@ -587,6 +588,9 @@ export function buildImplementationPrompt(input: BuildImplementationPromptInput)
   const chosenReqs = wanted
     ? parsedDisk.requirements.filter(req => wanted.has(req.id))
     : parsedDisk.requirements
+  if (wanted !== null && chosenReqs.length === 0) {
+    throw new Error('선택한 요구사항 ID가 승인된 PRD.md에 없습니다. 구현할 요구사항을 다시 선택하세요.')
+  }
   const reqSet = new Set(chosenReqs.map(req => req.id))
 
   const chosenCriteria = parsedDisk.criteria.filter((crit) => {
@@ -599,7 +603,7 @@ export function buildImplementationPrompt(input: BuildImplementationPromptInput)
     ...(extraExcludedItems ?? []).map(item => item.trim()).filter(Boolean),
   ])]
   const mergedGuidance = [...new Set([
-    ...parsedDisk.confirmedGuidanceCopy,
+    ...(wanted === null ? parsedDisk.confirmedGuidanceCopy : []),
     ...chosenReqs.flatMap(req => req.exactGuidanceCopy ? [req.exactGuidanceCopy] : []),
   ])]
 
@@ -632,8 +636,10 @@ export function buildImplementationPrompt(input: BuildImplementationPromptInput)
   lines.push('## 반드시 유지할 기존 기능')
   if (parsedDisk.preservedFeatures.length > 0) {
     for (const item of parsedDisk.preservedFeatures) lines.push(`- ${item}`)
-  } else {
+  } else if (isTutorialMode) {
     lines.push('- 기존 카드·분류·메모·저장 동작을 그대로 유지하세요.')
+  } else {
+    lines.push('- 기존 화면과 저장된 데이터 동작을 임의로 삭제하지 않고 유지합니다.')
   }
   lines.push('')
 
@@ -641,7 +647,7 @@ export function buildImplementationPrompt(input: BuildImplementationPromptInput)
   if (mergedExclusions.length > 0) {
     for (const item of mergedExclusions) lines.push(`- ${item}`)
   } else {
-    lines.push('- 승인되지 않은 기능은 임의로 추가하지 마세요.')
+    lines.push('- 승인되지 않은 임의 기능 추가는 이번 범위에 포함하지 않습니다.')
   }
   lines.push('')
 
