@@ -3,6 +3,12 @@ import type { ko } from './ko.ts'
 
 /** Spanish copy. */
 export const es: Record<keyof typeof ko, string> = {
+  'tutorial.sidebar.world': 'Mundo MoRan',
+  'tutorial.sidebar.tutorial': 'Tutorial',
+  'tutorial.sidebar.worldHint': 'Al desactivar se ocultan la aldea, los accesos directos y el tutorial. Se guarda el progreso.',
+  'tutorial.sidebar.tutorialHint': 'Oculta las lecciones y el repaso sin ocultar la aldea.',
+  'tutorial.sidebar.disabled': 'Activa Mundo MoRan para recuperar tu elección.',
+  'tutorial.sidebar.work': 'Volver al trabajo',
   'tutorial.modes': 'Cambiar vista',
   'tutorial.mode.town': 'Explorar el pueblo',
   'tutorial.mode.studio': 'Práctica en paralelo',
@@ -91,7 +97,7 @@ export const es: Record<keyof typeof ko, string> = {
   'tutorial.end.advance': 'Ir a {place} · Cap. {n}',
   'tutorial.end.finish': 'Repasar el recorrido',
   'tutorial.end.later': 'Continuar más tarde',
-  'tutorial.finished.title': '¡Has terminado los seis capítulos!',
+  'tutorial.finished.title': '¡Has terminado todos los capítulos!',
   'tutorial.finished.text': 'Ahora sigue repitiéndolo en tus propias clases: pide, prueba, corrige y guarda.',
   'tutorial.notice.stepDone': 'Has terminado “{short}”.',
   'tutorial.notice.paused': 'Tutorial en pausa. Puedes continuar desde la barra lateral.',

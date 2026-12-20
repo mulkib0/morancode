@@ -379,14 +379,16 @@ export function MoranSidebar(props: MoranSidebarProps) {
           {renderSlot('sidebar.brand.mark', { size: 24 })}
           {renderSlot('sidebar.brand.name', {})}
         </div>
-        <div className={css.workspaces}>
-          {renderSlot('sidebar.workspaces', {
-            wide: true,
-            expandSidebar: () => { if (collapsed) toggleSidebar() },
-          }, { hookContext: SECTION_HOOK_CONTEXT })}
-          {/* MoRan seat: sections under the tree share this size container, so the tree keeps its cqh cap (CSS). */}
-          {renderSlot('sidebar.extra', {})}
-        </div>
+        {renderSlot('sidebar.frame', {}, { children: (
+          <div className={css.workspaces}>
+            {renderSlot('sidebar.workspaces', {
+              wide: true,
+              expandSidebar: () => { if (collapsed) toggleSidebar() },
+            }, { hookContext: SECTION_HOOK_CONTEXT })}
+            {/* MoRan seat: sections under the tree share this size container, so the tree keeps its cqh cap (CSS). */}
+            {renderSlot('sidebar.extra', {})}
+          </div>
+        ) })}
         <StatusRow
           useConnectionState={useConnectionState} useAppVersion={useAppVersion} reconnect={reconnect} renderSlot={renderSlot} t={t}
           besideAvatar={hasAvatar}

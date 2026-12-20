@@ -3,6 +3,12 @@ import type { ko } from './ko.ts'
 
 /** Russian copy. */
 export const ru: Record<keyof typeof ko, string> = {
+  'tutorial.sidebar.world': 'Мир MoRan',
+  'tutorial.sidebar.tutorial': 'Обучение',
+  'tutorial.sidebar.worldHint': 'При отключении деревня, ярлыки и обучение будут скрыты. Прогресс сохранится.',
+  'tutorial.sidebar.tutorialHint': 'Можно скрыть уроки и повторение, оставив деревню.',
+  'tutorial.sidebar.disabled': 'Включите мир MoRan, чтобы восстановить настройку.',
+  'tutorial.sidebar.work': 'К работе',
   'tutorial.modes': 'Сменить вид',
   'tutorial.mode.town': 'Прогулка по деревне',
   'tutorial.mode.studio': 'Практика рядом',
@@ -91,7 +97,7 @@ export const ru: Record<keyof typeof ko, string> = {
   'tutorial.end.advance': '{place} · Гл. {n}',
   'tutorial.end.finish': 'Повторить весь путь',
   'tutorial.end.later': 'Продолжить позже',
-  'tutorial.finished.title': 'Вы прошли все шесть глав!',
+  'tutorial.finished.title': 'Все главы пройдены!',
   'tutorial.finished.text': 'Теперь повторяйте это на своих уроках: просите, пробуйте, исправляйте и сохраняйте.',
   'tutorial.notice.stepDone': 'Вы прошли шаг «{short}».',
   'tutorial.notice.paused': 'Обучение приостановлено. Продолжить можно из боковой панели.',

@@ -28,6 +28,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
      * Without an entry the sidebar is unchanged.
      */
     'sidebar.extra': { kind: 'list'; scope: 'root' }
+    /** Wrap the scrolling workspace region with persistent navigation. */
+    'sidebar.frame': { kind: 'hoc'; scope: 'root' }
   }
 }
 
@@ -81,6 +83,7 @@ export type MoranShellChildSlot =
   | 'sidebar.footer.action'
   | 'sidebar.session.action'
   | 'sidebar.extra'
+  | 'sidebar.frame'
 
 /** Full props of the `sidebar` occupant. */
 export type MoranSidebarProps =

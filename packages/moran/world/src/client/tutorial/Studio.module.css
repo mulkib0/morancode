@@ -26,6 +26,16 @@
   border-top: 0.5px solid var(--tut-line);
 }
 
+.sideStart button {
+  height: auto;
+  min-height: 36px;
+  gap: 6px;
+  padding: 6px;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
 .sideMeter {
   display: flex;
   gap: 4px;

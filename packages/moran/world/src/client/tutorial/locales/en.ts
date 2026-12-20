@@ -3,6 +3,12 @@ import type { ko } from './ko.ts'
 
 /** English copy. */
 export const en: Record<keyof typeof ko, string> = {
+  'tutorial.sidebar.world': 'MoRan World',
+  'tutorial.sidebar.tutorial': 'Tutorial',
+  'tutorial.sidebar.worldHint': 'Turning this off hides the village, shortcuts and tutorial. Your progress is saved.',
+  'tutorial.sidebar.tutorialHint': 'Hide lessons and reviews while keeping the village.',
+  'tutorial.sidebar.disabled': 'Turn on MoRan World to restore your previous choice.',
+  'tutorial.sidebar.work': 'Return to work',
   'tutorial.modes': 'Switch view',
   'tutorial.mode.town': 'Explore village',
   'tutorial.mode.studio': 'Side-by-side practice',
@@ -91,7 +97,7 @@ export const en: Record<keyof typeof ko, string> = {
   'tutorial.end.advance': 'Go to {place} · Ch. {n}',
   'tutorial.end.finish': 'Review the journey',
   'tutorial.end.later': 'Continue later',
-  'tutorial.finished.title': "You've finished all six chapters!",
+  'tutorial.finished.title': 'You’ve finished every chapter!',
   'tutorial.finished.text': 'Now keep repeating it in your own classes: ask, try it out, fix, and save.',
   'tutorial.notice.stepDone': 'You finished “{short}.”',
   'tutorial.notice.paused': 'Tutorial paused. You can continue from the sidebar or from Momo in the village.',

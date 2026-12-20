@@ -117,7 +117,8 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
   const live = createSnapshotStore<TutorialLive>(INITIAL_LIVE)
   const dialog = createSnapshotStore<TutorialDialogKind | null>(null)
   const state = (): TutorialState => store.getSnapshot()
-  const active = (): boolean => state().status === 'active'
+  const enabled = (): boolean => !deps.world.getSnapshot().off && !deps.world.getSnapshot().tutorialOff
+  const active = (): boolean => enabled() && state().status === 'active'
   const current = (): CourseStep => stepAt(state().step)
   const update = (change: (now: TutorialState) => TutorialState): void => {
     const before = state()
@@ -657,7 +658,7 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
     const push = pushStep
     if (push === null) return
     const now = state()
-    const sessionId = now.status === 'active' ? now.sessionId : null
+    const sessionId = active() ? now.sessionId : null
     const selection = now.atlas.photo === 'bug' && now.atlas.place < 0 ? {} : { photo: now.atlas.photo, place: now.atlas.place }
     const liveContext: Partial<TutorialStepRequest> = now.track === 'live'
       ? {
@@ -722,7 +723,7 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
     const conversation = ctx.get('conversation')
     if (conversation === undefined) return
     const now = state()
-    const sessionId = now.status === 'active' ? now.sessionId : null
+    const sessionId = active() ? now.sessionId : null
     if (claimed !== null && claimed.sessionId !== sessionId) { claimed.release(); claimed = null }
     if (sessionId !== null && claimed === null) {
       claimed = { sessionId, release: conversation.starts.claim(sessionId as SessionId) }
@@ -787,6 +788,22 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
   ctx.effect(() => store.subscribe(() => { syncHost(); refreshDoor(); refreshSession() }), 'moran-world: tutorial state fan-out')
   refreshDoor()
   watchRun()
+  // 마을·튜토리얼을 숨기면 일반 대화에 실습 지침이나 자리 표시가 남지 않게 한다.
+  ctx.effect(() => {
+    let visible = enabled()
+    return deps.world.subscribe(() => {
+      if (visible === enabled()) return
+      visible = enabled()
+      if (!visible) {
+        closeDialog()
+        enterOnArrival = false
+        setLive({ moving: false })
+      }
+      syncHost()
+      syncComposer()
+      refreshDoor()
+    })
+  }, 'moran-world: tutorial visibility')
   if (active() && state().mode === 'studio') {
     let resumed = false
     const resume = (): void => {
@@ -1004,6 +1021,7 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
     closeDialog()
     update(now => withTutorialStopped(now, status))
     setLive({ moving: false })
+    if (state().status === 'finished') { deps.chooseView('work'); return }
     deps.say(t(status === 'paused' ? 'tutorial.notice.paused' : 'tutorial.notice.skipped'))
   }
   const openApp = async (browser: boolean): Promise<void> => {
@@ -1158,7 +1176,7 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
       closeDialog()
       update(withNextChapter)
       setLive({ moving: false })
-      if (state().status === 'finished') { dialog.set('journey'); return }
+      if (state().status === 'finished') { deps.chooseView('work'); return }
       if (state().mode === 'studio') { void enterStudio(); return }
       enterTown()
     },
@@ -1378,7 +1396,7 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
 
   const hooks = { tutorial: store, live }
   const talkShown = (): boolean =>
-    deps.inWorld() && (active() || state().status === 'new' || state().status === 'paused') && !state().talkFolded
+    enabled() && deps.inWorld() && (active() || state().status === 'new' || state().status === 'paused') && !state().talkFolded
   return {
     store,
     live,

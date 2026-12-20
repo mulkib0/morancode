@@ -27,13 +27,12 @@ import type {
   WorldAboveInjected, WorldDialogInjected, WorldDialogKind, WorldGuideInjected, WorldRailInjected,
 } from './contract.ts'
 import { ExhibitTail, GreenhouseItem, TownItem } from './Exhibit.tsx'
-import { ExploreGuide } from './ExploreGuide.tsx'
+import { OnboardingGuides, WorldSidebar, WorldSettings } from './WorldSidebar.tsx'
 import greenhouseUrl from './assets/greenhouse.webp'
 import {
   areaOfPlace, BUILDINGS, exploreSiteById, LOTS, warpSpotOf, type AreaId, type PlaceId, type ResidentId,
   type SiteFx, type SiteId,
 } from './engine/map.ts'
-import { Guide } from './Guide.tsx'
 import { createPlazaLink } from './link.ts'
 import { de, en, es, fr, ja, ko, NS, pt, ru, zh, type WorldKey } from './locales.ts'
 import { ModeBanner } from './ModeBanner.tsx'
@@ -55,7 +54,6 @@ import { TUTORIAL_DICTS } from './tutorial/locales/index.ts'
 import { Coach } from './tutorial/Coach.tsx'
 import { mountTutorial } from './tutorial/controller.ts'
 import { TutorialDialog } from './tutorial/TutorialDialog.tsx'
-import { TutorialGuide } from './tutorial/TutorialGuide.tsx'
 
 /** 레일 칸 순서: 플러그인(0) 바로 앞. */
 const RAIL_ORDER = -10
@@ -1059,6 +1057,14 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
     openQuick,
     toggleGuide: () => { store.update((draft) => { draft.guideExpanded = !draft.guideExpanded }) },
   }
+  const sidebar = {
+    ...exploreGuide,
+    ...guide,
+    start: tutorial.injected.start,
+    openChapter: tutorial.injected.openChapter,
+    openDialog: tutorial.injected.openDialog,
+    chooseView,
+  }
   const dialogs: WorldDialogInjected = {
     hooks: { dialog, world: store, buildings: standing, town, library, hangable },
     close: closeDialog,
@@ -1121,22 +1127,23 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
       ctx.slots.inject('main.above', () => ctx.slots.register({
         name: 'main.above', id: 'moran-world', locale: NS, inject: () => above,
       }, WorldAbove)),
+      ctx.slots.inject('sidebar.frame', () => ctx.slots.register({
+        name: 'sidebar.frame', id: 'moran-world', locale: NS, inject: () => sidebar,
+      }, WorldSidebar)),
       ctx.slots.inject('sidebar.extra', () => ctx.slots.register({
-        name: 'sidebar.extra', id: 'moran-world-explore', order: -20, locale: NS, inject: () => exploreGuide,
-      }, ExploreGuide)),
-      ctx.slots.inject('sidebar.extra', () => ctx.slots.register({
-        name: 'sidebar.extra', id: 'moran-world-guide', locale: NS, inject: () => guide,
-      }, Guide)),
+        name: 'sidebar.extra', id: 'moran-world-guide', locale: NS, inject: () => sidebar,
+      }, OnboardingGuides)),
       ctx.slots.inject('shell.overlay', () => ctx.slots.register({
         name: 'shell.overlay', id: 'moran-world-dialog', locale: NS, inject: () => dialogs,
       }, WorldDialog)),
       ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
         name: 'conversation.chat.turnTail', id: 'moran-world-exhibit', locale: NS, inject: () => tail,
       }, ExhibitTail)),
-      // 튜토리얼: 사이드바 여섯 장(마을 첫걸음 위), 대화상자, 실습 대화를 감싸는 나란히 실습 화면.
-      ctx.slots.inject('sidebar.extra', () => ctx.slots.register({
-        name: 'sidebar.extra', id: 'moran-world-tutorial', order: -10, locale: NS, inject: () => tutorial.injected,
-      }, TutorialGuide)),
+    ]
+    return () => { for (const off of offs) off() }
+  }
+  const mountLessons = (): (() => void) => {
+    const offs = [
       ctx.slots.inject('shell.overlay', () => ctx.slots.register({
         name: 'shell.overlay', id: 'moran-world-tutorial-dialog', locale: NS, inject: () => tutorial.dialogs,
       }, TutorialDialog)),
@@ -1150,18 +1157,34 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
     ]
     return () => { for (const off of offs) off() }
   }
+  let unmountLessons: (() => void) | null = null
   let unmountVillage: (() => void) | null = null
   const syncVillage = (): void => {
     const on = !villageOff()
     if (villageOn.getSnapshot() !== on) villageOn.set(on)
+    const lessons = on && !store.getSnapshot().tutorialOff
+    if (!lessons && unmountLessons !== null) { unmountLessons(); unmountLessons = null }
     if (on && unmountVillage === null) unmountVillage = mountVillage()
     else if (!on && unmountVillage !== null) { unmountVillage(); unmountVillage = null }
+    if (lessons && unmountLessons === null) unmountLessons = mountLessons()
   }
   ctx.effect(() => {
     const off = store.subscribe(syncVillage)
     syncVillage()
-    return () => { off(); unmountVillage?.(); unmountVillage = null }
+    return () => { off(); unmountLessons?.(); unmountLessons = null; unmountVillage?.(); unmountVillage = null }
   }, 'moran-world: village on and off')
+  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+    name: 'settings.general.item', id: 'moran-world', order: 17, locale: NS,
+    inject: () => ({
+      hooks: { world: store },
+      setVillage,
+      setTutorial: (on: boolean) => {
+        if (villageOff()) return
+        store.update((draft) => { draft.tutorialOff = !on })
+        saveNow()
+      },
+    }),
+  }, WorldSettings))
   const townItem: TownItemInjected = {
     hooks: { on: villageOn },
     setOn: (on) => { setVillage(on) },
@@ -1171,7 +1194,7 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
     name: 'plugins.item', id: TOWN_ITEM, order: TOWN_ITEM_ORDER, label: () => t('panel'), locale: NS, inject: () => townItem,
   }, TownItem))
 
-  // 마지막 화면이 마을이었으면 `world` 패널이 등록되는 대로 한 번 되살린다(앱을 열 때, 꺼 둔 마을을 다시 켤 때).
+  // 입문 완료 뒤에는 재실행·재활성화 모두 작업으로 시작한다. 그 외에는 마지막 화면이 마을이었으면 `world` 패널이 등록되는 대로 한 번 되살린다(앱을 열 때, 꺼 둔 마을을 다시 켤 때).
   // 그 전에는 패널 변화를 마을 이탈로 읽지 않는다. 마을을 끈 동안에도 읽지 않아 마지막 화면이 그대로 남는다.
   let restoring = false
   const restore = (): void => {
@@ -1181,6 +1204,15 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
     if (active === null || active === PLUGINS_PANEL_ID) ctx.layout.selectPanel(WORLD_PANEL_ID)
   }
   const restoreLastView = (): void => {
+    if (tutorial.store.getSnapshot().status === 'finished') {
+      restoring = false
+      const { view, lastWorkView } = store.getSnapshot()
+      if (view !== 'work' || lastWorkView !== 'work') {
+        store.update((draft) => { draft.view = 'work'; draft.lastWorkView = 'work' })
+      }
+      if (inWorld()) leaveWorld()
+      return
+    }
     restoring = store.getSnapshot().view === 'world'
     restore()
   }
@@ -1210,7 +1242,7 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
   ctx.effect(() => ctx.layout.panelInfo.subscribe(follow), 'moran-world: follow the selected panel')
   follow()
 
-  // 마을에 들어가면 사이드바를 레일만 남기고 접는다. 마을이 접은 경우에만 나올 때 다시 편다. 마을에서 사용자가 펴면 그대로 둔다.
+  // 입문 중의 실습과 입문 후의 탭은 펼친 채 유지한다. 그 외에는 마을에 들어가면 레일만 남기고 접는다. 마을이 접은 경우에만 나올 때 다시 편다. 마을에서 사용자가 펴면 그대로 둔다.
   // 넓은 창에서 접고 좁은 창(앱이 사이드바를 레일로 접는 폭)에서 나오면 펴지 않는다. 그때 `toggleSidebar`는 좁은 창 전용 펼침만
   // 바꾸므로, 마을이 바꿔 둔 넓은 창 폭 값은 창이 다시 넓어질 때 되돌린다(들어가기 전처럼 펼쳐져 있게).
   const collapsed = ctx.layout.sidebarCollapsed
@@ -1227,7 +1259,8 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
       if (collapsed.getSnapshot()) ctx.layout.toggleSidebar()
     }
     const syncSidebar = (): void => {
-      const world = inWorld() && tutorial.store.getSnapshot().status !== 'active'
+      const status = tutorial.store.getSnapshot().status
+      const world = inWorld() && !store.getSnapshot().tutorialOff && status !== 'active' && status !== 'finished'
       const folded = collapsed.getSnapshot()
       if (world !== wasInWorld) {
         wasInWorld = world
@@ -1255,6 +1288,7 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
     }, 'moran-world: restore the wide sidebar after leaving the village in a narrow window')
     ctx.effect(() => ctx.layout.panelInfo.subscribe(syncSidebar), 'moran-world: fold the sidebar in the village')
     ctx.effect(() => tutorial.store.subscribe(syncSidebar), 'moran-world: respect the chosen sidebar during lessons')
+    ctx.effect(() => store.subscribe(syncSidebar), 'moran-world: respect sidebar navigation when lessons are hidden')
     ctx.effect(() => collapsed.subscribe(syncSidebar), 'moran-world: notice a sidebar opened in the village')
     syncSidebar()
   }

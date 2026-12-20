@@ -143,7 +143,7 @@ export const INITIAL_LIVE_INTERVIEW: LiveInterviewBridgeState = {
  * - `active`: 진행 중. 상단 전환 줄이 마을 탐험·나란히 실습 두 칸이 된다.
  * - `paused`: 잠시 멈췄다. 진행은 남고 화면은 평소대로 돌아간다.
  * - `skipped`: 건너뛰었다. 언제든 다시 시작할 수 있다.
- * - `finished`: 여섯 장을 다 마쳤다.
+ * - `finished`: 실전 과정을 다 마쳤다.
  */
 export type TutorialStatus = 'new' | 'active' | 'paused' | 'skipped' | 'finished'
 
@@ -218,6 +218,8 @@ export interface PendingRequest {
 export interface TutorialState {
   version: typeof TUTORIAL_STATE_VERSION
   status: TutorialStatus
+  /** 입문을 마친 뒤 직접 연 실습은 다음 실행에 자동으로 열지 않는다. */
+  reviewing: boolean
   mode: TutorialMode
   /** 실전 연동('live')과 오프라인 모의 연습('sim')을 명확히 구분한다. */
   track: TutorialTrack
@@ -267,6 +269,7 @@ export interface TutorialState {
 export const DEFAULT_TUTORIAL_STATE: TutorialState = {
   version: TUTORIAL_STATE_VERSION,
   status: 'new',
+  reviewing: false,
   mode: 'town',
   track: 'live',
   step: 0,
@@ -463,7 +466,6 @@ export function normalizeTutorialState(raw: unknown): TutorialState {
         step = stepIndexOf('introSkill')
         chapterEnd = false
         v2CompleterNeedsCh5 = true
-        v2MigratedNotice = true
       }
     } else {
       // v2의 0..16걸음(1~4장)은 그대로 두고, 17..27걸음(구 5·6장)만 6칸(+6) 뒤로 옮긴다.
@@ -476,6 +478,7 @@ export function normalizeTutorialState(raw: unknown): TutorialState {
   return {
     version: TUTORIAL_STATE_VERSION,
     status,
+    reviewing: !isV2 && status === 'active' && v.reviewing === true,
     mode: v.mode === 'studio' ? 'studio' : 'town',
     track,
     step,
@@ -570,7 +573,7 @@ export function withLiveInterviewPatch(state: TutorialState, patch: Partial<Live
  */
 export function withTutorialStarted(state: TutorialState): TutorialState {
   if (state.status === 'active') return state
-  return { ...state, status: 'active', mode: 'town', talkFolded: false }
+  return { ...state, status: 'active', mode: 'town', talkFolded: false, reviewing: state.status === 'finished' }
 }
 
 /**
@@ -583,6 +586,7 @@ export function withTutorialStopped(state: TutorialState, status: 'paused' | 'sk
   if (state.status === status) return state
   // 다 마친 뒤의 건너뛰기는 완료 표시를 지우지 않는다.
   if (state.status === 'finished') return state
+  if (state.reviewing) return { ...state, status: 'finished', reviewing: false }
   return { ...state, status }
 }
 
@@ -650,6 +654,7 @@ export function withNextChapter(state: TutorialState): TutorialState {
     return {
       ...state,
       status: state.track === 'live' ? 'finished' : state.status,
+      reviewing: state.track !== 'live' && state.reviewing,
       chapterEnd: false,
       mode: 'town',
       v2CompleterNeedsCh5: false,
@@ -657,15 +662,7 @@ export function withNextChapter(state: TutorialState): TutorialState {
   }
   if (chapter >= CHAPTERS.length - 1) {
     const missing = STEPS.find(item => doneMap[item.key] === undefined)
-    return missing === undefined
-      ? {
-        ...state,
-        status: state.track === 'live' ? 'finished' : state.status,
-        chapterEnd: false,
-        mode: 'town',
-        v2CompleterNeedsCh5: false,
-      }
-      : withStep(state, missing.index)
+    return missing === undefined ? state : withStep(state, missing.index)
   }
   const ch5StillCleared = chapter === interviewChapter && chapterCleared(interviewChapter, doneMap)
   return {
@@ -721,7 +718,11 @@ export function createTutorialStore(name: string): SnapshotStore<TutorialState> 
   const store = createSnapshotStore<TutorialState>(DEFAULT_TUTORIAL_STATE, { persist: { name } })
   const restored = store.getSnapshot()
   const normalized = restored === DEFAULT_TUTORIAL_STATE ? restored : normalizeTutorialState(restored)
-  if (normalized !== restored) store.set(normalized)
+  // 복습 중 닫았거나 구판 입문을 마쳤다면 다음 실행은 작업에서 시작한다.
+  // 구판의 새 5장 위치·안내는 마이그레이션 결과를 그대로 두어 직접 열 수 있게 한다.
+  if (normalized.reviewing || (normalized.v2CompleterNeedsCh5 && restored.status === 'finished')) {
+    store.set({ ...normalized, status: 'finished', reviewing: false })
+  } else if (normalized !== restored) store.set(normalized)
   return store
 }
 

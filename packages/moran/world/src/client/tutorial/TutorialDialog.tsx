@@ -25,6 +25,8 @@ export function TutorialDialog(props: TutorialDialogProps): ReactNode {
   const cleared = chapterCleared(item.chapter, doneMap)
   const next = CHAPTERS[item.chapter + 1]
   const total = STEPS.length
+  const finishing = state.track === 'live' && doneTotal(state) === total
+    && (!next || (chapter.id === 'interview' && state.v2CompleterNeedsCh5))
   const titles: Record<TutorialDialogKind, string> = {
     journey: t('tutorial.journey'), design: t('tutorial.atlas.spiral'), demo: t('tutorial.atlas.tour'), help: t('top.help'),
     hint: t('tutorial.hint.title'), check: t('tutorial.check.title'), reset: t('tutorial.reset.title'),
@@ -129,7 +131,7 @@ export function TutorialDialog(props: TutorialDialogProps): ReactNode {
         <button type="button" className={css.light} onClick={openGallery}>{t('tutorial.end.gallery')}</button>
         {!next && <button type="button" className={css.light} onClick={() => { openDialog('demo') }}>{t('tutorial.atlas.demo')}</button>}
         <button type="button" className={css.primary} data-tutorial-advance="" onClick={nextChapter}>
-          {next ? t('tutorial.end.advance', { place: t(placeKey(next.site)), n: item.chapter + 2 }) : t('tutorial.end.finish')}<LineIcon name="arrow" /></button>
+          {finishing ? t('tutorial.sidebar.work') : next ? t('tutorial.end.advance', { place: t(placeKey(next.site)), n: item.chapter + 2 }) : t('tutorial.end.finish')}<LineIcon name="arrow" /></button>
       </div>
     </>
   }

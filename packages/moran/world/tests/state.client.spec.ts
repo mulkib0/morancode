@@ -59,6 +59,7 @@ describe('normalizeWorldState', () => {
       guideExpanded: false,
       exhibits: [{ id: 'a', title: 'T', workspaceId: 'w', sessionId: 's', path: 'p.html', createdAt: 5 }],
       off: false,
+      tutorialOff: false,
     })
   })
 })
@@ -87,6 +88,17 @@ describe('createWorldStore', () => {
     expect(createWorldStore('moran.world').getSnapshot()).toEqual(DEFAULT_WORLD_STATE)
     localStorage.setItem('moran.world', JSON.stringify({ version: 99, view: 'world' }))
     expect(createWorldStore('moran.world').getSnapshot()).toEqual(DEFAULT_WORLD_STATE)
+  })
+
+  it('persists tutorial visibility separately from village visibility and isolates accounts', () => {
+    const key = worldStorageKey('teacher')
+    const store = createWorldStore(key)
+    store.update((draft) => { draft.tutorialOff = true; draft.off = true })
+    const restored = createWorldStore(key)
+    restored.update((draft) => { draft.off = false })
+    expect(createWorldStore(key).getSnapshot()).toMatchObject({ tutorialOff: true, off: false })
+    expect(createWorldStore(worldStorageKey('other')).getSnapshot().tutorialOff).toBe(false)
+    expect(normalizeWorldState({ ...DEFAULT_WORLD_STATE, tutorialOff: 'yes' }).tutorialOff).toBe(false)
   })
 
   it('keys a run without an account apart from account runs', () => {

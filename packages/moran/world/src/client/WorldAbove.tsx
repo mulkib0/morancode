@@ -106,7 +106,8 @@ export function WorldAbove(props: WorldAboveProps): ReactNode {
   const progress = useTutorial(state => state)
   const live = useLive(now => now)
   // 튜토리얼을 하는 동안에는 전환 줄이 두 칸이다: 마을 탐험(마을 화면)과 나란히 실습(광장 없이 대화와 미리보기).
-  const touring = progress.status === 'active'
+  const tutorialOff = useWorld(state => state.tutorialOff)
+  const touring = !tutorialOff && progress.status === 'active'
 
   const shown = active === null || active === PLUGINS_PANEL_ID || active === WORLD_PANEL_ID
   const view: WorldView = active === WORLD_PANEL_ID ? 'world' : touring ? 'work' : stored === 'world' ? lastWork : stored
@@ -135,7 +136,7 @@ export function WorldAbove(props: WorldAboveProps): ReactNode {
     : { icon: <LineIcon name="map" />, text: t(AREA_NAME_KEY[hero.area]), label: t('top.places'), open: openMap ?? openPlaces }
 
   // 길 안내는 마을 화면에서만 그린다(함께 보기의 낮은 광장에는 올리지 않는다).
-  const quest = view === 'world' ? questOf(t, progress, live, buildings) : null
+  const quest = !tutorialOff && view === 'world' ? questOf(t, progress, live, buildings) : null
   const questActions: PlazaQuestActions = {
     meLabel: t('tutorial.me'),
     infoLabel: t('tutorial.info.open'),

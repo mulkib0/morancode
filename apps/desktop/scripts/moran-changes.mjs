@@ -152,4 +152,5 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'fix', title: '인용 줄바꿈·경로 직접 입력·실존 파일 참조 칩·macOS Home/End·인용 팝오버·병렬 파일 검색·폴더 링크 열기를 개선' },
   { kind: 'fix', title: '내장 플러그인 보호·업데이트 중 빌드 스크립트 승인·표시 정보 캐시·토글 되튐·설치 완료 버튼 밀림·HMR 재시도 오류를 수정' },
   { kind: 'fix', title: '오른쪽 사이드바 드래그·Cordis 접근·GPU 진행 점 성능을 개선하고 좌우 사이드바 너비 기억·예약 시계·포크 위치를 수정' },
+  { kind: 'feature', title: '입문 완료 후 작업 폴더를 기본으로 표시하고 사이드바에서 모란월드와 튜토리얼을 따로 여닫거나 설정에서 숨기기' },
 ])
