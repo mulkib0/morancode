@@ -4,8 +4,6 @@ import type { Member, Post, Translate } from './workspace-model.ts'
 import type { WorkspaceActions } from './Workspace.tsx'
 import css from './Workspace.module.css'
 
-/** Independent views within one team's tab. */
-export type View = 'overview' | 'board' | 'members' | 'graph'
 type Bodies = ReadonlyMap<string, string | null>
 type Visit = (member: Member, button: HTMLButtonElement) => void
 

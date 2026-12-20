@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-subagent/client'
 import type {} from '@deepseek-ai/dsh-goal/client'
 import { IconUsersOutlineRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import { taskStages, workspaceModel, type Member, type Post, type Translate } from './workspace-model.ts'
-import { Timeline, Board, type View } from './Communications.tsx'
+import { Timeline, Board } from './Communications.tsx'
 import type { NS } from './locales.ts'
 import css from './Workspace.module.css'
 
@@ -57,13 +57,15 @@ function Worker({ member, address, onBack, panel }: { member: Member; address: S
   }, [retainChild, childSessionId, parentSessionId, mode])
   return (
     <>
-      <div className={css.tabs}>
+      <div className={css.workerHeader}>
         <button autoFocus type="button" onClick={onBack}>‹ {t('back')}</button>
         <strong>{member.name}</strong>
       </div>
-      {reference
-        ? <SessionProvider session={reference}>{renderSlot('team.child.chat', {})}</SessionProvider>
-        : <p role="status">{failed ? t('unavailable') : t('loading')}</p>}
+      <div className={css.workerChat} data-team-child="">
+        {reference
+          ? <SessionProvider session={reference}>{renderSlot('team.child.chat', {})}</SessionProvider>
+          : <p role="status">{failed ? t('unavailable') : t('loading')}</p>}
+      </div>
     </>
   )
 }
@@ -172,7 +174,7 @@ export function TeamWorkspace(panel: PanelProps) {
   const sessions = useSessions(s => s)
   const statuses = useSessionStatus(s => s)
   const data = useMemo(() => workspaceModel(sessionId, sessions, id => statuses.get(id)?.running, t('lead')), [sessionId, sessions, statuses, t])
-  const [view, setView] = useState<View>('overview')
+  const [view, setView] = useState<typeof views[number]>('overview')
   const [worker, setWorker] = useState<SessionId>()
   const previous = useRef<HTMLElement | null>(null)
   const member = worker ? data.lookup.get(worker) : undefined
@@ -196,11 +198,11 @@ export function TeamWorkspace(panel: PanelProps) {
   }
   const shared = { data, tasks, t, visit }
   return (
-    <div className={css.workspace} data-team-workspace="" data-wide={sidebar.fullscreen}>
+    <div className={css.host} data-team-workspace="">
       {member?.address && (
         <Worker address={member.address} key={member.id} member={member} panel={panel} onBack={() => { setWorker(undefined) }} />
       )}
-      <div hidden={!!member} className={css.contents}>
+      <div hidden={!!member} className={css.workspace}>
         <div className={css.tabs} role="group" aria-label={t('command.title')}>
           {views.map(key => (
             <button type="button" key={key} aria-pressed={view === key} onClick={() => { setView(key) }}>
