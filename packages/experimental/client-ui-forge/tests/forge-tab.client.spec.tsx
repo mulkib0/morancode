@@ -219,7 +219,7 @@ describe('ForgeTab checkout', () => {
     if (row === null) throw new Error('no checkout row')
     const restore = within(row).getByRole('button', { name: en['checkout.restore'] })
     expect(restore instanceof HTMLButtonElement && restore.disabled).toBe(true)
-    expect(restore.querySelector('svg[data-state="ongoing"]')).not.toBeNull()
+    expect(restore.querySelector('[data-state="ongoing"]')).not.toBeNull()
   })
 
   it.each([
