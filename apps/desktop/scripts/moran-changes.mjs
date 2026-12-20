@@ -150,4 +150,5 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'fix', title: 'Windows 설치 완료 시 창 끌기 멈춤·Electron 편집기 열기 실패 및 macOS 비활성 창 첫 클릭 동작을 수정' },
   { kind: 'fix', title: '도구 권한 허용·하위 에이전트 빈 모델 및 종료 진단·반복 경고·검색 부분 결과·web_fetch 오류 안내·취소 오류 메시지를 개선' },
   { kind: 'fix', title: '인용 줄바꿈·경로 직접 입력·실존 파일 참조 칩·macOS Home/End·인용 팝오버·병렬 파일 검색·폴더 링크 열기를 개선' },
+  { kind: 'fix', title: '내장 플러그인 보호·업데이트 중 빌드 스크립트 승인·표시 정보 캐시·토글 되튐·설치 완료 버튼 밀림·HMR 재시도 오류를 수정' },
 ])
