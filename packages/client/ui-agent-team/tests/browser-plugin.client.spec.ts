@@ -8,6 +8,7 @@ import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { TeamBoard } from '../src/client/TeamBoard.tsx'
 import { TeamCommandRow } from '../src/client/TeamCommandRow.tsx'
 import { TeamDisableConfirmation, type TeamDisableConfirmationInjected } from '../src/client/TeamDisableConfirmation.tsx'
+import type { WorkspaceActions } from '../src/client/Workspace.tsx'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
 
@@ -132,4 +133,55 @@ describe('task-board browser plugin', () => {
   it('keeps the node half inert', () => {
     expect(() => { nodeApply() }).not.toThrow()
   })
+})
+
+it('opens a team page and reads the exact root and child deliveries through session history', async () => {
+  const { ctx, collapseHeader } = await bench()
+  collapseHeader()
+  ctx.slots.register({
+    name: 'root', children: {
+      'conversation.session.header.actions': { kind: 'list', scope: 'session' },
+      'sidebar.right.pane.tab': { kind: 'keyed', scope: 'session' },
+    },
+  } as never, () => null)
+  const openTab = vi.fn()
+  const register = vi.fn((_definition: { title: () => string }) => () => {})
+  const refreshProjections = vi.fn()
+  const retain = vi.fn()
+  ctx.provide('sessions', { refreshProjections, retain } as never)
+  ctx.provide('sidebarRight', { openTab } as never)
+  ctx.provide('sidebarRightTabs', { register } as never)
+  const events = vi.fn()
+  new TestRemote(ctx, { session: { events } })
+  await vi.waitFor(() => { expect(register).toHaveBeenCalledOnce() })
+  expect(register.mock.calls[0]![0].title()).toBe('Team')
+  const lead = SessionId('lead')
+  const id = SessionId('worker')
+  const header = ctx.slots.entries('conversation.session.header.actions')[0]!
+  const bindHeader = header.inject as (id: SessionId) => object
+  const shortcut = bindHeader(lead) as { openTeam: () => void }
+  shortcut.openTeam()
+  expect(openTab).toHaveBeenCalledWith('team-workspace')
+  const entry = ctx.slots.entries('sidebar.right.pane.tab')[0]!
+  const bindTab = entry.inject as (id: SessionId) => object
+  const actions = bindTab(lead) as WorkspaceActions
+  const address = { parentSessionId: lead, childSessionId: id, mode: 'continuable' as const }
+  actions.retainChild(address)
+  expect(retain).toHaveBeenCalledWith(address, { source: 'teamWorkspace' })
+  await actions.refresh(id)
+  expect(refreshProjections).toHaveBeenCalledWith(id)
+  const to = { address, id, name: 'Worker', label: 'Verify', running: false }
+  const from = { id: lead, name: 'Lead', label: '', running: true }
+  const post = { key: 'worker:12', seq: 12, time: 100, from, to, sender: lead, delegation: true }
+  const event = {
+    seq: 12, type: 'user/message',
+    data: { source: { kind: 'user' }, content: [{ type: 'text', text: 'first task' }] },
+  }
+  const signal = new AbortController().signal
+  events.mockResolvedValueOnce({ ok: true, value: { records: [{ event }] } })
+  expect(await actions.readPost(post, signal)).toBe('first task')
+  expect(events).toHaveBeenCalledWith({ address: { kind: 'subagent', ...address }, throughSeq: 12, maxMessages: 1 }, signal)
+  events.mockResolvedValueOnce({ ok: false })
+  expect(await actions.readPost({ ...post, from: to, to: from }, signal)).toBeNull()
+  expect(events).toHaveBeenLastCalledWith({ address: { kind: 'session', sessionId: lead }, throughSeq: 12, maxMessages: 1 }, signal)
 })
