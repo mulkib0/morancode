@@ -23,7 +23,7 @@ function setup() {
     const done = status === 'finished' ? Object.fromEntries(steps.map(item => [item.key, 1])) : {}
     const props = {
       t, chooseView, openDialog, start,
-      useWorld: hook({ ...DEFAULT_WORLD_STATE, view: 'work', ...world }),
+      useWorld: hook({ ...DEFAULT_WORLD_STATE, view: 'work', lastWorkView: 'work', ...world }),
       useTutorial: hook({ ...DEFAULT_TUTORIAL_STATE, status, done }),
     }
     return (
@@ -100,6 +100,18 @@ it('switches the folder and village surfaces, including a village with no tutori
   expect(screen.queryByText('튜토리얼')).toBeNull()
   expect(button('모란월드')).toBeTruthy()
   expect(container.querySelector('[data-tutorial-guide]')).toBeNull()
+})
+
+it('keeps the chosen split layout when reselecting Work or returning from the village', () => {
+  const { sidebar, chooseView } = setup()
+  const { rerender } = render(sidebar('finished', { view: 'split', lastWorkView: 'split' }))
+  fireEvent.click(button('작업'))
+  expect(chooseView).toHaveBeenLastCalledWith('split')
+  fireEvent.click(button('마을'))
+  expect(chooseView).toHaveBeenLastCalledWith('world')
+  rerender(sidebar('finished', { view: 'world', lastWorkView: 'split' }))
+  fireEvent.click(button('작업'))
+  expect(chooseView).toHaveBeenLastCalledWith('split')
 })
 
 it('previews the new chapter for a returning graduate without claiming it was completed', () => {

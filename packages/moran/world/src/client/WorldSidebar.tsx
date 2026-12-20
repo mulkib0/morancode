@@ -112,11 +112,12 @@ export function WorldSidebar(props: FrameProps): ReactNode {
   const finished = useTutorial(state => state.status === 'finished')
   const tutorialOff = useWorld(state => state.tutorialOff)
   const village = useWorld(state => state.view === 'world')
+  const workView = useWorld(state => state.view === 'world' ? state.lastWorkView : state.view)
   if (!finished && !tutorialOff) return children
   return (
     <div className={css.frame} data-world-sidebar={village ? 'world' : 'work'}>
       <div className={css.tabs} role="group" aria-label={t('top.views')}>
-        <button type="button" aria-pressed={!village} onClick={() => { chooseView('work') }}>
+        <button type="button" aria-pressed={!village} onClick={() => { chooseView(workView) }}>
           <LineIcon name="folder" size={15} />{t('view.work')}
         </button>
         <button type="button" aria-pressed={village} onClick={() => { chooseView('world') }}>
