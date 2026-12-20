@@ -4,6 +4,7 @@ import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import BasicCompactionEngine from '@deepseek-ai/dsh-compaction-basic'
 import type { BasicCompactionConfig } from '@deepseek-ai/dsh-compaction-basic'
 import { selectCompactableRange } from '@deepseek-ai/dsh-compaction-basic/src/region.ts'
+import { answeredRouteProjectionDefinition } from '../src/answered-route.ts'
 import { frameSummary } from '@deepseek-ai/dsh-compaction-basic/src/summarizer.ts'
 import type { SummarizationInput, SummaryResult } from '@deepseek-ai/dsh-compaction-basic/src/summarizer.ts'
 import { CompactionId, toolPairingBalancedAfter, toolPairingBalancedBefore } from '@deepseek-ai/dsh-compaction'
@@ -13,7 +14,7 @@ import {
   resolveTargetPolicy,
 } from '@deepseek-ai/dsh-compaction-basic/src/config.ts'
 import type { CompactionResult } from '@deepseek-ai/dsh-compaction'
-import LlmRuntime, { createUserMessage, ToolCallId, CONTEXT_WINDOW_EXCEEDED_CODE, createSystemMessage, createToolResultMessage, LlmAdapter , createMessage } from '@deepseek-ai/dsh-llm'
+import LlmRuntime, { createUserMessage, ReasoningEffortId, ToolCallId, CONTEXT_WINDOW_EXCEEDED_CODE, createSystemMessage, createToolResultMessage, LlmAdapter , createMessage } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 import type {
   ContentBlock,
@@ -25,8 +26,9 @@ import type {
   StreamChunk,
   TokenUsage,
 } from '@deepseek-ai/dsh-llm'
-import SessionStore, { Session, SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+import SessionStore, { Session, SessionId, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import type { ProjectionCheckpoint } from '@deepseek-ai/dsh-session-projection'
 import TokenMeter from '@deepseek-ai/dsh-token-meter'
 import { agentEvents, type Agent, type RequestErrorAction } from '@deepseek-ai/dsh-agent'
 import ToolResultPruner from '@deepseek-ai/dsh-compaction-tool-result-pruner'
@@ -1542,7 +1544,7 @@ describe('default one-shot summarizer', () => {
 
   it('resolves the latest routed provider/model before the AgentOptions pair', async () => {
     const { adapter, compact } = await summarizerHarness([{ type: 'text', text: 'summary' }], undefined, 'routed')
-    const session = conversation(1)
+    const session = Session.create(SessionId('unanswered-route'))
     session.append('request/header', {
       header: { config: { provider: 'routed', model: 'routed' } },
       reason: 'initial',
@@ -1552,6 +1554,104 @@ describe('default one-shot summarizer', () => {
     expect(output.model).toBe('routed')
     expect(adapter.lastOptions?.provider).toBe('routed')
     expect(adapter.lastOptions?.model).toBe('routed')
+  })
+
+  it('summarizes on the route that last answered, with its policy, after a later request got no response', async () => {
+    const { ctx, adapter, compact } = await summarizerHarness([{ type: 'text', text: 'summary' }], undefined, MODEL, {
+      auto: false,
+      maxTokens: 111,
+      modelPolicies: [
+        { provider: MODEL, model: MODEL, maxTokens: 222 },
+        { provider: 'unanswered', model: 'unanswered', maxTokens: 333 },
+      ],
+    })
+    const unanswered = new ScriptedAdapter([{ type: 'text', text: 'wrong route' }])
+    ctx.llm.registerAdapter(['unanswered'], unanswered)
+    const session = conversation(1)
+    session.append('request/header', {
+      header: { config: { provider: 'unanswered', model: 'unanswered' } },
+      reason: 'change',
+    })
+
+    const output = await compact.runSummarize(promptInput('history'), agent(session, 'fallback'))
+
+    expect(session.requestHeader()?.config.model).toBe('unanswered')
+    expect(output).toMatchObject({ provider: MODEL, model: MODEL, maxTokens: 222 })
+    expect(adapter.lastOptions).toMatchObject({ provider: MODEL, model: MODEL, maxTokens: 222 })
+    expect(unanswered.lastOptions).toBeUndefined()
+  })
+
+  it.each([false, true])('restores the answered route from a JSON checkpoint and folds only the suffix (answer in suffix: %s)', async (answerInSuffix) => {
+    const { ctx, compact } = await summarizerHarness([{ type: 'text', text: 'summary' }])
+    ctx.llm.registerAdapter(['later'], new ScriptedAdapter([{ type: 'text', text: 'later summary' }]))
+    const session = conversation(1)
+    const checkpoint = JSON.parse(JSON.stringify(ctx.sessionProjections.checkpoint(session))) as ProjectionCheckpoint
+    expect(checkpoint['compactionAnsweredRoute']).toMatchObject({ ver: 1, val: { provider: MODEL, model: MODEL } })
+    const cut = session.seq
+    session.append('step/start', { turn: 2, step: 1 })
+    session.append('request/header', { header: { config: { provider: 'later', model: 'later' } }, reason: 'change' })
+    if (answerInSuffix) {
+      session.append('assistant/message', {
+        stream: [],
+        turn: 2,
+        step: 1,
+        message: createMessage({
+          role: 'assistant',
+          content: [{ type: 'text', text: 'later answer' }],
+          source: { kind: 'model', provider: 'later', model: 'later' },
+        }),
+      }, { surfaceOp: 'append' })
+    }
+    const events = session.snapshotEvents()
+    const restored = Session.fromRestore(session.id, events, session.header, SessionLogOffset(0), 'detached')
+    const apply = vi.spyOn(answeredRouteProjectionDefinition, 'apply')
+    onTestFinished(() => { apply.mockRestore() })
+    ctx.sessionProjections.hydrate(restored, checkpoint, events.slice(cut), cut)
+    expect(apply.mock.calls.map(([, event]) => event.seq)).toEqual(events.slice(cut).map(event => event.seq))
+
+    const expected = answerInSuffix ? 'later' : MODEL
+    await expect(compact.runSummarize(promptInput('history'), agent(restored))).resolves
+      .toMatchObject({ provider: expected, model: expected })
+    await expect(compact.runSummarize(promptInput('history'), agent(session))).resolves
+      .toMatchObject({ provider: expected, model: expected })
+  })
+
+  it('keeps the answered-route state reference for unrelated events and an unchanged route', () => {
+    const { init, apply } = answeredRouteProjectionDefinition
+    const events = conversation(2).snapshotEvents()
+    const answers = events.filter(event => event.type === 'assistant/message')
+    const first = apply(init(), answers[0]!)
+    expect(first).toEqual({ provider: MODEL, model: MODEL })
+    for (const event of events) expect(apply(first, event)).toBe(first)
+    expect(apply(null, events.find(event => event.type === 'request/header')!)).toBeNull()
+    expect(answers).toHaveLength(2)
+  })
+
+  it('registers the answered-route projection with the plugin and releases it on unload', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await ctx.plugin(LlmRuntime)
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(TokenMeter)
+    const fiber = await ctx.plugin(BasicCompactionEngine, { auto: false })
+    expect(ctx.sessionProjections.checkpoint(conversation(1))).toHaveProperty('compactionAnsweredRoute')
+
+    await fiber.dispose()
+    expect(ctx.sessionProjections.checkpoint(conversation(2))).not.toHaveProperty('compactionAnsweredRoute')
+  })
+
+  it('fails plugin activation when the answered-route projection cannot register', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await ctx.plugin(LlmRuntime)
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(TokenMeter)
+    await ctx.sessionProjections.register({ ...answeredRouteProjectionDefinition, stateVersion: 2 })
+
+    await expect(ctx.plugin(BasicCompactionEngine, { auto: false })).rejects.toThrow('compactionAnsweredRoute')
+    expect(ctx.get('compaction')).toBeUndefined()
   })
 
   it('records the model actually dispatched after one-shot stream routing', async () => {
@@ -1674,10 +1774,18 @@ describe('default one-shot summarizer', () => {
 })
 
 describe('model-switch pressure', () => {
-  function request(ctx: Context, session: Session, config: LlmCallConfig, signal = SIGNAL) {
-    return agentEvents(ctx, agent(session, MODEL)).waterfall(
-      'agent/request', { turn: 5, step: 1, signal }, () => Promise.resolve(config),
+  /** Propose a step on `config`'s route; resolves to that config once pre-step admits the step. */
+  async function request(ctx: Context, session: Session, config: LlmCallConfig, signal = SIGNAL) {
+    const { provider, model, reasoningEffort } = config
+    await agentEvents(ctx, agent(session, MODEL)).waterfall(
+      'agent/pre-step',
+      {
+        turn: 5, step: 1, signal, messages: [],
+        modelSelection: { provider, model, ...reasoningEffort === undefined ? {} : { reasoningEffort } },
+      },
+      () => Promise.resolve({ kind: 'enter' as const, messages: [] }),
     )
+    return config
   }
 
   function harness(
@@ -1698,16 +1806,15 @@ describe('model-switch pressure', () => {
     return { ctx, adapter, compact }
   }
 
-  it('checks the newly routed window and summarizes with the previous model before returning it', async () => {
+  it('checks the newly selected window and summarizes with the previous model before the step opens', async () => {
     const { ctx, adapter } = harness()
     const session = conversation(4, 'fixture '.repeat(80))
     const previous = session.requestHeader()
     const selected = { provider: 'small', model: 'small' }
     const before = ctx.tokenMeter.measure(session).totalTokens
     expect(before).toBeGreaterThan(1_000)
-    ctx.on('agent/request', async (_payload, next) => ({ ...await next(), ...selected }))
 
-    await expect(request(ctx, session, { provider: MODEL, model: MODEL })).resolves.toEqual(selected)
+    await expect(request(ctx, session, selected)).resolves.toEqual(selected)
 
     expect(adapter.lastOptions).toMatchObject({ provider: MODEL, model: MODEL, purpose: 'compaction' })
     expect(ctx.tokenMeter.measure(session, { config: selected }).totalTokens).toBeLessThan(500)
@@ -1716,15 +1823,29 @@ describe('model-switch pressure', () => {
       .toHaveLength(1)
   })
 
-  it('uses the proposed output reservation and the destination retention policy', async () => {
+  it('carries a caller-set output reservation into the destination window with its retention policy', async () => {
     const { ctx, adapter } = harness({
       modelPolicies: [{ provider: 'small', model: 'small', retainTokens: 0 }],
     })
     const session = conversation(2)
+    session.append('request/header', { header: { config: { provider: MODEL, model: MODEL, maxTokens: 700 } }, reason: 'change' })
     expect(ctx.tokenMeter.measure(session).totalTokens).toBeLessThan(500)
-    await request(ctx, session, { provider: 'small', model: 'small', maxTokens: 700 })
+    await request(ctx, session, { provider: 'small', model: 'small', reasoningEffort: ReasoningEffortId('low') })
     expect(adapter.lastOptions).toBeDefined()
     expect(ctx.tokenMeter.measure(session).totalTokens).toBeLessThan(300)
+  })
+
+  it('drops an adapter-defaulted output reservation so the destination materializes its own', async () => {
+    const { ctx, adapter } = harness({
+      modelPolicies: [{ provider: 'small', model: 'small', retainTokens: 0 }],
+    })
+    const session = conversation(2)
+    session.append('request/header', {
+      header: { config: { provider: MODEL, model: MODEL, maxTokens: 700 }, adapterDefaults: { maxTokens: true } },
+      reason: 'change',
+    })
+    await request(ctx, session, { provider: 'small', model: 'small' })
+    expect(adapter.lastOptions).toBeUndefined()
   })
 
   it.each([false, true])('requires a valid small-window policy even for short history (override: %s)', async (override) => {
@@ -1821,14 +1942,11 @@ describe('model-switch pressure', () => {
     expect(adapter.lastOptions).toMatchObject({ provider: 'summary', model: 'summary' })
   })
 
-  it('skips initial, incomplete, unchanged, below-threshold, disabled and already cancelled requests', async () => {
+  it('skips initial, unchanged, below-threshold, disabled and already cancelled steps', async () => {
     const { ctx, adapter } = harness()
     const selected = { provider: 'small', model: 'small' }
     await request(ctx, Session.create(SessionId('initial-switch')), selected)
     await request(ctx, conversation(4), { provider: MODEL, model: MODEL })
-    for (const config of [{ provider: '', model: 'small' }, { provider: 'small', model: '' }]) {
-      await expect(request(ctx, conversation(4), config)).resolves.toEqual(config)
-    }
     await request(ctx, conversation(1), selected)
     await request(ctx, conversation(4), selected, AbortSignal.abort('cancelled'))
     expect(adapter.lastOptions).toBeUndefined()
@@ -1911,7 +2029,7 @@ describe('model-switch pressure', () => {
 describe('automatic listener and loader composition', () => {
   function preStep(ctx: Context, owner: Agent, signal = SIGNAL) {
     return agentEvents(ctx, owner).waterfall(
-      'agent/pre-step', { modelSelection: { provider: 'mock', model: 'mock' }, messages: [], turn: 1, step: 1, signal },
+      'agent/pre-step', { modelSelection: { provider: MODEL, model: MODEL }, messages: [], turn: 1, step: 1, signal },
       () => Promise.resolve({ kind: 'enter' as const, messages: [] }),
     )
   }

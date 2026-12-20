@@ -141,4 +141,5 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'fix', title: '모란월드 튜토리얼의 작업 폴더·미리보기·Supabase 키 처리와 PRD 승인 흐름 안정성 강화' },
   { kind: 'fix', title: '인터뷰(/interview) 첫 턴 즉시 활성화와 설계서 경로·승인·검증 안정성 강화' },
   { kind: 'feature', title: 'MoRanCode Desktop에서 인터뷰(@morancode/interview) 플러그인을 기본으로 활성화' },
+  { kind: 'fix', title: '단계 시작 전 실패·중단 시 보낸 메시지가 사라지지 않도록 대기열로 복구하고 모델 전환 압축을 직전 응답 모델로 실행' },
 ])
