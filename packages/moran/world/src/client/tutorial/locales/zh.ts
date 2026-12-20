@@ -3,6 +3,7 @@ import type { ko } from './ko.ts'
 
 /** Simplified Chinese copy. */
 export const zh: Record<keyof typeof ko, string> = {
+  'tutorial.sidebar.work': '返回工作',
   'tutorial.modes': '切换视图',
   'tutorial.mode.town': '逛逛村庄',
   'tutorial.mode.studio': '并排练习',
@@ -91,7 +92,7 @@ export const zh: Record<keyof typeof ko, string> = {
   'tutorial.end.advance': '前往{place} · 第 {n} 章',
   'tutorial.end.finish': '回顾整个旅程',
   'tutorial.end.later': '以后再继续',
-  'tutorial.finished.title': '六个章节你全都完成啦！',
+  'tutorial.finished.title': '所有章节都完成了！',
   'tutorial.finished.text': '接下来，在你自己的课堂上不断重复：提出请求、试用、修改、保存。',
   'tutorial.notice.stepDone': '你完成了“{short}”。',
   'tutorial.notice.paused': '教程已暂停。你可以从侧边栏继续。',

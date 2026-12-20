@@ -1171,7 +1171,7 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
     name: 'plugins.item', id: TOWN_ITEM, order: TOWN_ITEM_ORDER, label: () => t('panel'), locale: NS, inject: () => townItem,
   }, TownItem))
 
-  // 마지막 화면이 마을이었으면 `world` 패널이 등록되는 대로 한 번 되살린다(앱을 열 때, 꺼 둔 마을을 다시 켤 때).
+  // 입문 완료 뒤에는 재실행·재활성화 모두 작업으로 시작한다. 그 외에는 마지막 화면이 마을이었으면 `world` 패널이 등록되는 대로 한 번 되살린다(앱을 열 때, 꺼 둔 마을을 다시 켤 때).
   // 그 전에는 패널 변화를 마을 이탈로 읽지 않는다. 마을을 끈 동안에도 읽지 않아 마지막 화면이 그대로 남는다.
   let restoring = false
   const restore = (): void => {
@@ -1181,6 +1181,15 @@ export async function mountWorld(ctx: Context, remote: TypertRemoteContribution)
     if (active === null || active === PLUGINS_PANEL_ID) ctx.layout.selectPanel(WORLD_PANEL_ID)
   }
   const restoreLastView = (): void => {
+    if (tutorial.store.getSnapshot().status === 'finished') {
+      restoring = false
+      const { view, lastWorkView } = store.getSnapshot()
+      if (view !== 'work' || lastWorkView !== 'work') {
+        store.update((draft) => { draft.view = 'work'; draft.lastWorkView = 'work' })
+      }
+      if (inWorld()) leaveWorld()
+      return
+    }
     restoring = store.getSnapshot().view === 'world'
     restore()
   }

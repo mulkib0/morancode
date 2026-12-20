@@ -3,6 +3,7 @@ import type { ko } from './ko.ts'
 
 /** Japanese copy. */
 export const ja: Record<keyof typeof ko, string> = {
+  'tutorial.sidebar.work': '作業に戻る',
   'tutorial.modes': '表示を切り替え',
   'tutorial.mode.town': '村を歩く',
   'tutorial.mode.studio': '並べて練習',
@@ -91,7 +92,7 @@ export const ja: Record<keyof typeof ko, string> = {
   'tutorial.end.advance': '{place}へ · 第{n}章',
   'tutorial.end.finish': '道のりを振り返る',
   'tutorial.end.later': 'あとで続ける',
-  'tutorial.finished.title': '6つの章をすべて終えました！',
+  'tutorial.finished.title': 'すべての章を終えました！',
   'tutorial.finished.text': 'これからは、ご自身の授業で繰り返してみてください。お願いする、試す、直す、保存する。',
   'tutorial.notice.stepDone': '「{short}」を終えました。',
   'tutorial.notice.paused': 'チュートリアルを一時停止しました。サイドバーから続けられます。',

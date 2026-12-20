@@ -125,6 +125,32 @@ describe('progress', () => {
     expect(withNextChapter({ ...active, step: 33, chapterEnd: true, done })).toMatchObject({ status: 'finished', chapterEnd: false, mode: 'town' })
   })
 
+  it('starts in work after closing a review and keeps drafts, completed steps and the practice session', () => {
+    const key = tutorialStorageKey('reviewer')
+    const finished: TutorialState = { ...active, status: 'finished', done: { ask: 1 }, sessionId: 's', drafts: { edit: '버튼' } }
+    createTutorialStore(key).set(withTutorialStarted(finished))
+    expect(createTutorialStore(key).getSnapshot()).toMatchObject({
+      status: 'finished', reviewing: false, done: finished.done, drafts: finished.drafts, sessionId: 's',
+    })
+    expect(withTutorialReset(finished).reviewing).toBe(false)
+  })
+
+  it('keeps the added chapter ready without automatically starting a lesson for returning v2 graduates', () => {
+    const key = tutorialStorageKey('graduate')
+    const done = Object.fromEntries(STEPS.filter(s => s.chapter !== 4).map(s => [s.key, 1]))
+    localStorage.setItem(key, JSON.stringify({ version: 2, status: 'finished', step: 27, done }))
+    const restored = createTutorialStore(key).getSnapshot()
+    expect(restored).toMatchObject({ status: 'finished', step: 17, done, v2CompleterNeedsCh5: true })
+    expect(withTutorialStarted(restored)).toMatchObject({ status: 'active', step: 17 })
+  })
+
+  it('does not graduate the live course after completing the simulated course', () => {
+    const simDone = Object.fromEntries(STEPS.map(({ key }) => [key, 1]))
+    const result = withNextChapter({ ...active, step: STEPS.length - 1, chapterEnd: true, track: 'sim', simDone })
+    expect(result.status).toBe('active')
+    expect(result.done).toEqual({})
+  })
+
   it('jumps to a step and keeps the drafts of every step', () => {
     const state: TutorialState = { ...active, step: 3, opened: true, trouble: 'failed', drafts: { edit: '버튼' } }
     expect(withStep(state, 3)).toBe(state)

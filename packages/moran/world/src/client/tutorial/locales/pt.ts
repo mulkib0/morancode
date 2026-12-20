@@ -3,6 +3,7 @@ import type { ko } from './ko.ts'
 
 /** Brazilian Portuguese copy. */
 export const pt: Record<keyof typeof ko, string> = {
+  'tutorial.sidebar.work': 'Voltar ao trabalho',
   'tutorial.modes': 'Trocar de visão',
   'tutorial.mode.town': 'Explorar a vila',
   'tutorial.mode.studio': 'Prática lado a lado',
@@ -91,7 +92,7 @@ export const pt: Record<keyof typeof ko, string> = {
   'tutorial.end.advance': 'Ir para: {place} · Cap. {n}',
   'tutorial.end.finish': 'Rever a jornada',
   'tutorial.end.later': 'Continuar depois',
-  'tutorial.finished.title': 'Você concluiu os seis capítulos!',
+  'tutorial.finished.title': 'Você concluiu todos os capítulos!',
   'tutorial.finished.text': 'Agora continue repetindo nas suas próprias aulas: pedir, experimentar, corrigir e salvar.',
   'tutorial.notice.stepDone': 'Você concluiu “{short}”.',
   'tutorial.notice.paused': 'Tutorial pausado. Você pode continuar pela barra lateral.',

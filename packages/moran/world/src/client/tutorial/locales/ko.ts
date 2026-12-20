@@ -1,5 +1,6 @@
 /** 우리 학교 생물도감 수업의 기준 문구. */
 export const ko = {
+  'tutorial.sidebar.work': '작업으로 돌아가기',
   'tutorial.modes': '보기 전환',
   'tutorial.mode.town': '마을 탐험',
   'tutorial.mode.studio': '나란히 실습',
@@ -88,7 +89,7 @@ export const ko = {
   'tutorial.end.advance': '{place} 가기 · {n}장',
   'tutorial.end.finish': '전체 여정 돌아보기',
   'tutorial.end.later': '나중에 이어 하기',
-  'tutorial.finished.title': '여섯 장을 모두 마쳤어요!',
+  'tutorial.finished.title': '모든 장을 마쳤어요!',
   'tutorial.finished.text': '이제 부탁하기, 눌러 보기, 고치기, 남기기를 선생님의 수업에서 반복해 보세요.',
   'tutorial.notice.stepDone': '‘{short}’ 걸음을 마쳤어요.',
   'tutorial.notice.paused': '튜토리얼을 잠시 멈췄어요. 사이드바나 마을의 모모에게서 이어 할 수 있어요.',

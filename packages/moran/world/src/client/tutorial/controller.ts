@@ -1004,6 +1004,7 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
     closeDialog()
     update(now => withTutorialStopped(now, status))
     setLive({ moving: false })
+    if (state().status === 'finished') { deps.chooseView('work'); return }
     deps.say(t(status === 'paused' ? 'tutorial.notice.paused' : 'tutorial.notice.skipped'))
   }
   const openApp = async (browser: boolean): Promise<void> => {
@@ -1158,7 +1159,7 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
       closeDialog()
       update(withNextChapter)
       setLive({ moving: false })
-      if (state().status === 'finished') { dialog.set('journey'); return }
+      if (state().status === 'finished') { deps.chooseView('work'); return }
       if (state().mode === 'studio') { void enterStudio(); return }
       enterTown()
     },

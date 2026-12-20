@@ -15,7 +15,7 @@ import type { TurnResult } from '../src/client/results.ts'
 import { DEFAULT_WORLD_STATE, type WorldState } from '../src/client/state.ts'
 import { EMPTY_TOWN, type Town } from '../src/client/town.ts'
 import { mountTutorial } from '../src/client/tutorial/controller.ts'
-import { stepIndexOf } from '../src/client/tutorial/course.ts'
+import { STEPS, stepIndexOf } from '../src/client/tutorial/course.ts'
 import { TUTORIAL_DICTS } from '../src/client/tutorial/locales/index.ts'
 import type { QuestTranslate } from '../src/client/tutorial/quest.ts'
 
@@ -129,6 +129,26 @@ function setup(options: {
 }
 
 describe('mountTutorial', () => {
+  it('returns to work on live completion without opening the journey, even with no village quests', () => {
+    const { act, bridge, world, panel, deps, dialog, state } = setup()
+    bridge.store.set({
+      ...state(), status: 'active', step: STEPS.length - 1, chapterEnd: true,
+      done: Object.fromEntries(STEPS.map(({ key }) => [key, 1])),
+    })
+    act.openDialog('end')
+    act.nextChapter()
+    expect(world.getSnapshot().quests).toEqual({})
+    expect(state().status).toBe('finished')
+    expect(dialog()).toBeNull()
+    expect(deps.chooseView).toHaveBeenCalledWith('work')
+    expect(panel.getSnapshot().activePanelId).toBeNull()
+    act.start()
+    expect(state().reviewing).toBe(true)
+    act.pause()
+    expect(state().status).toBe('finished')
+    expect(panel.getSnapshot().activePanelId).toBeNull()
+  })
+
   it('starts in the village, walks to the workshop, and enters the tutorial chat', async () => {
     const { bridge, act, state, live, engine, deps, ctx, conversation, setStep, sidebarRight, world } = setup({ panel: null })
     expect(bridge.target()).toBeNull()
