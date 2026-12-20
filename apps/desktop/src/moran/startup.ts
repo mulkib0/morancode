@@ -70,11 +70,33 @@ async function startThroughWelcome(
 ): Promise<MoranActiveAccount | 'local'> {
   // 창이 열리기 전에 만든 상태도 열린 뒤의 창으로 보낸다.
   const target: { window?: BrowserWindow } = {}
+  const publicUrl = getMoranPublicUrl()
+  const expectedUrl = URL.parse(publicUrl)
+  const isLoopback = (hostname: string): boolean => {
+    const clean = hostname.toLowerCase().replace(/\.+$/u, '')
+    return clean === 'localhost' || clean === '127.0.0.1' || clean === '[::1]'
+  }
+  const stripWww = (hostname: string): string => hostname.toLowerCase().replace(/^www\./u, '')
   const controller = new MoranLoginController({
-    publicUrl: getMoranPublicUrl(),
+    publicUrl,
     credentialsPath,
     // 개발 실행에서 MORAN_DESKTOP_OPEN_BROWSER=0이면 브라우저를 열지 않는다(화면 확인용, DSH_DESKTOP_OPEN_DEVTOOLS와 같은 꼴).
-    openExternal: url => !app.isPackaged && process.env.MORAN_DESKTOP_OPEN_BROWSER === '0' ? Promise.resolve() : shell.openExternal(url),
+    openExternal: (url) => {
+      const parsed = URL.parse(url)
+      const sameLoopback = parsed !== null && expectedUrl !== null
+        && isLoopback(expectedUrl.hostname) && isLoopback(parsed.hostname) && parsed.port === expectedUrl.port
+      const sameHost = parsed !== null && expectedUrl !== null
+        && parsed.protocol === expectedUrl.protocol && parsed.port === expectedUrl.port
+        && stripWww(parsed.hostname) === stripWww(expectedUrl.hostname)
+      if (parsed === null
+        || (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')
+        || parsed.username !== ''
+        || parsed.password !== ''
+        || (!sameLoopback && !sameHost)) {
+        return Promise.reject(new Error('Refused to open untrusted sign-in URL'))
+      }
+      return !app.isPackaged && process.env.MORAN_DESKTOP_OPEN_BROWSER === '0' ? Promise.resolve() : shell.openExternal(parsed.href)
+    },
     writeClipboard: text => clipboard.writeText(text),
     publish: (view) => {
       const window = target.window

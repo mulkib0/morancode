@@ -11,6 +11,8 @@ import type {} from '@deepseek-ai/dsh-session'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 // Type-only: pulls the `ctx.systemPrompt` Context merge.
 import type {} from '@deepseek-ai/dsh-system-prompt'
+// Type-only: pulls `ctx.workspaceRegistry` Context merge.
+import type {} from '@deepseek-ai/dsh-workspace'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { isStepKey } from './client/tutorial/course.ts'
 import { readTutorInput, tutorContext, type TutorInput } from './client/tutorial/tutor.ts'
@@ -117,7 +119,7 @@ export class WorldTutorial extends TypertRemoteService {
    */
   @Remote
   async prepareProject(request: TutorialSessionRequest): Promise<TutorialProjectInfo> {
-    const workspaceRoot = this.resolveWorkspaceRoot(request)
+    const workspaceRoot = await this.resolveWorkspaceRoot(request)
     return await prepareTutorialProject(workspaceRoot)
   }
 
@@ -128,7 +130,7 @@ export class WorldTutorial extends TypertRemoteService {
    */
   @Remote
   async inspectApp(request: TutorialInspectRequest): Promise<TutorialAppInspection> {
-    const workspaceRoot = this.resolveWorkspaceRoot(request)
+    const workspaceRoot = await this.resolveWorkspaceRoot(request)
     const step = isStepKey(request.step) ? request.step : 'ask'
     return await inspectTutorialApp(workspaceRoot, request.appPath, step, request.expectedMemoPrompt)
   }
@@ -247,17 +249,23 @@ export class WorldTutorial extends TypertRemoteService {
     return await auditSupabaseProject(projectDir, request)
   }
 
-  private resolveWorkspaceRoot(request: TutorialSessionRequest): string {
+  private async resolveWorkspaceRoot(request: TutorialSessionRequest): Promise<string> {
     const sessionId = typeof request.sessionId === 'string' ? request.sessionId : ''
     const sessions = this.ctx.get('sessions')
     const liveCwd = sessionId === '' || sessions === undefined ? undefined : sessions.get(sessionId as SessionId)?.header.cwd
     if (typeof liveCwd === 'string' && liveCwd !== '') return liveCwd
-    if (typeof request.workspaceRoot === 'string' && request.workspaceRoot !== '') return request.workspaceRoot
-    throw new Error('Could not resolve tutorial workspace directory.')
+    if (typeof request.workspaceRoot === 'string' && request.workspaceRoot !== '') {
+      const registry = this.ctx.get('workspaceRegistry')
+      if (registry !== undefined) {
+        const matched = await registry.resolveByPath(request.workspaceRoot)
+        if (matched !== undefined) return matched.path
+      }
+    }
+    throw new Error('Could not resolve an authorized tutorial workspace directory.')
   }
 
   private async resolveProjectDir(request: TutorialSessionRequest): Promise<string> {
-    const workspaceRoot = this.resolveWorkspaceRoot(request)
+    const workspaceRoot = await this.resolveWorkspaceRoot(request)
     return await resolveTutorialProjectDir(workspaceRoot)
   }
 

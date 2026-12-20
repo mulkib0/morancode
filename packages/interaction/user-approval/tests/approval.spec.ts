@@ -523,4 +523,21 @@ describe('approval policy (the approval/policy fold)', () => {
     await fiber.dispose()
     expect(await contextFor()).toBeUndefined()
   })
+
+  it('prompts the approval listener when forceAsk is true even under never policy', async () => {
+    const ctx = await context()
+    await ctx.plugin(ApprovalService, { policy: 'never' })
+    const { agent, appended } = fakeAgent(ctx)
+    const listener = vi.fn(() => Promise.resolve<ApprovalOutcome>('allowed-once'))
+    ctx.on('approval/request', listener)
+
+    await expect(ctx.approval.request(requestOf(agent, { toolName: 'plugin_manager' }))).resolves.toBe('rejected')
+    expect(listener).not.toHaveBeenCalled()
+
+    await expect(ctx.approval.request(requestOf(agent, { toolName: 'plugin_manager', forceAsk: true }))).resolves.toBe('allowed-once')
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(appended.map(e => e.type)).toEqual(['approval/asked', 'approval/decided', 'approval/asked', 'approval/decided'])
+    expect(appended[1]?.data).toMatchObject({ outcome: 'rejected' })
+    expect(appended[3]?.data).toMatchObject({ outcome: 'allowed-once' })
+  })
 })

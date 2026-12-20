@@ -137,6 +137,7 @@ describe('opening a lesson session', () => {
   it('rejects a received digest that does not match, and a re-received folder whose version number did not change', async () => {
     const h = await boot()
     expect(await codeOf(h.runtime.startLessonSession({ lessonId: L1, mode: 'student', digest: '0'.repeat(64) }))).toBe('literacy/lesson-digest-mismatch')
+    await h.runtime.startLessonSession({ lessonId: L1, mode: 'student' })
     await writeFile(join(h.studentRoot, L1_ID, 'AGENTS.md'), '# 지침\n\n1. 바로 답한다.\n')
     expect(await codeOf(h.runtime.startLessonSession({ lessonId: L1, mode: 'student' }))).toBe('literacy/lesson-digest-mismatch')
   })

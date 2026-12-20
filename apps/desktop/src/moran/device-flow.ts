@@ -177,14 +177,43 @@ export async function requestDeviceCode(
   if (typeof deviceCode !== 'string' || typeof userCode !== 'string' || typeof verificationUri !== 'string') {
     throw new MoranDeviceFlowError('server', 'MoRan sign-in service returned an incomplete device authorization.', res.status)
   }
+  const expectedUrl = URL.parse(origin)
+  const isLoopbackHost = (hostname: string): boolean => {
+    const clean = hostname.toLowerCase().replace(/\.+$/u, '')
+    return clean === 'localhost' || clean === '127.0.0.1' || clean === '[::1]'
+  }
+  const canonicalHost = (hostname: string): string => hostname.toLowerCase().replace(/^www\./u, '')
+  const validateVerificationUrl = (raw: string): string => {
+    const parsed = URL.parse(raw)
+    if (parsed === null
+      || expectedUrl === null
+      || (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')
+      || parsed.username !== ''
+      || parsed.password !== '') {
+      throw new MoranDeviceFlowError('server', 'MoRan sign-in service returned an invalid verification URL.', res.status)
+    }
+    const sameLoopback = isLoopbackHost(expectedUrl.hostname)
+      && isLoopbackHost(parsed.hostname)
+      && parsed.port === expectedUrl.port
+    const sameOriginHost = parsed.protocol === expectedUrl.protocol
+      && parsed.port === expectedUrl.port
+      && canonicalHost(parsed.hostname) === canonicalHost(expectedUrl.hostname)
+    if (!sameLoopback && !sameOriginHost) {
+      throw new MoranDeviceFlowError('server', 'MoRan sign-in service returned an invalid verification URL.', res.status)
+    }
+    return parsed.href
+  }
+  const safeVerificationUri = validateVerificationUrl(verificationUri)
+  const safeVerificationUriComplete = typeof body.verification_uri_complete === 'string'
+    ? validateVerificationUrl(body.verification_uri_complete)
+    : `${safeVerificationUri}?code=${encodeURIComponent(userCode)}`
   const expiresIn = Number(body.expires_in)
   const interval = Number(body.interval)
   return {
     device_code: deviceCode,
     user_code: userCode,
-    verification_uri: verificationUri,
-    verification_uri_complete: typeof body.verification_uri_complete === 'string'
-      ? body.verification_uri_complete : `${verificationUri}?code=${encodeURIComponent(userCode)}`,
+    verification_uri: safeVerificationUri,
+    verification_uri_complete: safeVerificationUriComplete,
     expires_in: Number.isFinite(expiresIn) && expiresIn > 0 ? expiresIn : DEFAULT_EXPIRES_S,
     interval: Number.isFinite(interval) && interval > 0 ? interval : DEFAULT_INTERVAL_S,
   }

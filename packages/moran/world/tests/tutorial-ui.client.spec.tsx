@@ -296,6 +296,41 @@ describe('school guide studio', () => {
     expect(screen.getByRole('alert').textContent).toBe(t('tutorial.interview.externalModifiedAlert'))
     fireEvent.click(button(t('tutorial.interview.approveLiveBtn', { v: 2 })))
     expect(liveFns.approveLivePrd).toHaveBeenCalledTimes(1)
+    cleanup()
+
+    // 기본 활성화된 @morancode/interview 상태에서는 enableInterview 단계 버튼이 비활성화되어 실수로 끌 수 없다.
+    const toggleSpy = vi.fn()
+    render(
+      <InterviewLivePractice
+        {...partial<InterviewLivePracticeProps>({
+          t,
+          state: {
+            ...active,
+            track: 'live',
+            step: stepIndexOf('enableInterview'),
+            liveInterview: {
+              ...active.liveInterview,
+              pluginEnabled: true,
+            },
+          },
+          live: { ...INITIAL_LIVE },
+          stepKey: 'enableInterview',
+          completeIntroSkill: liveFns.completeIntroSkill,
+          toggleInterviewPlugin: toggleSpy,
+          refreshInterview: liveFns.refreshInterview,
+          startLiveInterview: liveFns.startLiveInterview,
+          openLiveInterviewReview: liveFns.openLiveInterviewReview,
+          approveLivePrd: liveFns.approveLivePrd,
+          finishLiveDesignOnly: liveFns.finishLiveDesignOnly,
+          handoffLivePrdToCh6: liveFns.handoffLivePrdToCh6,
+          sendCoachPrompt: liveFns.sendCoachPrompt,
+        })}
+      />,
+    )
+    const enabledBtn = button('켜짐') as HTMLButtonElement
+    expect(enabledBtn.disabled).toBe(true)
+    fireEvent.click(enabledBtn)
+    expect(toggleSpy).not.toHaveBeenCalled()
   })
 })
 

@@ -1269,26 +1269,25 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
         if (!sessionId || !interviewClient) return
         setLive({ actionBusy: 'approvePrd', actionError: null })
         try {
-          const workspaceRoot = state().live.projectDir
-          const latest = await interviewClient.getState({
-            sessionId,
-            ...(workspaceRoot ? { workspaceRoot } : {}),
-            prdRelativePath: INTERVIEW_PRD_REL_PATH,
-            mode: 'tutorial',
-          })
-          if (!latest.state.prdSha256) {
+          // 사용자가 화면에서 확인한 SHA-256을 그대로 전달해 승인 직전 외부 수정(TOCTOU)을 차단한다.
+          const viewedSnap = interviewClient.store.getSnapshot().bySession[sessionId]
+          const expectedSha256 = state().liveInterview.prdSha256 ?? viewedSnap?.state.prdSha256 ?? null
+          if (!expectedSha256) {
+            await refreshInterview()
             throw new Error(t('tutorial.interview.prdMissingBeforeApprove'))
           }
+          const workspaceRoot = viewedSnap?.state.workspaceRoot ?? state().live.projectDir
           await interviewClient.approve({
             sessionId,
-            workspaceRoot: latest.state.workspaceRoot,
-            prdRelativePath: latest.state.prdRelativePath,
+            ...(workspaceRoot ? { workspaceRoot } : {}),
+            prdRelativePath: viewedSnap?.state.prdRelativePath ?? INTERVIEW_PRD_REL_PATH,
             mode: 'tutorial',
             chapterScope: chapterOf(current()).id,
-            expectedSha256: latest.state.prdSha256,
+            expectedSha256,
           })
           await refreshInterview()
         } catch (error) {
+          await refreshInterview()
           setLive({ actionError: error instanceof Error ? error.message : String(error) })
         } finally {
           setLive({ actionBusy: null })
@@ -1347,7 +1346,7 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
             },
           }))
           const workspaceRoot = state().live.projectDir
-          await interviewClient.sendImplementation({
+          const result = await interviewClient.sendImplementation({
             sessionId,
             ...(workspaceRoot ? { workspaceRoot } : {}),
             prdRelativePath: INTERVIEW_PRD_REL_PATH,
@@ -1356,7 +1355,12 @@ export function mountTutorial(ctx: Context, deps: TutorialDeps): TutorialBridge 
             ...(options?.note ? { note: options.note } : {}),
             dispatchPrompt: true,
           })
-          showChat(true)
+          if (!result.dispatched) {
+            awaitingImplTurn = false
+            update(curr => ({ ...curr, pending: null }))
+          } else {
+            showChat(true)
+          }
           await refreshInterview()
         } catch (error) {
           awaitingImplTurn = false

@@ -55,6 +55,9 @@ describe('openAuthoringSession', () => {
     const agent = ctx.agents.get(SessionId(opened.sessionId))!
     expect(ctx.agentPresets.presetForSession(agent.session)).toBe(LESSON_AUTHORING_PRESET)
     expect(ctx.agentPresets.lockedOf(agent.session)).toBe(LESSON_AUTHORING_PRESET)
+    expect(ctx.sandboxPolicy.ceilingOf(agent.session)).toBe('workspace-write')
+    expect(eventsOf(agent, 'sandbox/ceiling').at(-1)?.data).toEqual({ mode: 'workspace-write' })
+    expect(eventsOf(agent, 'approval/policy').at(-1)?.data).toEqual({ policy: 'ask' })
     expect(eventsOf(agent, 'agent-preset/lock').map(event => event.data)).toEqual([{ agentPreset: LESSON_AUTHORING_PRESET }])
     expect(eventsOf(agent, 'user/message')).toEqual([])
 

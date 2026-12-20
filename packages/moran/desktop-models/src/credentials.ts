@@ -5,9 +5,13 @@
  */
 
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+
+/** HTTP `Authorization: Bearer <token>` 헤더에 안전하게 실을 수 있는 인쇄 가능 ASCII(공백·CR·LF·제어문자 제외). */
+const HEADER_SAFE_TOKEN_RE = /^[\x21-\x7E]+$/u
 
 /** `credentials.json`의 `classroom`(데스크톱이 로그인할 때만 쓴다). */
 export interface MoranStoredClassroom {
@@ -82,24 +86,21 @@ export function resolveMoranHome(env: Readonly<Record<string, string | undefined
   return join(home || tmpdir(), '.moran')
 }
 
-/**
- * `credentials.json`을 읽는다. 호출마다 파일을 다시 읽어 실행 중 CLI 재로그인을 따라간다.
- * @param path - 파일 경로.
- * @returns 쓸 수 있는 자격 증명. 파일이 없거나 꼴이 맞지 않거나 `publicUrl`이 http(s) 주소가 아니면 `undefined`.
- */
-export async function readMoranCredentials(path: string): Promise<MoranCredentials | undefined> {
+function parseMoranCredentials(raw: string): MoranCredentials | undefined {
   let parsed: unknown
   try {
-    parsed = JSON.parse(await readFile(path, 'utf8'))
+    parsed = JSON.parse(raw)
   } catch {
-    // 파일이 없거나 JSON이 아니면 로그인하지 않은 것과 같다. 원인은 호출자가 "다시 로그인" 안내로 드러낸다.
+    // JSON이 아니면 로그인하지 않은 것과 같다. 원인은 호출자가 "다시 로그인" 안내로 드러낸다.
     return undefined
   }
   if (typeof parsed !== 'object' || parsed === null) return undefined
   const record = parsed as Record<string, unknown>
   const token = record.token
   const publicUrl = record.publicUrl
-  if (record.version !== 1 || typeof token !== 'string' || token.trim() === '' || typeof publicUrl !== 'string') return undefined
+  if (record.version !== 1 || typeof token !== 'string' || typeof publicUrl !== 'string') return undefined
+  const cleanToken = token.trim()
+  if (cleanToken === '' || !HEADER_SAFE_TOKEN_RE.test(cleanToken)) return undefined
   let origin: string
   try {
     const url = new URL(publicUrl)
@@ -116,7 +117,7 @@ export async function readMoranCredentials(path: string): Promise<MoranCredentia
   const userId = trimmed(record.userId)
   const classroom = classroomOf(record.classroom)
   return {
-    token: token.trim(), origin, publicUrl,
+    token: cleanToken, origin, publicUrl,
     ...username === undefined ? {} : { username },
     ...role === undefined ? {} : { role },
     ...name === undefined ? {} : { name },
@@ -127,13 +128,35 @@ export async function readMoranCredentials(path: string): Promise<MoranCredentia
 }
 
 /**
- * 이번 실행의 계정으로 `credentials.json`을 읽는다. 파일을 매번 다시 읽고, `DSH_HOME`이 계정별 홈 꼴이면 계정 키를 대조한다.
- * @param moranHome - MoRan 홈(`credentials.json`이 있는 곳).
- * @param runtimeHome - 이 실행의 `DSH_HOME`. 계정별 홈 꼴이 아니면(개발용 웹 Host) 대조를 건너뛴다.
- * @returns 읽은 자격 증명, 또는 로그인 없음·계정 바뀜.
+ * `credentials.json`을 읽는다. 호출마다 파일을 다시 읽어 실행 중 CLI 재로그인을 따라간다.
+ * @param path - 파일 경로.
+ * @returns 쓸 수 있는 자격 증명. 파일이 없거나 꼴이 맞지 않거나 토큰/주소가 안전하지 않으면 `undefined`.
  */
-export async function readAccountCredentials(moranHome: string, runtimeHome: string | undefined): Promise<MoranAccountCredentials> {
-  const credentials = await readMoranCredentials(join(moranHome, 'credentials.json'))
+export async function readMoranCredentials(path: string): Promise<MoranCredentials | undefined> {
+  try {
+    return parseMoranCredentials(await readFile(path, 'utf8'))
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * `credentials.json`을 동기로 읽는다(`agent/created`처럼 동기 훅에서 계정 역할을 확인할 때 쓴다).
+ * @param path - 파일 경로.
+ * @returns 쓸 수 있는 자격 증명, 없으면 `undefined`.
+ */
+export function readMoranCredentialsSync(path: string): MoranCredentials | undefined {
+  try {
+    return parseMoranCredentials(readFileSync(path, 'utf8'))
+  } catch {
+    return undefined
+  }
+}
+
+function classifyAccountCredentials(
+  credentials: MoranCredentials | undefined,
+  runtimeHome: string | undefined,
+): MoranAccountCredentials {
   if (credentials === undefined) return { kind: 'signed-out' }
   const homeKey = accountKeyOfDesktopHome(runtimeHome)
   if (homeKey !== undefined
@@ -141,6 +164,26 @@ export async function readAccountCredentials(moranHome: string, runtimeHome: str
     return { kind: 'account-changed' }
   }
   return { kind: 'ok', credentials }
+}
+
+/**
+ * 이번 실행의 계정으로 `credentials.json`을 읽는다. 파일을 매번 다시 읽고, `DSH_HOME`이 계정별 홈 꼴이면 계정 키를 대조한다.
+ * @param moranHome - MoRan 홈(`credentials.json`이 있는 곳).
+ * @param runtimeHome - 이 실행의 `DSH_HOME`. 계정별 홈 꼴이 아니면(개발용 웹 Host) 대조를 건너뛴다.
+ * @returns 읽은 자격 증명, 또는 로그인 없음·계정 바뀜.
+ */
+export async function readAccountCredentials(moranHome: string, runtimeHome: string | undefined): Promise<MoranAccountCredentials> {
+  return classifyAccountCredentials(await readMoranCredentials(join(moranHome, 'credentials.json')), runtimeHome)
+}
+
+/**
+ * {@link readAccountCredentials}의 동기판. 동기 세션 생성 훅에서 학생 계정 상한을 적용할 때 쓴다.
+ * @param moranHome - MoRan 홈(`credentials.json`이 있는 곳).
+ * @param runtimeHome - 이 실행의 `DSH_HOME`.
+ * @returns 읽은 자격 증명, 또는 로그인 없음·계정 바뀜.
+ */
+export function readAccountCredentialsSync(moranHome: string, runtimeHome: string | undefined): MoranAccountCredentials {
+  return classifyAccountCredentials(readMoranCredentialsSync(join(moranHome, 'credentials.json')), runtimeHome)
 }
 
 /**

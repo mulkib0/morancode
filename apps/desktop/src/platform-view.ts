@@ -148,9 +148,9 @@ export class DesktopPlatformView {
     this.view = view
     // External payment and documentation pages open without the embedded session or token.
     view.webContents.setWindowOpenHandler(({ url }) => {
-      const destination = new URL(url)
-      if (destination.protocol === 'https:' && !destination.username && !destination.password) {
-        void shell.openExternal(url).catch(() => {
+      const destination = URL.parse(url)
+      if (destination !== null && destination.protocol === 'https:' && !destination.username && !destination.password) {
+        void shell.openExternal(destination.href).catch(() => {
           // An OS browser-launch failure leaves the embedded page available for retry.
         })
       }

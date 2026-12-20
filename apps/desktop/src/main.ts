@@ -314,7 +314,10 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
     },
   })
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (['http:', 'https:'].includes(new URL(url).protocol)) void shell.openExternal(url)
+    const parsed = URL.parse(url)
+    if (parsed !== null && ['http:', 'https:'].includes(parsed.protocol) && parsed.username === '' && parsed.password === '') {
+      void shell.openExternal(parsed.href).catch(() => undefined)
+    }
     return { action: 'deny' }
   })
   if (process.platform === 'darwin' || process.platform === 'win32') {
@@ -386,12 +389,19 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
     }
   })
   window.webContents.on('will-navigate', (event, url) => {
-    const destination = new URL(url)
-    const current = new URL(window.webContents.getURL())
-    if (destination.protocol !== `${SCHEME}:`
-      && !(destination.protocol === 'http:' && destination.origin === current.origin)) {
+    const destination = URL.parse(url)
+    if (destination === null) {
       event.preventDefault()
-      if (['http:', 'https:'].includes(destination.protocol)) void shell.openExternal(url)
+      return
+    }
+    const current = URL.parse(window.webContents.getURL())
+    const isInternalApp = destination.protocol === `${SCHEME}:` && destination.hostname === 'app'
+    const isSameOriginHttp = current !== null && destination.protocol === 'http:' && destination.origin === current.origin
+    if (!isInternalApp && !isSameOriginHttp) {
+      event.preventDefault()
+      if (['http:', 'https:'].includes(destination.protocol) && destination.username === '' && destination.password === '') {
+        void shell.openExternal(destination.href).catch(() => undefined)
+      }
     }
   })
   return window
@@ -565,7 +575,7 @@ async function main(): Promise<void> {
       // MoRan: 로그인 없이 연 실행이면 Host에 MORAN_DESKTOP_LOCAL=1을 넘기고, 아니면 뺀다(src/moran/local-start.ts).
       // 문서 폴더는 OS가 알려 준 자리를 넘겨 기본 작업 폴더와 수업 폴더가 같은 곳에 모이게 한다(src/moran/documents.ts).
       hostInspectPort, {
-        ...moranDocumentsEnvironment(moranHostEnvironment(hostEnvironment, moranLocalMode()), () => app.getPath('documents'), homedir()),
+        ...moranDocumentsEnvironment(moranHostEnvironment(hostEnvironment, moranLocalMode(), undefined, moranAccountInfo()?.role), () => app.getPath('documents'), homedir()),
         DSH_CLIENT_VERSION: desktopClientVersion(),
       },
       onFailure,

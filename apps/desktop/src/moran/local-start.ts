@@ -24,6 +24,9 @@ export const MORAN_LOCAL_START_FILENAME = 'desktop-local-start.json'
 /** Host가 로컬 모드를 읽는 환경 변수. 값은 `'1'`이고 계정 모드에서는 없다. */
 export const MORAN_LOCAL_ENV = 'MORAN_DESKTOP_LOCAL'
 
+/** Host가 활성 MoRan 계정의 역할을 읽는 환경 변수(`'teacher'` 또는 `'student'`). 로컬 모드에서는 없다. */
+export const MORAN_ACCOUNT_ROLE_ENV = 'MORAN_ACCOUNT_ROLE'
+
 /**
  * @param moranHome - MoRan 홈 폴더.
  * @returns 표시 파일 경로.
@@ -73,16 +76,26 @@ export function clearMoranLocalStart(filePath: string = moranLocalStartPath()): 
  * @param environment - Host가 물려받을 환경.
  * @param local - 이 실행이 로컬 모드인지.
  * @param appVersion - 묶음에 들어간 앱 버전(`apps/desktop/tsdown.config.ts`). 묶지 않은 소스(테스트)에서는 없고, 그때는 User-Agent를 넣지 않는다.
+ * @param role - 계정 모드의 활성 계정 역할(`teacher` 또는 `student`).
  * @returns 변수를 넣거나 뺀 새 환경.
  */
 export function moranHostEnvironment(
-  environment: NodeJS.ProcessEnv, local: boolean, appVersion: string | undefined = process.env.MORAN_APP_VERSION,
+  environment: NodeJS.ProcessEnv,
+  local: boolean,
+  appVersion: string | undefined = process.env.MORAN_APP_VERSION,
+  role?: 'teacher' | 'student',
 ): NodeJS.ProcessEnv {
-  const { [MORAN_LOCAL_ENV]: _inheritedLocal, [MORAN_USER_AGENT_ENV]: _inheritedUserAgent, ...rest } = environment
+  const {
+    [MORAN_LOCAL_ENV]: _inheritedLocal,
+    [MORAN_USER_AGENT_ENV]: _inheritedUserAgent,
+    [MORAN_ACCOUNT_ROLE_ENV]: _inheritedRole,
+    ...rest
+  } = environment
   return {
     ...rest,
     ...MORAN_NAME_ENVIRONMENT,
     ...local ? { [MORAN_LOCAL_ENV]: '1' } : {},
+    ...!local && role !== undefined ? { [MORAN_ACCOUNT_ROLE_ENV]: role } : {},
     ...appVersion === undefined ? {} : { [MORAN_USER_AGENT_ENV]: moranUserAgent(appVersion) },
   }
 }

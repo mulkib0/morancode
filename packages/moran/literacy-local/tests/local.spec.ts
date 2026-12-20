@@ -199,6 +199,16 @@ describe('material copies', () => {
     await expectCode(world.teacher.downloadVersion('missing' as never), 'not_found', 404)
     await expectCode(world.student.downloadVersion(version.id), 'not_found', 404)
   })
+
+  it('fails closed with backend_unavailable instead of wiping corrupt state.json', async () => {
+    const root = await tempRoot()
+    const world = await localWorld(root)
+    const statePath = join(root, 'state.json')
+    await writeFile(statePath, '{corrupt json', 'utf8')
+    await expectCode(world.teacher.listLessons(), 'backend_unavailable')
+    await expectCode(world.teacher.createLesson('should not overwrite'), 'backend_unavailable')
+    expect(await readFile(statePath, 'utf8')).toBe('{corrupt json')
+  })
 })
 
 describe('local rules', () => {

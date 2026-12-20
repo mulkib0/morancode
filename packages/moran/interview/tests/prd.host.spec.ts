@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -9,7 +9,7 @@ import {
   renderPrdMarkdown,
   sha256Hex,
 } from '../src/prd.ts'
-import { resolvePrdTarget } from '../src/storage.ts'
+import { assertSafePrdPath, resolvePrdTarget } from '../src/storage.ts'
 import type { InterviewDecision, PrdApprovalRecord, PrdCriterion, PrdRequirement } from '../src/types.ts'
 
 const tempRoots: string[] = []
@@ -353,5 +353,82 @@ describe('prd markdown render, parse, diff, and target resolution', () => {
     expect(fromLink.targetKey).toBe(fromReal.targetKey)
     expect(fromLink.workspaceRoot).toBe(fromReal.workspaceRoot)
     expect(fromLink.prdAbsolutePath).toBe(fromReal.prdAbsolutePath)
+  })
+
+  it('rejects non-markdown, .git, case-insensitive app-dir, and symlink-escaping PRD paths', () => {
+    const ws = makeTempDir('prd-safe-')
+    const outside = makeTempDir('prd-outside-')
+    const outsideFile = join(outside, 'secret.md')
+    writeFileSync(outsideFile, '# outside\n', 'utf8')
+
+    expect(() => resolvePrdTarget(ws, 'notes.txt', 'general')).toThrow(/\.md/)
+    expect(() => resolvePrdTarget(ws, '.git/PRD.md', 'general')).toThrow(/\.git/)
+    expect(() => resolvePrdTarget(ws, 'School-Bio-Atlas/PRD.md', 'tutorial')).toThrow(/school-bio-atlas/)
+
+    const target = resolvePrdTarget(ws, 'PRD.md', 'general')
+    symlinkSync(outsideFile, target.prdAbsolutePath)
+    expect(() => { assertSafePrdPath(target.workspaceRoot, target.prdAbsolutePath) }).toThrow(/symbolic link/)
+  })
+
+  it('scopes exact guidance to selected requirements, rejects empty selection, and uses neutral non-tutorial copy', () => {
+    const md = renderPrdMarkdown({
+      title: '독서 기록장',
+      requirements: [
+        {
+          id: 'R1',
+          title: '기본 목록',
+          summary: '목록을 보여준다',
+          origin: 'userAnswer',
+          decisionIds: ['D1'],
+          criterionIds: ['C1'],
+        },
+        {
+          id: 'R2',
+          title: '메모 안내',
+          summary: '메모 위 안내',
+          origin: 'userAnswer',
+          decisionIds: ['D2'],
+          criterionIds: ['C2'],
+          exactGuidanceCopy: '선택되지 않은 안내 문구',
+        },
+      ],
+      preservedFeatures: [],
+      excludedItems: [],
+      criteria: [
+        { id: 'C1', text: '목록 표시', requirementIds: ['R1'], verifiedByUser: false },
+        { id: 'C2', text: '안내 표시', requirementIds: ['R2'], verifiedByUser: false },
+      ],
+    })
+    const parsed = parsePrdMarkdown(md)
+    const approval: PrdApprovalRecord = {
+      version: 1,
+      filePath: 'PRD.md',
+      sha256: sha256Hex(md),
+      approvedAt: 1000,
+      summary: 'v1',
+      markdown: md,
+      requirements: parsed.requirements,
+      criteria: parsed.criteria,
+      preservedFeatures: parsed.preservedFeatures,
+      excludedItems: parsed.excludedItems,
+      openQuestions: parsed.openQuestions,
+      confirmedGuidanceCopy: ['선택되지 않은 안내 문구'],
+    }
+    const r1Only = buildImplementationPrompt({
+      approval,
+      parsedDisk: parsed,
+      selectedRequirementIds: ['R1'],
+      isTutorialMode: false,
+    })
+    expect(r1Only).not.toContain('선택되지 않은 안내 문구')
+    expect(r1Only).not.toContain('생물도감')
+    expect(r1Only).toContain('기존 화면과 저장된 데이터 동작을 임의로 삭제하지 않고 유지합니다.')
+
+    expect(() => buildImplementationPrompt({
+      approval,
+      parsedDisk: parsed,
+      selectedRequirementIds: ['R999'],
+      isTutorialMode: false,
+    })).toThrow(/승인된 PRD\.md에 없습니다/)
   })
 })

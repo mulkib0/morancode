@@ -10,6 +10,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import { BOOT_MARK_INJECTIONS } from './boot-mark.ts'
 import { applyDocSkill } from './doc-skill.ts'
+import { applyPluginInstallCeiling } from './plugin-install-ceiling.ts'
 import { applyPromptIdentity } from './prompt-identity.ts'
 import { applyResponseLanguage } from './response-language.ts'
 
@@ -23,4 +24,5 @@ export function apply(ctx: Context): void {
   applyDocSkill(ctx)
   ctx.inject(['systemPrompt', 'agents'], applyPromptIdentity)
   ctx.inject(['systemPrompt'], applyResponseLanguage)
+  ctx.inject(['tools'], applyPluginInstallCeiling)
 }

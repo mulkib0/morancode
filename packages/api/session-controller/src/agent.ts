@@ -403,6 +403,8 @@ export class ApiSessionAgentController {
     const presets = this.ctx.get('agentPresets')
     const target = composition.agentPreset
     if (presets === undefined || target === undefined || target === current) return live
+    const locked = typeof presets.lockedOf === 'function' ? presets.lockedOf(live.session) : undefined
+    if (locked !== undefined && locked !== target) return undefined
     try {
       await presets.select(live, target)
     } catch (error: unknown) {
@@ -412,12 +414,17 @@ export class ApiSessionAgentController {
     return live
   }
 
-  /** Setup that re-checks blankness under the acquired writer, then records a preset change before publication. */
+  /** Setup that re-checks blankness and preset lock under the acquired writer, then records a preset change before publication. */
   private reuseSetup(composition: ApiSessionComposition): AgentSetup {
     return async (agentCtx, agent) => {
       if (!this.isBlank(agent.session)) throw new ApiSessionStartedSinceObserved()
-      const commit = await composition.setup(agentCtx, agent)
       const target = composition.agentPreset
+      const presets = this.ctx.get('agentPresets')
+      const locked = typeof presets?.lockedOf === 'function' ? presets.lockedOf(agent.session) : undefined
+      if (locked !== undefined && target !== undefined && locked !== target) {
+        throw new ApiSessionStartedSinceObserved()
+      }
+      const commit = await composition.setup(agentCtx, agent)
       if (target !== undefined && this.presetForSession(agent.session) !== target) {
         agent.session.append('agent-preset/selected', { agentPreset: target })
       }

@@ -280,11 +280,44 @@ describe('uncommon responses and defaults', () => {
       .rejects.toMatchObject({ code: 'network', message: `Could not reach ${ORIGIN}: offline` })
   })
 
+  it.each([
+    'file:///Applications/Calculator.app',
+    'smb://evil.example/share',
+    'javascript:alert(1)',
+    'https://evil.example/cli/connect',
+    'https://user:pass@www.moran.school/cli/connect',
+  ])('rejects untrusted verification_uri %s', async (badUri) => {
+    const body = { ...fixtures.device_code_200.body, verification_uri: badUri, verification_uri_complete: undefined }
+    await expect(requestDeviceCode({
+      publicUrl: 'https://www.moran.school',
+      fetchImpl: scripted({ status: 200, body }).fetchImpl,
+    })).rejects.toMatchObject({ code: 'server' })
+  })
+
+  it('rejects untrusted verification_uri_complete even when verification_uri matches', async () => {
+    const body = {
+      ...fixtures.device_code_200.body,
+      verification_uri: 'https://www.moran.school/cli/connect',
+      verification_uri_complete: 'https://evil.example/phish',
+    }
+    await expect(requestDeviceCode({
+      publicUrl: 'https://www.moran.school',
+      fetchImpl: scripted({ status: 200, body }).fetchImpl,
+    })).rejects.toMatchObject({ code: 'server' })
+  })
+
   it('uses the global fetch, the configured origin, and real waiting when no options are given', async () => {
     vi.useFakeTimers()
     try {
       const fetchSpy = vi.spyOn(globalThis, 'fetch')
-      fetchSpy.mockResolvedValueOnce(respond(fixtures.device_code_200))
+      fetchSpy.mockResolvedValueOnce(respond({
+        ...fixtures.device_code_200,
+        body: {
+          ...fixtures.device_code_200.body,
+          verification_uri: 'https://www.moran.school/cli/connect',
+          verification_uri_complete: 'https://www.moran.school/cli/connect?user_code=SQ6T-8QGK',
+        },
+      }))
       expect((await requestDeviceCode()).user_code).toBe('SQ6T-8QGK')
       expect(fetchSpy.mock.calls[0]?.[0]).toBe('https://www.moran.school/api/cli/device/code')
       fetchSpy.mockResolvedValueOnce(respond({ status: 200, body: { access_token: 'tok' } }))

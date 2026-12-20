@@ -23,9 +23,12 @@ export async function readLessonFiles(dir: string): Promise<LessonFiles> {
   const others: string[] = []
   const entries = await readdir(dir, { recursive: true, withFileTypes: true })
   for (const entry of entries) {
-    if (!entry.isFile()) continue
     const path = [...relativeSegments(dir, entry.parentPath), entry.name]
     if (path.some(segment => segment.startsWith('.'))) continue
+    if (entry.isSymbolicLink()) {
+      throw new Error(`lesson folder cannot contain symbolic links: ${path.join('/')}`)
+    }
+    if (!entry.isFile()) continue
     const filePath = path.join('/')
     if ((path.length === 1 && TOP_TEXT_FILES.includes(filePath)) || (path.length === 2 && path[0] === 'activities')) {
       texts.set(filePath, await readFile(join(entry.parentPath, entry.name), 'utf8'))

@@ -19,6 +19,7 @@ import type { ClassSession, RelayEvent } from '../classroom/model.ts'
 import { watchAccepts } from '../classroom/rules.ts'
 import { requireClassroom } from '../classroom/service.ts'
 import { readLessonDetail } from '../lessons.ts'
+import { digestVersionFiles } from '../runtime/layout.ts'
 import type { LessonSessionState } from '../runtime/model.ts'
 import type { LessonRuntime } from '../runtime/runtime.ts'
 import type { ClassLessonOpened, ClassSessionRequest, ClassSyncStatus, StartClassLessonRequest } from './api.ts'
@@ -104,7 +105,14 @@ export class ClassBridge extends TypertRemoteService {
         lessonId, installed, expected: classSession.versionLabel, versionId: classSession.versionId,
       })
     }
-    const opened = await this.ctx.lessonRuntime.startLessonSession({ lessonId, mode: 'student', ...request.digest === undefined ? {} : { digest: request.digest } })
+    const version = await classroomCall(() => requireClassroom(this.ctx).downloadVersion(classSession.versionId))
+    const serverDigest = digestVersionFiles(version.files)
+    if (request.digest !== undefined && request.digest !== serverDigest) {
+      throw new RemoteError('literacy/lesson-digest-mismatch', `lesson copy "${lessonId}" does not match the received digest`, {
+        lessonId, expected: request.digest, actual: serverDigest,
+      })
+    }
+    const opened = await this.ctx.lessonRuntime.startLessonSession({ lessonId, mode: 'student', digest: serverDigest })
     const link = linkOf(opened.sessionId, request, classSession)
     await this.store.write(link)
     await this.loading.get(opened.sessionId)

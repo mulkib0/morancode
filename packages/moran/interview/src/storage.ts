@@ -5,9 +5,10 @@
  * @module @morancode/interview/storage
  */
 
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
-import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import { computePrdDiff, parsePrdMarkdown, sha256Hex } from './prd.ts'
 import type {
   InterviewDecision,
@@ -123,9 +124,44 @@ export function canonicalizeWorkspacePath(rawPath: string): string {
   }
 }
 
+function defaultInterviewStateRoot(): string {
+  const configured = process.env.DSH_HOME?.trim()
+  const base = configured && configured !== '' ? resolve(configured) : join(homedir(), '.dsh')
+  return join(base, 'interview')
+}
+
+/**
+ * Verify that `prdAbsolutePath` stays strictly inside canonical `workspaceRoot` without
+ * traversing or targeting any symbolic link.
+ * @param workspaceRoot - canonical workspace root path.
+ * @param prdAbsolutePath - candidate PRD file path.
+ */
+export function assertSafePrdPath(workspaceRoot: string, prdAbsolutePath: string): void {
+  const canonicalRoot = canonicalizeWorkspacePath(workspaceRoot)
+  const rel = relative(canonicalRoot, prdAbsolutePath).replaceAll('\\', '/')
+  if (rel === '' || rel === '..' || rel.startsWith('../') || isAbsolute(rel)) {
+    throw new Error(`PRD path escapes workspaceRoot: "${rel}"`)
+  }
+  const segments = rel.split('/').filter(Boolean)
+  let cursor = canonicalRoot
+  for (const seg of segments) {
+    cursor = join(cursor, seg)
+    if (!existsSync(cursor)) break
+    const info = lstatSync(cursor)
+    if (info.isSymbolicLink()) {
+      throw new Error(`PRD path cannot traverse or target a symbolic link: "${rel}"`)
+    }
+  }
+  const canonicalTarget = canonicalizeWorkspacePath(prdAbsolutePath)
+  const canonicalRel = relative(canonicalRoot, canonicalTarget).replaceAll('\\', '/')
+  if (canonicalRel === '' || canonicalRel === '..' || canonicalRel.startsWith('../') || isAbsolute(canonicalRel)) {
+    throw new Error(`PRD path escapes workspaceRoot: "${rel}"`)
+  }
+}
+
 /**
  * Compute target coordinates ensuring:
- * 1) Target remains strictly within `workspaceRoot` (rejects `..` or outside paths).
+ * 1) Target remains strictly within `workspaceRoot` (rejects `..`, `.git`, non-`.md`, or outside paths).
  * 2) In `tutorial` mode, lifts `school-bio-atlas/` cwd to its parent root and puts plans in `school-bio-atlas-plan/PRD.md`,
  *    never placing `PRD.md` inside `school-bio-atlas/`.
  * @param rawWorkspaceRoot - session or workspace root directory.
@@ -139,7 +175,7 @@ export function resolvePrdTarget(
   mode: InterviewMode,
 ): ResolvedPrdTarget {
   const initialRoot = canonicalizeWorkspacePath(rawWorkspaceRoot)
-  const effectiveRoot = mode === 'tutorial' && basename(initialRoot) === 'school-bio-atlas'
+  const effectiveRoot = mode === 'tutorial' && basename(initialRoot).toLowerCase() === 'school-bio-atlas'
     ? dirname(initialRoot)
     : initialRoot
 
@@ -153,7 +189,15 @@ export function resolvePrdTarget(
   if (rel === '' || rel === '..' || rel.startsWith('../') || isAbsolute(rel)) {
     throw new Error(`PRD path escapes workspaceRoot: "${candidateRel}"`)
   }
-  if (rel === 'school-bio-atlas' || rel.startsWith('school-bio-atlas/')) {
+  const segments = rel.split('/')
+  if (segments.some(seg => seg.toLowerCase() === '.git')) {
+    throw new Error(`PRD path cannot reside inside .git: "${rel}"`)
+  }
+  if (!rel.toLowerCase().endsWith('.md')) {
+    throw new Error(`PRD path must end with .md: "${rel}"`)
+  }
+  const lowerRel = rel.toLowerCase()
+  if (lowerRel === 'school-bio-atlas' || lowerRel.startsWith('school-bio-atlas/')) {
     throw new Error('PRD.md must never be placed inside school-bio-atlas/; use school-bio-atlas-plan/PRD.md')
   }
   const targetKey = sha256Hex(`${effectiveRoot}::${rel}`)
@@ -179,7 +223,7 @@ export class InterviewStore {
    * @param stateRoot - optional explicit directory override (used in tests and isolated sessions).
    */
   constructor(stateRoot?: string) {
-    this.storeRoot = stateRoot ? resolve(stateRoot) : dshHomePath('interview')
+    this.storeRoot = stateRoot ? resolve(stateRoot) : defaultInterviewStateRoot()
     this.storeFilePath = join(this.storeRoot, 'state.json')
     this.backupsDir = join(this.storeRoot, 'backups')
     this.data = this.loadFromDisk()
@@ -206,7 +250,18 @@ export class InterviewStore {
 
   private persist(): void {
     mkdirSync(this.storeRoot, { recursive: true })
-    writeFileSync(this.storeFilePath, `${JSON.stringify(this.data, null, 2)}\n`, 'utf8')
+    const temp = `${this.storeFilePath}.${String(process.pid)}.${randomUUID()}.tmp`
+    try {
+      writeFileSync(temp, `${JSON.stringify(this.data, null, 2)}\n`, 'utf8')
+      renameSync(temp, this.storeFilePath)
+    } catch (error) {
+      try {
+        unlinkSync(temp)
+      } catch {
+        // Ignore cleanup failure.
+      }
+      throw error
+    }
   }
 
   /**
@@ -300,6 +355,42 @@ export class InterviewStore {
   }
 
   /**
+   * Read an existing target record or synthesize an in-memory idle record WITHOUT mutating
+   * `sessionToTarget`, `updatedAt`, or `state.json` on disk.
+   * When an existing target is actively owned by a different session, returns an unbound idle
+   * view for `sessionId` so unrelated conversations never hijack each other's design locks.
+   * @param sessionId - querying conversation session ID.
+   * @param target - resolved workspace target.
+   * @param mode - operating mode.
+   * @param chapterScope - optional chapter scope.
+   * @returns stored record (if owned/unowned) or synthesized idle record, plus whether it is persisted.
+   */
+  readTarget(
+    sessionId: string,
+    target: ResolvedPrdTarget,
+    mode: InterviewMode,
+    chapterScope?: string,
+  ): { readonly record: StoredTargetRecord; readonly persisted: boolean } {
+    const existing = this.data.targets[target.targetKey]
+    if (existing !== undefined) {
+      const ownedByAnotherActiveSession = Boolean(
+        sessionId
+        && existing.sessionId
+        && existing.sessionId !== sessionId
+        && isPhaseDesignLocked(existing.phase),
+      )
+      if (!ownedByAnotherActiveSession) {
+        return { record: existing, persisted: true }
+      }
+    }
+    const fresh: StoredTargetRecord = {
+      ...this.emptyTarget(sessionId, target, mode, chapterScope),
+      preExistingPrdDetected: existsSync(target.prdAbsolutePath),
+    }
+    return { record: fresh, persisted: false }
+  }
+
+  /**
    * Observe a composer without joining another session's workspace interview.
    * @param sessionId - Conversation being displayed.
    * @param target - Resolved workspace document.
@@ -308,8 +399,10 @@ export class InterviewStore {
    */
   observeSession(sessionId: string, target: ResolvedPrdTarget, mode: InterviewMode): InterviewReadSnapshot {
     const bound = this.getBySession(sessionId)
-    if (bound?.targetKey === target.targetKey) return this.reconcileWithDisk({ ...bound, sessionId })
-    return this.projectSnapshot(this.emptyTarget(sessionId, target, mode), false)
+    if (bound?.targetKey === target.targetKey) {
+      return this.reconcileWithDisk({ ...bound, sessionId }, { persistTransition: false })
+    }
+    return this.projectSnapshot(this.emptyTarget(sessionId, target, mode), false, false)
   }
 
   /**
@@ -377,24 +470,30 @@ export class InterviewStore {
    * Reconcile a stored target record with the live `PRD.md` file on disk,
    * automatically detecting external modifications made outside Interview after approval.
    * @param record - stored target record.
+   * @param options - reconciliation options (set `persistTransition: false` for strictly read-only reads).
    * @returns reconciled state, raw disk Markdown, and line diff summary.
    */
-  reconcileWithDisk(record: StoredTargetRecord): {
+  reconcileWithDisk(
+    record: StoredTargetRecord,
+    options: { readonly persistTransition?: boolean } = {},
+  ): {
     record: StoredTargetRecord
     state: InterviewSessionState
     prdMarkdown: string
     diff: PrdDiffSummary
   } {
-    return this.projectSnapshot(record, existsSync(record.prdAbsolutePath))
+    const persistTransition = options.persistTransition !== false
+    return this.projectSnapshot(record, existsSync(record.prdAbsolutePath), persistTransition)
   }
 
-  private projectSnapshot(record: StoredTargetRecord, prdExists: boolean) {
+  private projectSnapshot(record: StoredTargetRecord, prdExists: boolean, persistTransition = true) {
     let working = record
     let prdMarkdown = ''
     let prdSha256: string | null = null
     let prdUpdatedAt: number | null = null
 
     if (prdExists) {
+      assertSafePrdPath(working.workspaceRoot, working.prdAbsolutePath)
       prdMarkdown = readFileSync(working.prdAbsolutePath, 'utf8')
       prdSha256 = sha256Hex(prdMarkdown)
       try {
@@ -425,12 +524,12 @@ export class InterviewStore {
         externalModified = true
         if (phase === 'approved' || phase === 'preparing' || phase === 'done' || phase === 'verifying' || phase === 'implementing') {
           phase = 'stale'
-          working = this.saveTarget({ ...working, phase })
+          working = persistTransition ? this.saveTarget({ ...working, phase }) : { ...working, phase }
         }
       } else if (phase === 'stale') {
         // Disk reverted cleanly to exact approved hash.
         phase = 'approved'
-        working = this.saveTarget({ ...working, phase })
+        working = persistTransition ? this.saveTarget({ ...working, phase }) : { ...working, phase }
       }
     }
 

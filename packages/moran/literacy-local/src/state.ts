@@ -245,13 +245,23 @@ export class LocalStateFile {
     let text: string
     try {
       text = await readFile(this.statePath, 'utf8')
-    } catch (_missing: unknown) {
-      // 처음 쓰는 루트다.
-      return this.initial()
+    } catch (error: unknown) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        // 처음 쓰는 루트다.
+        return this.initial()
+      }
+      throw new LiteracyClassroomError('backend_unavailable')
     }
-    const state = JSON.parse(text) as { version?: unknown }
-    if (state.version !== LOCAL_STATE_VERSION) throw new LiteracyClassroomError('backend_unavailable')
-    return state as LocalState
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(text)
+    } catch {
+      throw new LiteracyClassroomError('backend_unavailable')
+    }
+    if (typeof parsed !== 'object' || parsed === null || (parsed as { version?: unknown }).version !== LOCAL_STATE_VERSION) {
+      throw new LiteracyClassroomError('backend_unavailable')
+    }
+    return parsed as LocalState
   }
 
   private async lock(): Promise<void> {

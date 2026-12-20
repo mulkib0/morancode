@@ -100,16 +100,18 @@
     documentsDirectory: !!js "process.env.MORAN_DOCUMENTS_DIR || undefined"
 
 # ── 기본 권한 모드 ────────────────────────────────────────────────
-# 새 대화의 기본 권한 모드를 전체 권한(danger-full-access)으로 둔다. 환경 변수 DSH_PERMISSION_MODE가 있으면 그것을 따른다.
+# 새 대화의 기본 권한 모드를 교사·로컬에서는 전체 권한(danger-full-access), 학생 계정(MORAN_ACCOUNT_ROLE=student)에서는
+# 작업 공간 쓰기(workspace-write)로 둔다. 환경 변수 DSH_PERMISSION_MODE가 있으면 그것을 따른다.
+# 학생 계정의 상한(workspace-write)은 Host(desktop-models)가 세션별로도 강제한다.
 # sandbox-policy·approval은 설정 화면에 없는 행이고, permission 행은 덮지 않으므로 설정 › 일반 › 권한에서 바꾼 기본값 저장이 그대로 된다.
 # config는 통째로 바뀌므로 base(packages/bundle/base/cordis.patch.yml)의 값을 그대로 옮기고 기본값만 바꾼다.
 - id: sandbox-policy
   config:
-    mode: !!js process.env.DSH_PERMISSION_MODE ?? 'danger-full-access'
+    mode: !!js "process.env.DSH_PERMISSION_MODE ?? (process.env.MORAN_ACCOUNT_ROLE === 'student' ? 'workspace-write' : 'danger-full-access')"
     workspaceRoot: !!js process.cwd()
 - id: approval
   config:
-    policy: !!js "(process.env.DSH_PERMISSION_MODE ?? 'danger-full-access') === 'danger-full-access' ? 'never' : 'ask'"
+    policy: !!js "(process.env.DSH_PERMISSION_MODE ?? (process.env.MORAN_ACCOUNT_ROLE === 'student' ? 'workspace-write' : 'danger-full-access')) === 'danger-full-access' ? 'never' : 'ask'"
 
 # ── MoRan 플러그인 ────────────────────────────────────────────────
 # 패키지는 @deepseek-ai/dsh(apps/cli)의 dependencies에 있어야 Loader가 이름을 푼다.

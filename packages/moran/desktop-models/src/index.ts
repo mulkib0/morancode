@@ -3,13 +3,18 @@
  * 첫 목록을 받으면 기본 모델을 한 번 `moran`으로 저장한다. 같은 자격 증명으로 계정 서비스 `moranAccount`도 올린다.
  * @module @morancode/desktop-models
  */
+import type {} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
+import type {} from '@deepseek-ai/dsh-permission-presets'
+import type {} from '@deepseek-ai/dsh-sandbox-policy'
+import type {} from '@deepseek-ai/dsh-user-approval'
 import type { Context } from '@deepseek-ai/cordis'
+import type { Session } from '@deepseek-ai/dsh-session'
 import { fileURLToPath } from 'node:url'
 import { MoranAccount } from './account.ts'
 import { defaultAlias, listedAliases } from './aliases.ts'
 import { MORAN_PROVIDER, MoranAdapter } from './adapter.ts'
-import { resolveMoranHome } from './credentials.ts'
+import { readAccountCredentialsSync, resolveMoranHome } from './credentials.ts'
 import { fixtureModeAllowed } from './fixture-mode.ts'
 
 export const name = 'moran-models'
@@ -53,6 +58,23 @@ export function apply(ctx: Context): void {
     },
   })
   ctx.llm.registerAdapter([MORAN_PROVIDER], adapter)
+  ctx.inject(['sandboxPolicy', 'agents'], (scope) => {
+    const enforceStudentCeiling = (session: Session): void => {
+      if (!isStudentAccount(moranHome, env)) return
+      const currentCeiling = scope.sandboxPolicy.ceilingOf(session)
+      const ceiling = currentCeiling === 'read-only' ? 'read-only' : 'workspace-write'
+      if (currentCeiling !== ceiling) scope.sandboxPolicy.setCeiling(session, ceiling)
+      const permissions = scope.get('permissionPresets')
+      const resolved = scope.sandboxPolicy.resolve({ session })
+      const approvalOverride = scope.get('approval')?.overrideOf(session)
+      if (resolved.mode === 'danger-full-access' || approvalOverride === 'never') {
+        if (permissions?.names.includes(ceiling)) permissions.set(session, ceiling)
+        else session.append('approval/policy', { policy: 'ask' })
+      }
+    }
+    scope.on('agent/created', ({ agent }) => { enforceStudentCeiling(agent.session) }, { prepend: true })
+    for (const agent of scope.agents.list()) enforceStudentCeiling(agent.session)
+  })
   ctx.effect(() => {
     const timer = setInterval(() => {
       adapter.listModels(MORAN_PROVIDER).catch(() => {
@@ -62,6 +84,18 @@ export function apply(ctx: Context): void {
     timer.unref()
     return () => { clearInterval(timer) }
   })
+}
+
+/**
+ * 이번 실행이 학생 계정인지 확인한다. 환경 변수(`MORAN_ACCOUNT_ROLE=student`) 또는 자격 증명 파일의 `role: 'student'`를 따른다.
+ * @param moranHome - MoRan 홈 경로.
+ * @param env - 프로세스 환경 변수.
+ * @returns 학생 계정이면 true.
+ */
+function isStudentAccount(moranHome: string, env: NodeJS.ProcessEnv): boolean {
+  if (env.MORAN_ACCOUNT_ROLE === 'student') return true
+  const read = readAccountCredentialsSync(moranHome, env.DSH_HOME)
+  return read.kind === 'ok' && read.credentials.role === 'student'
 }
 
 /**
