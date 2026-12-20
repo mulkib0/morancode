@@ -148,4 +148,5 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'fix', title: '인터넷이 끊겨도 로컬 호스트 연결을 유지하고 모델이 잘못된 도구 인자를 내면 자동으로 재시도' },
   { kind: 'fix', title: '한국어 강조·금액 수식 오인식·넓은 표 스크롤·팝오버 고정·진행줄 복사 제외 및 비싼 CSS 선택자 개선' },
   { kind: 'fix', title: 'Windows 설치 완료 시 창 끌기 멈춤·Electron 편집기 열기 실패 및 macOS 비활성 창 첫 클릭 동작을 수정' },
+  { kind: 'fix', title: '도구 권한 허용·하위 에이전트 빈 모델 및 종료 진단·반복 경고·검색 부분 결과·web_fetch 오류 안내·취소 오류 메시지를 개선' },
 ])
