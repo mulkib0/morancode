@@ -56,6 +56,7 @@
   "file.stillUploading": "파일을 아직 업로드하고 있어요. 끝난 뒤에 보내세요",
   "file.sessionUnavailable": "대화를 사용할 수 없어 파일을 업로드할 수 없어요",
   "file.notStaged": "파일 업로드가 끝나지 않았어요. 다시 추가한 뒤 시도하세요",
+  "attachments.unavailable": "일부 초안 첨부 파일을 더 이상 사용할 수 없어요. 다시 추가하세요",
   "file.label": "파일",
   "context.aria": "컨텍스트 {percent} 사용 중",
   "context.used": "컨텍스트 사용 중",
