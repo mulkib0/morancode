@@ -363,14 +363,23 @@ describe('registration', () => {
   it.each([
     ['foreground-only', setup],
     ['job-backed', setupWithJobs],
-  ] as const)('requests description before command in the %s schema', async (_mode, setupContext) => {
-    const { ctx } = await setupContext()
+  ] as const)('requires description before command in the %s schema but runs without it', async (_mode, setupContext) => {
+    const { ctx, bash } = await setupContext()
+    bash.handler = () => runResult('ok')
     try {
       const schema = ctx.tools.schemas().find(tool => tool.name === 'pwsh')!
       expect(Object.keys(schema.parameters.properties as Record<string, unknown>).slice(0, 2))
         .toEqual(['description', 'command'])
       expect(schema.parameters).toHaveProperty('required', ['description', 'command'])
       expect(schema.description).toContain('Provide `description` before `command` in the arguments.')
+
+      const args = { command: 'Write-Output ok' }
+      const result = await call(ctx, 'pwsh', args)
+      expect(result.isError, text(result)).toBe(false)
+      expect(text(result)).toBe('ok')
+      const pwsh = ctx.tools.get('pwsh')!
+      expect(pwsh.presentCall?.(args)).toStrictEqual({ card: 'terminal', title: args.command })
+      expect(pwsh.presentResult?.(args, result)).toEqual({ card: 'terminal', output: 'ok', exitCode: 0 })
     } finally {
       await ctx.fiber.dispose()
     }
@@ -428,15 +437,18 @@ describe('registration', () => {
 })
 
 describe('argument validation', () => {
-  it('rejects a blank command or description and a non-positive timeoutMs', async () => {
+  it('rejects a blank command or description, non-string description, and a non-positive timeoutMs', async () => {
     const { ctx } = await setup()
     expect(text(await call(ctx, 'pwsh', { command: '  ', description: 'd' }))).toContain('expected a non-empty string')
     expect(text(await call(ctx, 'pwsh', { command: 'Write-Output hi', description: ' ' }))).toContain('expected a non-empty string')
+    expect(text(await call(ctx, 'pwsh', { command: 'Write-Output hi', description: null }))).toMatch(/"description" must be a string/)
+    expect(text(await call(ctx, 'pwsh', { command: 'Write-Output hi', description: 7 }))).toMatch(/"description" must be a string/)
     expect(text(await call(ctx, 'pwsh', { command: 'Write-Output hi', description: 'd', timeoutMs: -1 })))
       .toContain('invalid timeoutMs: expected a positive number')
     for (const args of [
       { command: '  ', description: 'd' },
       { command: 'Write-Output hi', description: ' ' },
+      { command: 'Write-Output hi', description: null },
       { command: 'Write-Output hi', description: 'd', timeoutMs: -1 },
     ]) {
       expect(await call(ctx, 'pwsh', args)).toMatchObject({ isError: true, error: { info: { name: 'ToolArgsError', code: 'INVALID_ARGS' } } })
@@ -681,17 +693,18 @@ describe('sandbox escalation through ctx.approval', () => {
     expect(schema.parameters.properties).not.toHaveProperty('sandbox_permissions')
   })
 
-  it('rejects injected escalation without a sandbox and narrower escalation without prompting', async () => {
+  it('rejects injected escalation without a sandbox and keeps the current mode for a weaker escalation without prompting', async () => {
     const plain = await setup()
     const unavailable = await call(plain.ctx, 'pwsh', escalate)
     expect(text(unavailable)).toContain('not available in this composition')
     expect(unavailable).toMatchObject({ error: { info: { name: 'SandboxEscalationError', code: 'SANDBOX_ESCALATION_UNAVAILABLE' } } })
 
-    const { ctx } = await setupSandboxed(true)
+    const { ctx, bash } = await setupSandboxed(true)
     const prompted = vi.fn()
     ctx.on('approval/request', () => { prompted(); return Promise.resolve<ApprovalOutcome>('allowed-once') })
     const result = await call(ctx, 'pwsh', { ...escalate, sandbox_permissions: 'workspace-write' }, sandboxAgent('danger-full-access'))
-    expect(text(result)).toContain('not strictly wider')
+    expect(result.isError, text(result)).toBe(false)
+    expect(bash.modes).toEqual(['danger-full-access'])
     expect(prompted).not.toHaveBeenCalled()
 
     const malformed = sandboxAgent()
@@ -699,7 +712,7 @@ describe('sandbox escalation through ctx.approval', () => {
       type: string,
       data: Record<string, unknown>,
     ) => unknown)('sandbox/mode', { mode: 'unknown-mode' })
-    expect(text(await call(ctx, 'pwsh', escalate, malformed))).toContain('not strictly wider')
+    expect(text(await call(ctx, 'pwsh', escalate, malformed))).toContain('unsupported sandbox escalation from "unknown-mode" to "workspace-write"')
   })
 
   it.each(['workspace-write', 'danger-full-access'] as const)('runs a repeated %s request without approval', async (mode) => {
@@ -1041,6 +1054,15 @@ describe('UI presentation', () => {
       kind: 'execute',
       rawInput: 'Start-Sleep -Seconds 60',
       content: [{ type: 'text', text: 'long wait' }],
+    })
+    expect(definition?.presentCall?.({
+      command: 'Start-Sleep -Seconds 60',
+      run_in_background: true,
+    })).toStrictEqual({
+      card: 'generic',
+      title: 'Start-Sleep -Seconds 60',
+      kind: 'execute',
+      rawInput: 'Start-Sleep -Seconds 60',
     })
   })
 
