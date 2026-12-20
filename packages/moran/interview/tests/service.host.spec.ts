@@ -46,6 +46,7 @@ async function createServiceHarness(opts: HarnessOptions) {
   const ctx = new Context()
   const providers: Array<{ factory: (control: SkillProviderControl) => SkillProvider }> = []
   const promptCalls: Array<{ sessionId: SessionId; requestId: SessionRequestId; text: string }> = []
+  const commands = new Map<string, { handler: (args: { agent: Agent; rawInput: string }) => Promise<{ kind: string; text?: string }> }>()
   const sessionHeaders = new Map<string, { header: { id: SessionId; cwd: string } }>()
   sessionHeaders.set('sess-1', { header: { id: brandString<SessionId>('sess-1'), cwd: opts.cwd } })
 
@@ -118,6 +119,13 @@ async function createServiceHarness(opts: HarnessOptions) {
     },
   } as never)
 
+  ctx.provide('commands', {
+    register(def: { name: string; handler: (args: { agent: Agent; rawInput: string }) => Promise<{ kind: string; text?: string }> }) {
+      commands.set(def.name, def)
+      return () => { commands.delete(def.name) }
+    },
+  } as never)
+
   ctx.provide('sessionController', {
     async prompt(req: {
       readonly sessionId: SessionId
@@ -137,17 +145,7 @@ async function createServiceHarness(opts: HarnessOptions) {
   }
   const service = rawService
 
-  const registeredGuards: Array<(exec: { name: string }) => string | undefined> = []
-  const agentToolsView = {
-    guard(fn: (exec: { name: string }) => string | undefined) {
-      registeredGuards.push(fn)
-      return () => {
-        const i = registeredGuards.indexOf(fn)
-        if (i >= 0) registeredGuards.splice(i, 1)
-      }
-    },
-  }
-  const agentCtx = ctx.extend({ tools: agentToolsView })
+  const agentCtx = ctx.extend({})
   const session = Session.create(SessionId('sess-1'))
   const agent: Agent = {
     id: SessionId('sess-1'),
@@ -176,13 +174,11 @@ async function createServiceHarness(opts: HarnessOptions) {
     return res as PreStepDecision | undefined
   }
 
-  const checkToolAllowed = (toolName: string): string | undefined => {
-    for (const g of registeredGuards) {
-      const denial = g({ name: toolName })
-      if (denial !== undefined) return denial
-    }
-    return undefined
-  }
+  const checkToolAllowed = (toolName: string): string | undefined =>
+    ctx.tools.checkGuards({
+      name: toolName,
+      agent,
+    } as never)?.reason
 
   const dispose = () => ctx.fiber.dispose()
 
@@ -193,6 +189,7 @@ async function createServiceHarness(opts: HarnessOptions) {
     agent,
     providers,
     promptCalls,
+    commands,
     runPreStep,
     checkToolAllowed,
     setSessionCwd(id: string, dir: string) {
@@ -490,6 +487,103 @@ describe('InterviewService confinement, approval, stale conflict, and deduplicat
       expect(duplicateSend.deduplicated).toBe(true)
       expect(duplicateSend.dispatched).toBe(false)
       expect(h.promptCalls).toHaveLength(1)
+    } finally {
+      await h.dispose()
+    }
+  })
+
+  it('keeps getState read-only, prevents cross-session lock hijack, enforces post-approval/verification invariants, and supports Turn-1 /interview command & reset', async () => {
+    const ws = makeTempDir('svc-hardening-')
+    const h = await createServiceHarness({ cwd: ws })
+    try {
+      // H-20: getState on an untouched workspace must NOT create state.json on disk.
+      const stateFile = join(h.stateRoot, 'state.json')
+      expect(existsSync(stateFile)).toBe(false)
+      const initial = await h.service.getState({ sessionId: 'sess-1', workspaceRoot: ws, mode: 'tutorial' })
+      expect(initial.state.phase).toBe('idle')
+      expect(existsSync(stateFile)).toBe(false)
+
+      // H-21: /interview slash command activates interview mode before Turn 1 and locks PTC run_code.
+      const interviewCmd = h.commands.get('interview')
+      expect(interviewCmd).toBeDefined()
+      const cmdRes = await interviewCmd!.handler({ agent: h.agent, rawInput: '독서 기록장 만들기' })
+      expect(cmdRes.kind).toBe('success')
+      expect(h.promptCalls.at(-1)?.text).toBe('독서 기록장 만들기')
+      expect(h.checkToolAllowed('write')).toContain('인터뷰 설계 잠금 상태')
+      expect(h.checkToolAllowed('run_code')).toContain('인터뷰 설계 잠금 상태')
+
+      // H-20: Another session calling getState must NOT hijack sess-1's active lock or bump updatedAt.
+      const beforePoll = JSON.parse(readFileSync(stateFile, 'utf8')) as { targets: Record<string, { sessionId: string; updatedAt: number }> }
+      const targetKey = Object.keys(beforePoll.targets)[0]!
+      const savedUpdatedAt = beforePoll.targets[targetKey]!.updatedAt
+      const otherView = await h.service.getState({ sessionId: 'sess-other', workspaceRoot: ws, mode: 'general', prdRelativePath: 'PRD.md' })
+      expect(otherView.state.phase).toBe('idle')
+      const sameView = await h.service.getState({ sessionId: 'sess-1', workspaceRoot: ws, mode: 'general' })
+      expect(sameView.state.phase).toBe('interviewing')
+      const afterPoll = JSON.parse(readFileSync(stateFile, 'utf8')) as { targets: Record<string, { sessionId: string; updatedAt: number }> }
+      expect(afterPoll.targets[targetKey]!.sessionId).toBe('sess-1')
+      expect(afterPoll.targets[targetKey]!.updatedAt).toBe(savedUpdatedAt)
+      expect(h.checkToolAllowed('write')).toContain('인터뷰 설계 잠금 상태')
+
+      // Save & approve PRD, then verify C-12 (no post-approval interview_record mutation)
+      // and C-13 (markVerified blocked before implementing).
+      const draft = [
+        '# 독서 기록장 PRD',
+        '',
+        '## 요구사항',
+        '- **R1. 입력 안내** [사용자 답 · 기준: C1]: 메모 칸 위 안내 고정',
+        '',
+        '## 완료 기준',
+        '- [ ] **C1** (R1): 안내 문구 표시',
+        '',
+      ].join('\n')
+      const saved = await h.service.savePrd({ sessionId: 'sess-1', workspaceRoot: ws, mode: 'general', markdown: draft })
+      const approved = await h.service.approve({
+        sessionId: 'sess-1',
+        workspaceRoot: ws,
+        mode: 'general',
+        expectedSha256: saved.state.prdSha256!,
+      })
+      expect(approved.snapshot.state.phase).toBe('approved')
+
+      const tools = createInterviewTools(new InterviewStore(h.stateRoot), () => ws)
+      await expect(tools.recordTool.execute({
+        id: 'D9',
+        topic: '승인 후 변조',
+        question: '질문',
+        answer: '승인 없이 주입',
+        origin: 'aiSuggestion',
+        status: 'confirmed',
+      }, { agent: h.agent } as never)).rejects.toThrow(/수정할 수 없습니다/)
+
+      // C-13: markVerified must fail while phase is still 'approved' (before sendImplementation).
+      await expect(h.service.markVerified({
+        sessionId: 'sess-1',
+        workspaceRoot: ws,
+        mode: 'general',
+        verifiedCriterionIds: ['C1'],
+      })).rejects.toThrow(/구현 단계에서만/)
+
+      // After sendImplementation, phase enters 'implementing' and markVerified succeeds -> 'done'.
+      await h.service.sendImplementation({
+        sessionId: 'sess-1',
+        workspaceRoot: ws,
+        mode: 'general',
+        dispatchPrompt: true,
+      })
+      const verified = await h.service.markVerified({
+        sessionId: 'sess-1',
+        workspaceRoot: ws,
+        mode: 'general',
+        verifiedCriterionIds: ['C1'],
+      })
+      expect(verified.state.phase).toBe('done')
+
+      // H-22: reset() must unbind the session and stay unlocked.
+      const resetSnap = await h.service.reset({ sessionId: 'sess-1', workspaceRoot: ws, mode: 'general', clearState: true })
+      expect(resetSnap.state.phase).toBe('idle')
+      expect(h.checkToolAllowed('write')).toBeUndefined()
+      expect(new InterviewStore(h.stateRoot).getBySession('sess-1')).toBeUndefined()
     } finally {
       await h.dispose()
     }

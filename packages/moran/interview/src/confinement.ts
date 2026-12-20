@@ -10,7 +10,7 @@ import { dirname } from 'node:path'
 import { z } from 'zod'
 import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { parsePrdMarkdown, renderPrdMarkdown, sha256Hex } from './prd.ts'
-import { isPhaseDesignLocked, type InterviewStore, type StoredTargetRecord } from './storage.ts'
+import { assertSafePrdPath, isPhaseDesignLocked, type InterviewStore, type StoredTargetRecord } from './storage.ts'
 import type { DecisionOrigin, DecisionStatus, InterviewDecision, PrdRequirement } from './types.ts'
 
 const RequirementSchema = z.object({
@@ -70,6 +70,9 @@ export function guardInterviewToolCall(
   if (record === undefined) return undefined
   if (!isPhaseDesignLocked(record.phase)) return undefined
   if (ALLOWED_INTERVIEW_TOOLS.has(toolName)) return undefined
+  if (toolName === 'run_code') {
+    return `인터뷰 설계 잠금 상태(${record.phase})에서는 사용자 승인 및 구현 요청 전송 전까지 PTC "run_code" 도구를 실행할 수 없습니다. 읽기 도구, interview_record, interview_write_prd를 직접 호출하세요.`
+  }
   return `인터뷰 설계 잠금 상태(${record.phase})에서는 사용자 승인 및 구현 요청 전송 전까지 "${toolName}" 도구를 실행할 수 없습니다. 읽기 도구, interview_record, interview_write_prd만 사용하세요.`
 }
 
@@ -133,6 +136,9 @@ export function createInterviewTools(
       if (!sessionId) throw new Error('interview_record requires an active agent session')
       const record = store.getBySession(sessionId)
       if (!record) throw new Error('No active interview state for this session. Start /interview first.')
+      if (record.phase === 'approved' || record.phase === 'preparing') {
+        throw new Error('이미 승인된 설계서의 결정은 수정할 수 없습니다. 새 개정본을 만들려면 먼저 PRD.md를 편집하거나 인터뷰를 다시 시작하세요.')
+      }
 
       const parseList = (raw: string | undefined): string[] => (raw ?? '')
         .split(/[,\s]+/u)
@@ -146,10 +152,11 @@ export function createInterviewTools(
         ? args.status
         : 'confirmed'
 
-      const existingIdx = args.id
-        ? record.decisions.findIndex(item => item.id === args.id)
+      const trimmedId = args.id?.trim()
+      const existingIdx = trimmedId
+        ? record.decisions.findIndex(item => item.id === trimmedId)
         : -1
-      const targetId = args.id?.trim() || `D${String(record.decisions.length + 1)}`
+      const targetId = trimmedId || `D${String(record.decisions.length + 1)}`
       const guidance = args.exactGuidanceCopy?.trim() || undefined
       const entry: InterviewDecision = {
         id: targetId,
@@ -262,6 +269,7 @@ export function createInterviewTools(
           versionLabel,
         })
 
+      assertSafePrdPath(record.workspaceRoot, record.prdAbsolutePath)
       let backedUpExisting = false
       if (existsSync(record.prdAbsolutePath) && !record.prdCreatedByInterview && !record.backupFilePath) {
         const previous = readFileSync(record.prdAbsolutePath, 'utf8')

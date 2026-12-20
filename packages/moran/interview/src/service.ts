@@ -8,18 +8,19 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { Service, type Context } from '@deepseek-ai/cordis'
-import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
+import type { PreStepDecision } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
 import type { SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import type { CommandDefinitionId } from '@deepseek-ai/dsh-commands'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { BUNDLED_SKILL_RANK, type SkillCandidate, type SkillDefinition } from '@deepseek-ai/dsh-skill'
+import type { SkillCandidate, SkillDefinition } from '@deepseek-ai/dsh-skill'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import type {} from '@deepseek-ai/dsh-tools'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { createInterviewTools, guardInterviewToolCall, isInterviewToolVisible } from './confinement.ts'
 import { buildImplementationPrompt, parsePrdMarkdown, sha256Hex } from './prd.ts'
-import { canonicalizeWorkspacePath, InterviewStore, resolvePrdTarget, type StoredTargetRecord } from './storage.ts'
+import { assertSafePrdPath, canonicalizeWorkspacePath, InterviewStore, resolvePrdTarget, type StoredTargetRecord } from './storage.ts'
 import type {
   InterviewApproveRequest,
   InterviewApproveResult,
@@ -125,6 +126,9 @@ export function matchLeadingInterviewCommand(text: string): { matched: true; rem
   return { matched: true, remainder }
 }
 
+const INTERVIEW_BUNDLED_SKILL_RANK = 600
+const MAX_PROCESSED_COMMANDS = 1000
+
 /**
  * Cordis Host service & Typert Remote endpoint for `@morancode/interview`.
  */
@@ -133,8 +137,6 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
 
   private readonly store: InterviewStore
   private readonly bundledSkill: ParsedBundledSkill
-  private readonly agentGuards = new Map<object, () => void>()
-  private readonly guardedAgents = new WeakSet<object>()
   private readonly processedCommandKeys = new Set<string>()
 
   constructor(ctx: Context, config?: InterviewServiceConfig) {
@@ -153,7 +155,7 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
       source: 'bundled',
       provider: 'moran-interview',
       resourceBase: { kind: 'directory', path: this.bundledSkill.dir },
-      rank: BUNDLED_SKILL_RANK,
+      rank: INTERVIEW_BUNDLED_SKILL_RANK,
       locator: this.bundledSkill.path,
       path: this.bundledSkill.path,
     }
@@ -176,19 +178,56 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
       when: ({ agent }) => isInterviewToolVisible(this.store, agent.session.id),
     }), 'interview: register interview_write_prd')
 
-    // 3. Attach dynamic read-only tool guard on every live agent.
-    this.ctx.effect(() => this.ctx.on('agent/created', ({ agent }) => {
-      this.ensureAgentGuard(agent)
-    }), 'interview: attach guard on agent/created')
+    // 3. Single service-scoped guard covering every existing and future live agent immediately.
+    this.ctx.effect(() => this.ctx.tools.guard((exec) => {
+      const sessionId = exec.agent?.session.id
+      if (!sessionId) return undefined
+      return guardInterviewToolCall(this.store, String(sessionId), exec.name)
+    }), 'interview: global session tool lock')
 
-    this.ctx.effect(() => () => {
-      for (const dispose of this.agentGuards.values()) dispose()
-      this.agentGuards.clear()
-    }, 'interview: dispose all agent guards')
+    // 4. Register `/interview` slash command so Turn 1 activates BEFORE `tools.resolve()` and `systemPrompt.assemble()`.
+    this.ctx.inject(['commands'], (cmdCtx) => {
+      cmdCtx.commands.register({
+        definitionId: brandString<CommandDefinitionId>('@morancode/interview'),
+        name: 'interview',
+        description: '한 번에 한 질문씩 설계를 정리하고 PRD.md 승인 전까지 코드 수정을 잠급니다.',
+        input: { hint: '[off|reset|주제]' },
+        handler: async ({ agent, rawInput }) => {
+          const sessionId = String(agent.session.id)
+          const remainder = rawInput.trim()
+          const normalized = remainder.toLowerCase()
+          if (normalized === 'off' || normalized === 'reset') {
+            const current = this.store.getBySession(sessionId)
+            if (current) this.store.reset(sessionId, current.targetKey, normalized === 'reset')
+            return {
+              kind: 'success',
+              text: normalized === 'reset'
+                ? '인터뷰 상태를 초기화했습니다. PRD.md 파일은 그대로 유지됩니다.'
+                : '인터뷰 잠금을 해제했습니다.',
+            }
+          }
+          await this.activateFromCommand(sessionId)
+          if (remainder !== '') {
+            const controller = this.ctx.get('sessionController')
+            if (controller) {
+              await controller.prompt({
+                sessionId: brandString<SessionId>(sessionId),
+                requestId: brandString<SessionRequestId>(`interview-cmd-${String(Date.now())}`),
+                mode: 'queue',
+                content: [{ type: 'text', text: remainder }],
+              }, new AbortController().signal)
+            }
+          }
+          return {
+            kind: 'success',
+            text: '인터뷰 모드를 켰습니다. PRD.md 승인 전까지 코드 수정 도구가 잠깁니다.',
+          }
+        },
+      })
+    })
 
-    // 4. Intercept leading `/interview` command and reconcile external PRD edits at pre-step.
+    // 5. Fallback leading `/interview` pre-step hook and disk reconciliation before every step.
     this.ctx.effect(() => this.ctx.on('agent/pre-step', async ({ agent, messages }, next): Promise<PreStepDecision> => {
-      this.ensureAgentGuard(agent)
       const sessionId = String(agent.session.id)
       const latestUser = [...messages].reverse().find(msg => msg.source.kind === 'user')
       if (latestUser) {
@@ -199,24 +238,13 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
         const cmd = matchLeadingInterviewCommand(userText)
         const dedupKey = `${sessionId}:${latestUser.id}`
         if (cmd.matched && !this.processedCommandKeys.has(dedupKey)) {
-          this.processedCommandKeys.add(dedupKey)
-          if (cmd.remainder === 'reset' || cmd.remainder === 'off') {
+          this.rememberCommandKey(dedupKey)
+          const normalized = cmd.remainder.trim().toLowerCase()
+          if (normalized === 'reset' || normalized === 'off') {
             const current = this.store.getBySession(sessionId)
-            if (current) this.store.reset(sessionId, current.targetKey, false)
+            if (current) this.store.reset(sessionId, current.targetKey, normalized === 'reset')
           } else {
-            const workspaceRoot = this.resolveWorkspaceRoot(sessionId)
-            const shadow = await this.detectShadowing(workspaceRoot)
-            const existing = this.store.getBySession(sessionId)
-            const target = existing
-              ? resolvePrdTarget(existing.workspaceRoot, existing.prdRelativePath, existing.mode)
-              : resolvePrdTarget(workspaceRoot, 'PRD.md', 'general')
-            const record = this.store.ensureTarget(sessionId, target, existing?.mode ?? 'general', existing?.chapterScope)
-            this.store.saveTarget({
-              ...record,
-              sessionId,
-              phase: activationPhase(record),
-              shadowedBy: shadow,
-            })
+            await this.activateFromCommand(sessionId)
           }
         }
       }
@@ -229,7 +257,7 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
       return next()
     }), 'interview: pre-step activation & reconciliation')
 
-    // 5. Inject step system prompt instructions when interview state is active.
+    // 6. Inject step system prompt instructions when interview state is active.
     this.ctx.effect(() => this.ctx.systemPrompt.section({
       name: 'moran-interview:session',
       order: 156,
@@ -242,19 +270,27 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
     return Promise.resolve()
   }
 
-  private ensureAgentGuard(agent: Agent): void {
-    if (this.guardedAgents.has(agent)) return
-    this.guardedAgents.add(agent)
-    const sessionId = String(agent.session.id)
-    const disposeGuard = agent.ctx.effect(() => agent.ctx.tools.guard(
-      exec => guardInterviewToolCall(this.store, sessionId, exec.name),
-    ), 'interview: session tool lock')
-    const disposeCleanup = agent.ctx.effect(() => () => {
-      this.agentGuards.delete(agent)
-    }, 'interview: cleanup agent guard ref')
-    this.agentGuards.set(agent, () => {
-      void disposeGuard()
-      void disposeCleanup()
+  private rememberCommandKey(key: string): void {
+    this.processedCommandKeys.add(key)
+    if (this.processedCommandKeys.size > MAX_PROCESSED_COMMANDS) {
+      const oldest = this.processedCommandKeys.values().next().value
+      if (oldest !== undefined) this.processedCommandKeys.delete(oldest)
+    }
+  }
+
+  private async activateFromCommand(sessionId: string): Promise<void> {
+    const workspaceRoot = this.resolveWorkspaceRoot(sessionId)
+    const shadow = await this.detectShadowing(workspaceRoot)
+    const existing = this.store.getBySession(sessionId)
+    const target = existing
+      ? resolvePrdTarget(existing.workspaceRoot, existing.prdRelativePath, existing.mode)
+      : resolvePrdTarget(workspaceRoot, 'PRD.md', 'general')
+    const record = this.store.ensureTarget(sessionId, target, existing?.mode ?? 'general', existing?.chapterScope)
+    this.store.saveTarget({
+      ...record,
+      sessionId,
+      phase: activationPhase(record),
+      shadowedBy: shadow,
     })
   }
 
@@ -294,15 +330,24 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
     const mode: InterviewMode = req.mode ?? existingBySession?.mode ?? 'general'
     const rawRoot = this.resolveWorkspaceRoot(req.sessionId, req.workspaceRoot)
     const canonicalEffective = resolvePrdTarget(rawRoot, req.prdRelativePath, mode).workspaceRoot
-    const requestedPath = req.prdRelativePath
-      ?? (existingBySession && (!req.workspaceRoot || existingBySession.workspaceRoot === canonicalEffective)
-        ? existingBySession.prdRelativePath
-        : undefined)
+    const canReuseSessionPath = existingBySession !== undefined
+      && existingBySession.mode === mode
+      && (!req.workspaceRoot || existingBySession.workspaceRoot === canonicalEffective)
+    const requestedPath = req.prdRelativePath ?? (canReuseSessionPath ? existingBySession.prdRelativePath : undefined)
     return {
       target: resolvePrdTarget(rawRoot, requestedPath, mode),
       mode,
       chapterScope: req.chapterScope ?? existingBySession?.chapterScope,
     }
+  }
+
+  private resolveReadTarget(req: InterviewStateRequest): StoredTargetRecord {
+    const existingBySession = req.sessionId ? this.store.getBySession(req.sessionId) : undefined
+    const { target, mode, chapterScope } = this.resolveTarget(req)
+    if (existingBySession !== undefined && existingBySession.targetKey === target.targetKey) {
+      return existingBySession
+    }
+    return this.store.readTarget(req.sessionId ?? existingBySession?.sessionId ?? '', target, mode, chapterScope).record
   }
 
   private resolveBoundOrExplicitTarget(req: InterviewStateRequest): StoredTargetRecord {
@@ -369,7 +414,10 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
         const { state, prdMarkdown, diff } = this.store.observeSession(req.sessionId, target, mode)
         return { state, prdMarkdown, diff }
       }
-      const { state, prdMarkdown, diff } = this.store.reconcileWithDisk(this.resolveBoundOrExplicitTarget(req))
+      const { state, prdMarkdown, diff } = this.store.reconcileWithDisk(
+        this.resolveReadTarget(req),
+        { persistTransition: false },
+      )
       return { state, prdMarkdown, diff }
     })
   }
@@ -398,9 +446,11 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
     if (req.startTurn && (nextPhase === 'interviewing' || nextPhase === 'drafting')) {
       const controller = this.ctx.get('sessionController')
       if (controller) {
+        // State & built-in skill section are already active in the store;
+        // omit `/interview` prefix so external `tool-skill` shadows are not injected.
         const opening = req.initialGoal && req.initialGoal.trim() !== ''
-          ? `/interview ${req.initialGoal.trim()}`
-          : '/interview 지금부터 한 번에 한 질문씩 규칙과 예외를 인터뷰로 정리해 주세요.'
+          ? req.initialGoal.trim()
+          : '지금부터 한 번에 한 질문씩 규칙과 예외를 인터뷰로 정리해 주세요.'
         await controller.prompt({
           sessionId: brandString<SessionId>(req.sessionId),
           requestId: brandString<SessionRequestId>(`interview-start-${String(Date.now())}`),
@@ -457,6 +507,7 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
   savePrd(req: InterviewSavePrdRequest): Promise<InterviewReadSnapshot> {
     return promiseTry(() => {
       let record = this.resolveBoundOrExplicitTarget(req)
+      assertSafePrdPath(record.workspaceRoot, record.prdAbsolutePath)
       const content = req.markdown.endsWith('\n') ? req.markdown : `${req.markdown}\n`
       if (existsSync(record.prdAbsolutePath) && !record.prdCreatedByInterview && !record.backupFilePath) {
         const existing = readFileSync(record.prdAbsolutePath, 'utf8')
@@ -485,6 +536,7 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
   approve(req: InterviewApproveRequest): Promise<InterviewApproveResult> {
     return promiseTry(() => {
       const record = this.resolveBoundOrExplicitTarget(req)
+      assertSafePrdPath(record.workspaceRoot, record.prdAbsolutePath)
       if (!existsSync(record.prdAbsolutePath)) {
         throw new Error(`${record.prdRelativePath} 파일이 아직 없습니다. 먼저 초안을 저장하세요.`)
       }
@@ -493,7 +545,7 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
       if (diskSha !== req.expectedSha256) {
         throw new Error(`${record.prdRelativePath} 내용이 검토 중 외부에서 변경되었습니다. 최신 변경점을 확인한 뒤 다시 승인하세요.`)
       }
-      const parsed = parsePrdMarkdown(diskMarkdown, record.decisions)
+      const parsed = parsePrdMarkdown(diskMarkdown, [])
       if (parsed.requirements.length === 0) {
         throw new Error(`${record.prdRelativePath}에 요구사항(R1 등)이 최소 1개 이상 필요합니다.`)
       }
@@ -637,7 +689,7 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
       throw new Error(`${reconciled.state.prdRelativePath}가 마지막 승인(v${String(approval.version)}) 이후 변경되었습니다. 차이를 검토하고 다시 승인하세요.`)
     }
 
-    const parsedDisk = parsePrdMarkdown(reconciled.prdMarkdown, reconciled.record.decisions)
+    const parsedDisk = parsePrdMarkdown(reconciled.prdMarkdown, [])
     const selectedIds = req.selectedRequirementIds && req.selectedRequirementIds.length > 0
       ? [...req.selectedRequirementIds]
       : parsedDisk.requirements.map(r => r.id)
@@ -720,6 +772,13 @@ export class InterviewService extends TypertRemoteService implements InterviewRe
     return promiseTry(() => {
       const record = this.resolveBoundOrExplicitTarget(req)
       const reconciled = this.store.reconcileWithDisk(record)
+      if (
+        reconciled.state.latestApproval === null
+        || reconciled.state.externalModified
+        || (reconciled.state.phase !== 'implementing' && reconciled.state.phase !== 'verifying')
+      ) {
+        throw new Error('PRD.md 승인 및 구현 단계에서만 완료 기준을 검증 처리할 수 있습니다.')
+      }
       const mergedVerified = [...new Set([
         ...(reconciled.record.verifiedCriterionIds ?? []),
         ...req.verifiedCriterionIds,
