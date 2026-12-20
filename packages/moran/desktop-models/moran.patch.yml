@@ -5,7 +5,7 @@
 # 합치는 순서: dsh-base → dsh-web-app → <home>/profiles/desktop/cordis.patch.yml
 #   → <home>/cordis.patch.yml → 이 파일 → (DSH_TELEMETRY_DISABLED면) 텔레메트리 행 끄기.
 # 문법: id로 행을 찾아 키를 얕게 덮는다(config는 통째로 바뀐다). insert는 행을 덧붙인다.
-# 이 파일이 config를 덮은 행은 설정 화면의 저장이 실패하므로 config 덮기는 설정 화면에 없는 행(session-title-llm, workspace-controller, sandbox-policy, approval)에만 쓴다.
+# 이 파일이 config를 덮은 행은 설정 화면의 저장이 실패하므로 config 덮기는 설정 화면에 없는 행(connection, session-title-llm, workspace-controller, sandbox-policy, approval)에만 쓴다.
 # 기본 모델(agent-default-model)은 덮지 않는다. moran-models가 한 번 저장한다.
 
 # ── 모델에 보이는 제품 이름 ────────────────────────────────────────
@@ -76,6 +76,15 @@
   disabled: true
 - id: ui-model-selection     # → moran-model-picker (conversation.input.model)
   disabled: true
+
+# ── 로컬 호스트 연결 유지 ─────────────────────────────────────────
+# Desktop 화면은 같은 컴퓨터의 로컬 호스트(127.0.0.1)에 붙으므로 브라우저 offline 신호에 연결을 끊거나 첫 시도를 미루지 않는다.
+# config는 통째로 바뀌므로 web-app(packages/bundle/web-app/cordis.patch.yml)의 trustedHosts를 그대로 옮기고 recovery만 더한다.
+- id: connection
+  config:
+    trustedHosts: !!js ctx.webStartup.trustedHosts
+    recovery:
+      followBrowserNetwork: false
 
 # ── 보조 모델 ─────────────────────────────────────────────────────
 # 제목 생성은 MoRan의 aux 별칭으로 보낸다(가상 id `aux`는 moran-models가 서버의 purpose: aux 별칭으로 바꾼다).

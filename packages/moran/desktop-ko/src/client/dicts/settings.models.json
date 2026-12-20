@@ -71,6 +71,7 @@
   "retryCodeTransport": "네트워크 오류",
   "retryCodeStreamClosed": "스트림 조기 종료",
   "retryCodeMalformedResponse": "잘못된 형식의 응답",
+  "retryCodeInvalidToolArguments": "잘못된 도구 인자",
   "retryCodeQuota": "할당량 초과",
   "retryCodeCustom": "사용자 지정 오류 코드",
   "retryCodeAdd": "추가",

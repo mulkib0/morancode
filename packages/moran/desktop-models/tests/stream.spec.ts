@@ -112,12 +112,22 @@ describe('stream conversion', () => {
     expect((await run(ctx, { model: 'basic' })).finish).toEqual({ kind: 'stop' })
   })
 
-  it('reports an empty completion, malformed tool arguments, and a truncated stream as failures', async () => {
+  it('reports an empty completion, invalid tool arguments, and a truncated stream as failures', async () => {
     const gateway = mockGateway()
     const ctx = await mount({ MORAN_HOME: await moranHome() })
     gateway.chat = () => sse([{ choices: [{ delta: {}, finish_reason: 'stop' }] }])
     expect((await run(ctx, { model: 'basic' })).finish).toMatchObject({ kind: 'error', failure: { code: 'EMPTY_RESPONSE' } })
     gateway.chat = () => sse([{ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c', function: { name: 'x', arguments: '{bad' } }] }, finish_reason: 'tool_calls' }] }])
+    expect((await run(ctx, { model: 'basic' })).finish).toMatchObject({ kind: 'error', failure: { code: 'INVALID_TOOL_ARGUMENTS' } })
+    for (const raw of ['null', '[]', '42']) {
+      gateway.chat = () => sse([{ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c', function: { name: 'x', arguments: raw } }] }, finish_reason: 'tool_calls' }] }])
+      expect((await run(ctx, { model: 'basic' })).finish).toMatchObject({ kind: 'error', failure: { code: 'INVALID_TOOL_ARGUMENTS' } })
+    }
+    const policy = ctx.llm.providerRetryPolicy('moran')
+    expect(policy.mode === 'normal' ? policy.retryableCodes : []).toContain('INVALID_TOOL_ARGUMENTS')
+    gateway.chat = () => sse([{ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c', function: { name: 'x', arguments: '{cut' } }] }, finish_reason: 'length' }] }])
+    expect((await run(ctx, { model: 'basic' })).finish).toEqual({ kind: 'max-tokens' })
+    gateway.chat = () => new Response('data: {not-json\n\ndata: [DONE]\n\n', { status: 200, headers: { 'content-type': 'text/event-stream' } })
     expect((await run(ctx, { model: 'basic' })).finish).toMatchObject({ kind: 'error', failure: { code: 'MALFORMED_RESPONSE' } })
     gateway.chat = () => sse([{ choices: [{ delta: { content: 'partial' } }] }], false)
     expect((await run(ctx, { model: 'basic' })).finish).toMatchObject({ kind: 'error', failure: { code: 'STREAM_CLOSED' } })

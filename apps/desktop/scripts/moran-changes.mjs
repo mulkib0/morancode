@@ -145,4 +145,5 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'fix', title: '다른 대화로 오가도 입력창 첨부가 유지되고 질문 카드·대기열에서 쓰던 글이 닫히면 입력창 초안으로 보존되며 추천 꼬리말을 제거' },
   { kind: 'fix', title: 'undici 보안 판 고정·Markdown 표 파서 성능 개선·LibreOffice Kit 0.2.5 및 내장 Python pypdf 추가' },
   { kind: 'fix', title: '호스트가 대화를 다시 올린 뒤 입력창이 잠기던 문제와 답변 스트리밍 중 불필요한 스냅숏 재생성을 수정' },
+  { kind: 'fix', title: '인터넷이 끊겨도 로컬 호스트 연결을 유지하고 모델이 잘못된 도구 인자를 내면 자동으로 재시도' },
 ])
