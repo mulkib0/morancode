@@ -109,6 +109,11 @@ describe('Tree-owned task boards', () => {
     const task = await ctx.agentTeams.createTask(lead, { subject: 'configured', description: 'shared board' })
     const started = await spawn(ctx, lead, 'configured child', provider)
     const child = await waitRunning(ctx, started.childId)
+    await vi.waitFor(() => {
+      const posts = ctx.sessionProjections.snapshot(child.session).values.teamInbox
+      expect(posts).toMatchObject([{ sender: lead.id, delegation: true }])
+      expect(child.session.snapshotEvents()[posts![0]!.seq]?.type).toBe('user/message')
+    })
     expect(ctx.agentTeams.isEnabled(child)).toBe(true)
     expect(ctx.agentTeams.listTasks(child)).toEqual([task])
     expect(child.session.ownEvents().filter(event => event.type === 'team/mode')).toEqual([])

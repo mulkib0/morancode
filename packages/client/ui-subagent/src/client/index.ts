@@ -7,7 +7,7 @@ import { SubagentCatalogAction, SubagentHeaderLineage, type SubagentCatalogInjec
 import {
   SubagentReadOnlyComposer, type SubagentReadOnlyMatch,
 } from './SubagentReadOnlyComposer.tsx'
-import { registerSidebarChat, subagentChatAddress } from './sidebar-chat/index.tsx'
+import { ConversationSlotPanel, registerSidebarChat, subagentChatAddress } from './sidebar-chat/index.tsx'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -52,6 +52,9 @@ export function apply(ctx: ClientContext): void {
   ctx.inject(['resources', 'sidebarRightTabs'], (scope) => {
     registerSidebarChat(scope, ctx.locale.bind(NS))
   })
+  ctx.slots.inject('team.child.chat', () => ctx.slots.register({
+    name: 'team.child.chat',
+  }, ConversationSlotPanel))
   const catalogActions = (_parentSessionId: SessionId): SubagentCatalogInjected => ({
     openChild(address: SubagentAddress) {
       ctx.uiWorkspace.openSession(address)

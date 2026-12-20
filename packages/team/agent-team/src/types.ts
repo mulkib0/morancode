@@ -1,5 +1,6 @@
 /** Public Agent Teams identities, durable records, and service request values. */
 
+import type { SessionProjectionSummaryExcluded } from '@deepseek-ai/dsh-session-projection/types'
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -101,10 +102,20 @@ export interface TeamProjection {
   readonly failure?: string
 }
 
+/** Position of a delivered agent message in the receiving Session's own history. */
+export interface TeamPostRef {
+  readonly seq: number
+  readonly time: number
+  readonly sender: SessionId
+  readonly delegation: boolean
+}
+
 declare module '@deepseek-ai/dsh-session-projection/types' {
   interface SessionProjectionMap {
     /** Saved selection and non-deleted task board of the Team rooted at the projected Session. */
     agentTeam: TeamProjection
+    /** Bounded address-only index, excluded from workspace lists. */
+    teamInbox: SessionProjectionSummaryExcluded<TeamPostRef[]>
   }
 }
 
