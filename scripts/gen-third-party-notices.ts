@@ -488,7 +488,8 @@ function collectVendored(): (VendoredRow & { sourceDirectory: string })[] {
   const rows = parseVendoredRows(readFileSync(resolve(root, 'vendor/README.md'), 'utf8'))
   const onDisk = new Map<string, string>()
   for (const entry of readdirSync(resolve(root, 'vendor'), { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue
+    // Vendored agent skills (vendor/cinetic) are not npm packages and ship in no artifact.
+    if (!entry.isDirectory() || !existsSync(resolve(root, `vendor/${entry.name}/package.json`))) continue
     const manifest = readManifest(`vendor/${entry.name}/package.json`)
     if (manifest.name !== undefined) onDisk.set(manifest.name, entry.name)
   }
