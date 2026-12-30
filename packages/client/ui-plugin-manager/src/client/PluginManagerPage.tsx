@@ -8,7 +8,7 @@
  * the page declares.
  */
 
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { PluginInstallFailureKind, Registry } from '@deepseek-ai/dsh-api-remotes/client'
 import {
@@ -35,6 +35,7 @@ import { managementText, noticeText, packageText, registryText, restartText, row
 import type { PluginPackageRef, PluginRowRef, PluginsSubject } from './slot-contract.ts'
 import type { ConfigPageForm } from './slot-contract.ts'
 import { UpdateDialog, VersionSection } from './versions.tsx'
+import { BuildApproval } from './BuildApproval.tsx'
 import { BundleDetailSection } from './BundleDetailSection.tsx'
 import css from './PluginManagerPage.module.css'
 import { moranArtwork } from './moran-artwork.tsx'
@@ -45,7 +46,7 @@ export type PluginManagerPageProps =
   & PropsLocale<'pluginManager'>
   & PropsRenderSlots<
     | 'plugins.item' | 'plugins.bundle.config' | 'plugins.row.config' | 'plugins.bundle.activation'
-    | 'plugins.add.actions' | 'plugins.tab'
+    | 'plugins.add.actions' | 'plugins.toolbar.actions' | 'plugins.tab'
     | 'plugins.detail.actions' | 'plugins.detail.badge' | 'plugins.detail.section'
   >
   & InjectFace<PluginManagerFace & PluginHeaderLayoutFace>
@@ -615,11 +616,13 @@ function PackageCard({ pkg, t, resolveText, busy, highlighted, newer, onOpen, on
  * One official plugin as a card that opens its page: its icon, its title from
  * the registration, and the one-liner the entry renders in its summary view.
  */
-function ItemCard({ item, t, onOpen, renderSlot }: {
+function ItemCard({ item, t, onOpen, renderSlot, ownIcon = false }: {
   readonly item: OfficialItem
   readonly t: Translate
   readonly onOpen: () => void
   readonly renderSlot: RenderConfig
+  /** MoRan: the entry draws its own picture (a `plugins.group` claims it). */
+  readonly ownIcon?: boolean
 }): ReactNode {
   return (
     <li className={`${css.card} ${css.cardLink}`} data-plugin-item={item.id}>
@@ -627,7 +630,7 @@ function ItemCard({ item, t, onOpen, renderSlot }: {
         title={item.label}
         t={t}
         onOpen={onOpen}
-        icon={itemArtwork(item.id)}
+        icon={ownIcon ? renderSlot('plugins.item', { view: 'icon' }, { only: item.id }) : itemArtwork(item.id)}
         description={renderSlot('plugins.item', { view: 'summary' }, { only: item.id })}
         end={(
           <span className={css.itemValue}>
@@ -663,12 +666,14 @@ function packageRef(pkg: PackageView): PluginPackageRef {
  * contributed actions, its title with the contributed badges over its
  * one-liner, the form the entry renders, and the contributed sections.
  */
-function ItemDetail({ item, t, onBack, renderSlot, form }: {
+function ItemDetail({ item, t, onBack, renderSlot, form, ownIcon = false }: {
   readonly item: OfficialItem
   readonly t: Translate
   readonly onBack: () => void
   readonly renderSlot: RenderConfig
   readonly form: ConfigPageForm | undefined
+  /** MoRan: the entry draws its own picture (a `plugins.group` claims it). */
+  readonly ownIcon?: boolean
 }): ReactNode {
   const subject: PluginsSubject = { kind: 'item', id: item.id }
   return (
@@ -677,7 +682,7 @@ function ItemDetail({ item, t, onBack, renderSlot, form }: {
         crumbLabel={t('backToList')}
         crumbText={t('crumbRoot')}
         onBack={onBack}
-        icon={itemArtwork(item.id)}
+        icon={ownIcon ? renderSlot('plugins.item', { view: 'icon' }, { only: item.id }) : itemArtwork(item.id)}
         actions={<div className={css.detailActions}>{renderSlot('plugins.detail.actions', { subject })}</div>}
       />
       <div className={css.detailMain}>
@@ -1081,7 +1086,6 @@ function InstallDialog({
   const errorId = useId()
   const templateHintId = useId()
   const guideId = useId()
-  const approvalId = useId()
   const registryId = useId()
   const registryErrorId = useId()
   const [guideOpen, setGuideOpen] = useState(false)
@@ -1459,18 +1463,7 @@ function InstallDialog({
             ? null
             : <SubjectCard subject={phase === 'done' && install.installedVersion !== null ? { ...subject, version: install.installedVersion } : subject} confirmed={install.confirmed} t={t} />}
           {approvable
-            ? (
-              <section className={css.approval} role="group" aria-labelledby={approvalId} data-install-approval>
-                <h3 id={approvalId} className={css.approvalTitle}>{t('installApprovalTitle')}</h3>
-                <p className={css.approvalText}>{t('installApprovalDescription')}</p>
-                <ul className={css.approvalList}>
-                  {pendingBuilds.map(name => <li key={name}><code>{name}</code></li>)}
-                </ul>
-                <p className={css.approvalText}>{t('installApprovalConsequence')}</p>
-                <p className={css.approvalCaution}>{t('installApprovalCaution')}</p>
-                <Button variant="primary" className={css.wide} onClick={onApproveBuilds}>{t('installApproveAndRetry')}</Button>
-              </section>
-            )
+            ? <BuildApproval names={pendingBuilds} t={t} onApprove={onApproveBuilds} />
             : null}
           {phase === 'done' && install.installed === null
             ? <p className={css.result} role="status">{t('installDoneNothing')}</p>
@@ -1552,12 +1545,12 @@ function InstallDialog({
               </div>
             )
             : null}
-          {phase !== 'done'
-            ? null
-            : install.installed !== null && install.subject?.selection === undefined
-              ? <Button variant="primary" className={css.wide} disabled={install.enabling} aria-busy={install.enabling} onClick={onEnableNow}>{t('installEnableNow')}</Button>
-              : <Button variant="primary" className={css.wide} onClick={onClose}>{t('installClose')}</Button>}
         </div>
+        {phase !== 'done'
+          ? null
+          : install.installed !== null && install.subject?.selection === undefined
+            ? <Button variant="primary" className={css.wide} disabled={install.enabling} aria-busy={install.enabling} onClick={onEnableNow}>{t('installEnableNow')}</Button>
+            : <Button variant="primary" className={css.wide} onClick={onClose}>{t('installClose')}</Button>}
       </div>
     </Modal>
   )
@@ -1691,11 +1684,17 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
       showBeta={!pkg.official}
     />
   )
-  const basicCards = ledger.items.map(item => (
-    <ItemCard key={`item:${item.id}`} item={item} t={t} renderSlot={renderSlot} onOpen={() => { setView({ kind: 'item', id: item.id }) }} />
-  ))
+  // MoRan: official plugins a `plugins.group` claims by id prefix leave the basic group for their own, listed first.
+  const groups = (ledger.groups ?? []).map(group => ({ group, items: ledger.items.filter(item => item.id.startsWith(`${group.id}/`)) }))
+    .filter(entry => entry.items.length > 0)
+  const grouped = new Set(groups.flatMap(entry => entry.items.map(item => item.id)))
+  const itemCard = (item: OfficialItem): ReactNode => (
+    <ItemCard key={`item:${item.id}`} item={item} t={t} renderSlot={renderSlot} ownIcon={grouped.has(item.id)}
+      onOpen={() => { setView({ kind: 'item', id: item.id }) }} />
+  )
+  const basicCards = ledger.items.filter(item => !grouped.has(item.id)).map(itemCard)
   const hiddenCount = more.filter(pkg => !pinned.has(pkg.name)).length
-  const renderGroup = (id: 'basic' | 'extensions' | 'bundles', heading: string, cards: readonly ReactNode[]): ReactNode => {
+  const renderGroup = (id: string, heading: string, cards: readonly ReactNode[]): ReactNode => {
     const offersMore = id === 'extensions' && hiddenCount > 0
     if (cards.length === 0 && !offersMore) return null
     return (
@@ -1736,6 +1735,7 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
                       disabled={!loaded || refreshing} onClick={props.refresh}
                       icon={refreshing ? <StateDot state="ongoing" size={13} /> : <IconRefreshOutlineRegular size={14} />} />
                   </Tooltip>
+                  {renderSlot('plugins.toolbar.actions', { buttonClassName: css.addButton ?? '', labelClassName: css.toolbarLabel ?? '' })}
                   {state.install.requestId === undefined
                     ? <AddPluginMenu t={t} disabled={!loaded} openInstall={props.openInstall} renderSlot={renderSlot} />
                     : (
@@ -1857,13 +1857,14 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
           )
           : null}
         {onInstalled && loaded && openItem !== undefined
-          ? <ItemDetail form={formFor(openItem.id)} item={openItem} t={t} renderSlot={renderSlot} onBack={() => { setView({ kind: 'list' }) }} />
+          ? <ItemDetail form={formFor(openItem.id)} item={openItem} t={t} renderSlot={renderSlot} ownIcon={grouped.has(openItem.id)} onBack={() => { setView({ kind: 'list' }) }} />
           : null}
         {loaded && installedCards
-          ? basicCards.length === 0 && official.length === 0 && mine.length === 0 && state.status !== 'error'
+          ? basicCards.length === 0 && groups.length === 0 && official.length === 0 && mine.length === 0 && state.status !== 'error'
             ? <div className={css.installedPanel} {...installedPanel}><p className={css.empty}>{t('empty')}</p></div>
             : (
               <div className={css.installedPanel} {...installedPanel}>
+                {groups.map(({ group, items }) => <Fragment key={`group:${group.id}`}>{renderGroup(group.id, group.label, items.map(itemCard))}</Fragment>)}
                 {renderGroup('basic', t('basicTitle'), basicCards)}
                 {renderGroup('extensions', t('extensionsTitle'), (showsMoreList ? more : extensions).map(packageCard))}
                 {renderGroup('bundles', t('bundlesTitle'), mine.map(packageCard))}
@@ -1900,6 +1901,7 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
           onRun={props.runUpdate}
           onClose={props.closeUpdate}
           onToggleOutput={props.toggleUpdateOutput}
+          onApproveBuilds={props.approveUpdateBuildsAndRetry}
         />
       )}
       <InstallDialog

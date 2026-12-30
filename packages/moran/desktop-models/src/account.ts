@@ -73,7 +73,7 @@ export interface MoranAccountOptions {
   /** MoRan 홈(`credentials.json`이 있는 곳). */
   readonly moranHome: string
   /** 이 실행의 `DSH_HOME`. 계정별 홈 꼴이면 파일의 계정과 대조한다. */
-  readonly dshHome: string | undefined
+  readonly runtimeHome: string | undefined
   /** HTTP. 기본은 전역 `fetch`. */
   readonly fetch?: typeof fetch
 }
@@ -123,7 +123,7 @@ export class MoranAccount extends Service {
    * @returns 계정 사실. 로그인 정보가 없거나, 아이디·역할(`teacher`·`student`)이 없거나, 이 실행의 계정과 다르면 undefined.
    */
   async current(): Promise<MoranAccountSnapshot | undefined> {
-    const read = await readAccountCredentials(this.options.moranHome, this.options.dshHome)
+    const read = await readAccountCredentials(this.options.moranHome, this.options.runtimeHome)
     return read.kind === 'ok' ? snapshotOf(read.credentials) : undefined
   }
 
@@ -137,16 +137,22 @@ export class MoranAccount extends Service {
    * @throws {MoranAccountError} 로그인 없음·계정 바뀜·잘못된 경로·연결 실패. `init.signal`로 취소하면 `fetch`의 취소 오류를 그대로 던진다.
    */
   async fetch(path: string, init: RequestInit = {}): Promise<Response> {
-    const read = await readAccountCredentials(this.options.moranHome, this.options.dshHome)
+    const read = await readAccountCredentials(this.options.moranHome, this.options.runtimeHome)
     if (read.kind !== 'ok') {
       const [message, code] = SIGNED_OUT_MESSAGES[read.kind]
       throw new MoranAccountError(message, code)
     }
     const { token, origin } = read.credentials
-    const url = path.startsWith('/') && !path.startsWith('//') ? new URL(path, origin) : undefined
+    const url = path.startsWith('/') && !path.startsWith('//') ? URL.parse(path, origin) ?? undefined : undefined
     if (url?.origin !== origin) throw new MoranAccountError(`MoRan 서버 경로가 아니에요: ${path}`, 'MORAN_INVALID_PATH')
-    const headers = new Headers(init.headers)
-    for (const [key, value] of Object.entries(requestHeaders(token))) headers.set(key, value)
+    let headers: Headers
+    try {
+      headers = new Headers(init.headers)
+      for (const [key, value] of Object.entries(requestHeaders(token))) headers.set(key, value)
+    } catch {
+      // 잘못된 헤더 값 예외(TypeError)에 원문 Bearer 토큰이 포함될 수 있어 절대 밖으로 흘리지 않는다.
+      throw new MoranAccountError(MESSAGES.signedOut, 'MORAN_SIGNED_OUT')
+    }
     try {
       return await this.fetchImpl(url.href, { ...init, headers })
     } catch (error) {

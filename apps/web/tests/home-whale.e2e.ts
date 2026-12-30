@@ -9,7 +9,7 @@ import { ZH_BROWSER_LOCALE } from './support.ts'
 
 const artifacts = fileURLToPath(new URL('../../../.artifacts/home-whale/', import.meta.url))
 
-describe('official home whale in the default web profile', () => {
+describe('official home mark in the default web profile', () => {
   let scaffold: WebScaffold
   let browser: Browser
   let page: Page

@@ -80,7 +80,7 @@ export function serialize(
   const messages: WireMessage[] = []
   let historySystem: string | undefined
   const systemUpdates: WireMessage[] = []
-  // Harness admits system updates before user input. Messages places the same
+  // MoRanCode admits system updates before user input. Messages places the same
   // update after that user/tool-result turn and before the next assistant.
   const flushSystemUpdates = () => {
     if (systemUpdates.length === 0) return

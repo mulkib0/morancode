@@ -23,7 +23,7 @@ afterEach(() => {
   attach.mockReset()
 })
 
-describe('pixel whale frame layer', () => {
+describe('pixel mark frame layer', () => {
   it('attaches the artwork to a canvas before its content and releases it on unmount', () => {
     const whale = handle()
     const view = render(<PixelWhale hero><p>content</p></PixelWhale>)

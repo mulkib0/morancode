@@ -8,6 +8,7 @@ import { parentAgentOptionsForDelegation } from '@deepseek-ai/dsh-subagent'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import type { AllowedModelRoute, ModelSelectionPolicy } from './model-selection.ts'
+import { hasText } from './model-selection.ts'
 import { subagentModelSelectionPolicy } from './model-selection-state.ts'
 
 interface ListSubagentModelsRequest {
@@ -69,7 +70,6 @@ async function listSubagentModels(
       ? '(no LLM providers)'
       : providers.map(provider => `${provider.id} — ${provider.name}`).join('\n')
   }
-  if (request.provider.length === 0) throw new Error('`provider` must be non-empty')
   const allowedRoutes = policy.routes.filter(route => route.provider === request.provider)
   const [firstRoute] = allowedRoutes
   if (firstRoute === undefined) {
@@ -85,7 +85,6 @@ async function listSubagentModels(
       ? `(no advertised models for ${provider.id})`
       : models.map(model => modelLine(provider.id, model)).join('\n')
   }
-  if (request.model.length === 0) throw new Error('`model` must be non-empty')
   if (!allowedRoutes.some(route => route.model === request.model)) {
     throw new Error(`child LLM route "${provider.id}/${request.model}" is not allowed for this Session`)
   }
@@ -110,13 +109,11 @@ export function registerListSubagentModels(
     name: 'list_subagent_models',
     description:
       'Inspect the routes available for explicit subagent model selection. No arguments: authorized providers. '
-      + '`provider`: that provider\'s authorized models. `provider` + `model`: that model and its reasoning efforts. '
-      + 'Query when choosing an explicit child route or reasoning effort. '
-      + 'Omit optional fields rather than sending empty strings.',
+      + '`provider`: that provider\'s authorized models. `provider` + `model`: that model and its reasoning efforts.',
     parameters: {
       provider: {
         type: 'string',
-        description: 'Registered LLM provider id.',
+        description: 'Provider id from the no-argument listing.',
       },
       model: {
         type: 'string',
@@ -130,7 +127,10 @@ export function registerListSubagentModels(
     // Route and model metadata reads do not mutate parent-agent state.
     isConcurrencySafe: () => true,
     execute(args, exec) {
-      return listSubagentModels(ctx, policyHandle, args, exec)
+      return listSubagentModels(ctx, policyHandle, {
+        ...hasText(args.provider) ? { provider: args.provider } : {},
+        ...hasText(args.model) ? { model: args.model } : {},
+      }, exec)
     },
   }))
 }

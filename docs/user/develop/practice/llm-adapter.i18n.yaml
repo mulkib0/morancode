@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/user/develop/practice/llm-adapter.md
 /llm-adapters:
-  en: 3ed9fd352e2c3edd
-  zh: f575c12bb4409a7f
+  en: 2d6fba694530132b
+  zh: a4e2d7a8ec0f98bb
 /llm-adapters/overview:
-  en: 613076de2e5c7c2d
-  zh: 9df5bf6bca93267f
+  en: 72ff168ffcad3969
+  zh: 9217eee6b058bbc6
 /llm-adapters/minimal-implementation:
   en: 2eeb1c65c2b1e67b
   zh: 0dbee75ec52aa2d5

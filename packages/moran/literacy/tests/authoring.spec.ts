@@ -262,6 +262,40 @@ describe('수업 제작 프리셋과 스킬', () => {
     expect(authoring.name).toBe('literacy-authoring')
     expect(authoring.inject).toEqual(['tools', 'skills'])
   })
+
+  it('저작 플러그인의 tools.guard는 수업 폴더 밖 write/edit를 차단하고 check_lesson은 루트 밖 경로를 거절한다', async () => {
+    const lessonRoot = await copyL1()
+    const lessonDir = join(lessonRoot, L1_ID)
+    const outsideDir = await tempDir()
+    type AuthoringGuard = (exec: {
+      name: string
+      arguments?: unknown
+      agent?: { ctx: Context; session: { header: { cwd?: string } } }
+    }) => string | undefined
+    const guards: AuthoringGuard[] = []
+    const ctx = new Context()
+    ctx.provide('skills', { register: vi.fn(() => () => undefined) })
+    ctx.provide('tools', {
+      register: vi.fn(() => () => undefined),
+      guard: vi.fn((fn: AuthoringGuard) => {
+        guards.push(fn)
+        return () => undefined
+      }),
+    })
+    await authoring.apply(ctx, authoring.Config({}))
+    expect(guards).toHaveLength(1)
+    const guard = guards[0]!
+    const fakeAgent = { ctx, session: { header: { cwd: lessonDir } } }
+    expect(guard({ name: 'write', arguments: { file_path: join(lessonDir, 'AGENTS.md') }, agent: fakeAgent })).toBeUndefined()
+    expect(guard({ name: 'write', arguments: { file_path: join(outsideDir, 'evil.md') }, agent: fakeAgent })).toMatch(/inside the lesson folder/)
+    expect(guard({ name: 'edit', arguments: { file_path: join(outsideDir, 'evil.md') }, agent: fakeAgent })).toMatch(/inside the lesson folder/)
+    expect(guard({ name: 'read', arguments: { file_path: join(outsideDir, 'any.md') }, agent: fakeAgent })).toBeUndefined()
+
+    await expect(checkLessonTool.execute(
+      { path: outsideDir },
+      { agent: fakeAgent } as never,
+    )).rejects.toSatisfy(error => error instanceof HarnessError && error.code === LESSON_PATH_INVALID)
+  })
 })
 
 describe('Remote literacyAuthoring', () => {

@@ -1,4 +1,4 @@
-// Web e2e scenario: a turn closed because DSH stopped mid-turn. Borrow the
+// Web e2e scenario: a turn closed because MoRanCode stopped mid-turn. Borrow the
 // seeded-history recording, end its turn with the `interrupted` reason that
 // restart recovery writes, and pin the stopped summary and notice without any
 // model call.
@@ -60,7 +60,7 @@ describe.skipIf(MODE === 'record')('web e2e: turn interrupted by a DSH stop', ()
     onTestFailed(() => saveFailureShot(page, 'web-e2e-interrupted-turn'))
     const notice = page.getByRole('status').filter({ hasText: 'Task stopped' })
     await notice.waitFor({ timeout: 15_000 })
-    expect(await notice.textContent()).toContain('The DSH process exited before this turn finished')
+    expect(await notice.textContent()).toContain('The MoRanCode process exited before this turn finished')
     expect(await notice.textContent()).not.toContain('INTERRUPTED')
     expect(await page.locator('[data-turn-process="1"]').textContent()).toBe('Stopped')
 

@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-把 DeepSeek 官网（chat.deepseek.com）导出的会话带进 DSH 并继续对话。启用这个可选 bundle 后，“新建会话”右侧的按钮把 `deepseek_data-*.zip` 文件上传到 Host，Host 把最近的会话存为你所选工作区中的会话。导入的会话保留原始标题和时间，显示原有的提问及其附带文件、思考、联网搜索卡片、阅读链接和回答。设计与取舍见 [Agent Note](../../../.agents/notes/implemented/feature/2026-11-11-deepseek-chat-export-import.zh.md)。
+把 DeepSeek 官网（chat.deepseek.com）导出的会话带进 MoRanCode 并继续对话。启用这个可选 bundle 后，“新建会话”右侧的按钮把 `deepseek_data-*.zip` 文件上传到 Host，Host 把最近的会话存为你所选工作区中的会话。导入的会话保留原始标题和时间，显示原有的提问及其附带文件、思考、联网搜索卡片、阅读链接和回答。设计与取舍见 [Agent Note](../../../.agents/notes/implemented/feature/2026-11-11-deepseek-chat-export-import.zh.md)。
 
 ## 目录
 

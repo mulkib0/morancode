@@ -8,7 +8,7 @@ import sharp from 'sharp'
 
 async function main() {
   const root = dirname(fileURLToPath(import.meta.url))
-  const scratch = await mkdtemp(join(tmpdir(), 'dsh-cua-icon-'))
+  const scratch = await mkdtemp(join(tmpdir(), 'morancode-cua-icon-'))
   try {
     const iconset = join(scratch, 'MoRanCodeComputerUse.iconset')
     await mkdir(iconset)

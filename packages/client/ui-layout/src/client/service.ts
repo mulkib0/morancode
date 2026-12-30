@@ -42,6 +42,13 @@ export interface ILayout {
   /** Toggle the sidebar panel (closed ⟷ contract default width). */
   toggleSidebar(): void
   /**
+   * MoRan: whether the sidebar panel is folded to its rail right now, read
+   * from the same store the frame renders: the narrow override below the
+   * auto-collapse width, the width preference above it. Read-only; optional
+   * so that test fakes written against the upstream face stay valid.
+   */
+  readonly sidebarCollapsed?: HostObservable<boolean> | undefined
+  /**
    * Report the right panel's presentation without changing its expanded state.
    * @param track - whether the normal panel width reserves a grid track,
    *   including beneath a fullscreen overlay.
@@ -61,11 +68,14 @@ export class LayoutController implements ILayout {
    * @param panels - actions of the instance shared with the root entry.
    * @param hasMainPanel - checks the live main-slot registry for a panel id.
    * @param panelInfo - root store's shared central-panel selection source.
+   * @param sidebarCollapsed - root store's folded-sidebar reading (MoRan; the root entry always passes it, so callers
+   *   written against the upstream three-argument form stay valid).
    */
   constructor(
     private readonly panels: PanelActions,
     private readonly hasMainPanel: (id: MainPanelId) => boolean,
     readonly panelInfo: HostObservable<PanelInfo>,
+    readonly sidebarCollapsed?: HostObservable<boolean>,
   ) {}
 
   /** Select a global panel or return to the Conversation. */

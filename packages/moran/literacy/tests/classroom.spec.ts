@@ -299,14 +299,16 @@ describe('Remote namespace literacyClassroom', () => {
     const calls = [
       await r.listLessons(), await r.createLesson('t'), await r.deploy(x), await r.updateDeployment(x, x), await r.inbox(),
       await r.redeemCode('c'), await r.addLesson(x), await r.startSession(x), await r.live(x, x), await r.sessionMessages(x, x),
-      await r.sendControl(x, x), await r.submit(x, x), await r.mySubmissions(), await r.deploymentSubmissions(x), await r.submission(x),
+      await r.sendControl(x, x), await r.mySubmissions(), await r.deploymentSubmissions(x), await r.submission(x),
       await r.review(x, x), await r.reflection(x), await r.share(x), await r.listShares(x), await r.importShare(x),
     ] as unknown[] as { name: string }[]
     expect(calls.map(call => call.name)).toEqual([
       'listLessons', 'createLesson', 'deploy', 'updateDeployment', 'inbox', 'redeemCode', 'addLesson', 'startSession', 'live',
-      'sessionMessages', 'sendControl', 'submit', 'mySubmissions', 'deploymentSubmissions', 'submission', 'review', 'reflection',
+      'sessionMessages', 'sendControl', 'mySubmissions', 'deploymentSubmissions', 'submission', 'review', 'reflection',
       'share', 'listShares', 'importShare',
     ])
+    // 원시 submit은 @Remote로 노출하지 않아 학생이 LessonSubmit 무결성 검사를 우회할 수 없다.
+    expect('submit' in r).toBe(false)
     await expect(r.withdrawShare(x)).resolves.toBeUndefined()
     expect(await r.status()).toMatchObject({ kind: 'ready', provider: 'echo' })
     await ctx.fiber.dispose()

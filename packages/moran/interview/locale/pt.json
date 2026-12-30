@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Entrevista",
+    "description": "Faz uma pergunta por vez, bloqueia edições até aprovar o PRD.md e envia o escopo aprovado."
+  }
+}

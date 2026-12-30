@@ -307,7 +307,7 @@ export interface WebOwnerOptions {
   /**
    * An instance directory this boot takes over instead of creating one.
    *
-   * A restart has to serve the same DSH home, workspace, and session logs as the process it replaces,
+   * A restart has to serve the same MoRanCode home, workspace, and session logs as the process it replaces,
    * so a resumed-session case boots the same tree twice rather than a second isolated one.
    */
   readonly existingCwd?: string
@@ -324,7 +324,7 @@ export interface WebOwnerOptions {
 export interface WebOwner {
   /** Private temp directory the instance owns. */
   readonly cwd: string
-  /** Private DSH home the instance owns. */
+  /** Private MoRanCode home the instance owns. */
   readonly home: string
   /** Origin the app serves its own page and `/api` on. */
   readonly origin: string

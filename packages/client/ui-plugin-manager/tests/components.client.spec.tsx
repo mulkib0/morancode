@@ -21,7 +21,9 @@ import type { PluginTab } from '../src/client/tab-ledger.ts'
 import type { ConfigLedger } from '../src/client/config-ledger.ts'
 import { rowKey, type InstallState, type PackageRow, type PackageView, type PluginManagerState, type UpdateState, type VersionCheck } from '../src/client/manager-store.ts'
 import { INSTALL_GIT_EXAMPLE, INSTALL_PATH_EXAMPLE, en, zh, type PluginManagerLocaleKey } from '../src/client/locales.ts'
-import type { PluginActivationOwnerProps, PluginAddActionsProps, PluginDetailProps, PluginTabProps, PluginsSubject } from '../src/client/slot-contract.ts'
+import type {
+  PluginActivationOwnerProps, PluginAddActionsProps, PluginDetailProps, PluginTabProps, PluginToolbarActionsProps, PluginsSubject,
+} from '../src/client/slot-contract.ts'
 
 beforeEach(() => { localStorage.clear() })
 afterEach(cleanup)
@@ -95,7 +97,7 @@ const READY: PluginManagerState = {
  * (a list slot's cell is empty), the view asked for — `detail` for a detail
  * contribution — and the owner props.
  */
-type SlotBodies = Record<string, (view: 'summary' | 'value' | 'page' | 'activation' | 'detail' | 'add' | 'tab', owner: unknown, form?: ConfigPageForm) => ReactNode>
+type SlotBodies = Record<string, (view: 'summary' | 'value' | 'page' | 'activation' | 'detail' | 'add' | 'toolbar' | 'tab' | 'icon', owner: unknown, form?: ConfigPageForm) => ReactNode>
 
 /** The subject a detail contribution was rendered with. */
 function subjectOf(owner: unknown): PluginsSubject | undefined {
@@ -147,6 +149,7 @@ function renderTab(
     openUpdate: vi.fn(),
     openGitUpdate: vi.fn(),
     runUpdate: vi.fn(),
+    approveUpdateBuildsAndRetry: vi.fn(),
     closeUpdate: vi.fn(),
     toggleUpdateOutput: vi.fn(),
     loadDetail: vi.fn(),
@@ -192,10 +195,13 @@ function renderTab(
     renderSlot: (name, owner, opts) => {
       // A card's value phrase is its own fixture body (`<slot>:<id>#value`), so summary-or-form bodies stay as they are.
       if ('view' in owner && owner.view === 'value') return bodies[`${name}:${opts?.only ?? ''}#value`]?.('value', owner) ?? null
+      // MoRan: a grouped entry's own picture is its own fixture body too (`<slot>:<id>#icon`).
+      if ('view' in owner && owner.view === 'icon') return bodies[`${name}:${opts?.only ?? ''}#icon`]?.('icon', owner) ?? null
       const body = bodies[`${name}:${opts?.only ?? opts?.entryKey ?? ''}`]
       if (body === undefined) return null
       if (name === 'plugins.bundle.activation') return body('activation', owner)
       if (name === 'plugins.add.actions') return body('add', owner)
+      if (name === 'plugins.toolbar.actions') return body('toolbar', owner)
       if (name === 'plugins.tab') return body('tab', owner)
       if (name.startsWith('plugins.detail.')) return body('detail', owner)
       if (!('view' in owner) || (owner.view !== 'summary' && owner.view !== 'page')) {
@@ -453,6 +459,24 @@ describe('PluginManagerPage', () => {
     expect(b.actions.openInstall).toHaveBeenCalledOnce()
     expect(screen.queryByRole('menu')).toBeNull()
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: en.installSpecLabel }))
+  })
+
+  it('renders contributed toolbar buttons before Add plugin, also while an installation is retained', () => {
+    const toolbarButton = (owner: unknown): ReactNode => {
+      const { buttonClassName, labelClassName } = owner as PluginToolbarActionsProps
+      return <button type="button" className={buttonClassName}><span className={labelClassName}>Create plugin</span></button>
+    }
+    const { set } = renderTab({}, {}, { 'plugins.toolbar.actions:': (_view, owner) => toolbarButton(owner) })
+    const create = screen.getByRole('button', { name: 'Create plugin' })
+    const add = screen.getByRole('button', { name: en.addPlugin })
+    // The contributed button wears the Add plugin button's toolbar size and its collapsible label.
+    expect(create.className).not.toBe('')
+    expect(add.querySelector(`.${create.querySelector('span')!.className}`)).not.toBeNull()
+    expect(create.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+    expect(screen.getByRole('button', { name: en.refresh }).compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+    set({ install: { ...IDLE_INSTALL, requestId: 'pending-install' as PluginInstallRequestId } })
+    expect(screen.getByRole('button', { name: 'Create plugin' })).toBe(create)
+    expect(screen.getByRole('button', { name: en.installViewTask })).toBeTruthy()
   })
 
   it('keeps primary installation and mouse-selected creation on separate buttons', () => {
@@ -1247,6 +1271,33 @@ describe('PluginManagerPage', () => {
     expect(screen.getByText(zh.metadataError.replace('{error}', error))).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: zh.backToPackage.replace('{name}', '个人工具') }))
     expect(screen.getByRole('heading', { level: 3 }).textContent).toBe('个人工具')
+  })
+
+  it('lists the official plugins a group claims under its own heading above the basic group (MoRan)', () => {
+    renderTab(
+      { packages: [pkg()] },
+      {
+        items: [{ id: 'bash', label: 'Shell' }, { id: 'village/greenhouse', label: 'Greenhouse' }, { id: 'village/town', label: 'Town' }],
+        groups: [{ id: 'village', label: 'Village plugins' }, { id: 'empty', label: 'Nobody' }],
+      },
+      {
+        'plugins.item:bash#icon': () => <i data-asked-icon="bash" />,
+        'plugins.item:village/greenhouse#icon': () => <img alt="greenhouse picture" />,
+        'plugins.item:village/greenhouse': view => view === 'summary' ? 'Grows plants.' : null,
+      },
+    )
+    expect([...document.querySelectorAll('[data-plugin-group]')].map(group => group.getAttribute('data-plugin-group')))
+      .toEqual(['village', 'basic', 'bundles'])
+    const village = document.querySelector('[data-plugin-group="village"]') as HTMLElement
+    expect(within(village).getByRole('heading', { name: 'Village plugins' })).toBeTruthy()
+    expect(within(village).getAllByRole('listitem').map(card => card.getAttribute('data-plugin-item'))).toEqual(['village/greenhouse', 'village/town'])
+    const basic = document.querySelector('[data-plugin-group="basic"]') as HTMLElement
+    expect(within(basic).getAllByRole('listitem').map(card => card.getAttribute('data-plugin-item'))).toEqual(['bash'])
+    // A grouped entry draws its own picture in the card's icon place; the others keep the page's artwork.
+    const greenhouse = village.querySelector('[data-plugin-item="village/greenhouse"]') as HTMLElement
+    expect(greenhouse.querySelector('img[alt="greenhouse picture"]')).toBeTruthy()
+    expect(within(greenhouse).getByText('Grows plants.')).toBeTruthy()
+    expect(document.querySelector('[data-asked-icon]')).toBeNull()
   })
 
   describe('configuration pages', () => {
@@ -3012,7 +3063,7 @@ describe('registry versions and updates', () => {
     open(navigation)
     expect(within(section()).getByText(title)).toBeTruthy()
     expect(within(detail()).queryByRole('button', { name: /^Update to / })).toBeNull()
-    if (title === en.versionsBlocked) expect(within(section()).getByText(`2.0.0 needs @deepseek-ai/dsh >=0.9.0; this DSH is ${runtime}`)).toBeTruthy()
+    if (title === en.versionsBlocked) expect(within(section()).getByText(`2.0.0 needs @deepseek-ai/dsh >=0.9.0; this MoRanCode is ${runtime}`)).toBeTruthy()
   })
 
   it('reports a refused check with the registries asked and a retry', () => {
@@ -3167,6 +3218,26 @@ describe('registry versions and updates', () => {
       result: { from: '1.3.0', to: '1.4.0', step: 'install', result: change('failed'), restore: change('applied') },
     } })
     expect([...dialog().querySelectorAll('li')].map(item => item.getAttribute('data-state'))).toEqual(['done', 'done', 'failed', 'done'])
+  })
+
+  it('offers to allow the scripts pnpm blocked for the target and names them once the update succeeds', () => {
+    const blocked = change('failed', { pendingBuilds: ['native', '@scope/other'], packageResult: { exitCode: 1, output: 'ERR_PNPM_IGNORED_BUILDS', truncated: false, logPath: '/l', kind: 'build-blocked' } })
+    const { actions, set } = renderTab({ packages: [updatable()], update: {
+      ...base, phase: 'done', result: { from: '1.3.0', to: '1.4.0', step: 'install', result: blocked, restore: change('applied') },
+    } })
+    const approval = within(dialog()).getByRole('group', { name: en.installApprovalTitle })
+    expect([...approval.querySelectorAll('code')].map(item => item.textContent)).toEqual(['native', '@scope/other'])
+    fireEvent.click(within(approval).getByRole('button', { name: en.installApproveAndRetry }))
+    expect(actions.approveUpdateBuildsAndRetry).toHaveBeenCalledOnce()
+    // A package the reinstallation left uninstalled is not updated again.
+    set({ update: { ...base, phase: 'done', result: { from: '1.3.0', to: '1.4.0', step: 'install', result: blocked, restore: change('failed') } } })
+    expect(within(dialog()).queryByRole('group', { name: en.installApprovalTitle })).toBeNull()
+    // A failure the reinstallation reports offers nothing: only the target's installation is retried with approval.
+    set({ update: { ...base, phase: 'done', result: { from: '1.3.0', to: '1.4.0', step: 'check', result: { ...blocked, changed: false } } } })
+    expect(within(dialog()).queryByRole('group', { name: en.installApprovalTitle })).toBeNull()
+    set({ update: { ...base, phase: 'done', result: { from: '1.3.0', to: '1.4.0', step: 'install', result: change('applied', { approvedBuilds: ['native'] }) } } })
+    expect(within(dialog()).getByText(en.installDoneApproved.replace('{names}', 'native'))).toBeTruthy()
+    expect(within(dialog()).queryByRole('group', { name: en.installApprovalTitle })).toBeNull()
   })
 
   it('shows a failed run\'s output once unfolded and an unknown outcome after a lost answer', () => {

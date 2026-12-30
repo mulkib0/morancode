@@ -39,11 +39,12 @@ function mount(options: {
   render(<Welcome api={api} />)
   const visible = (id: string): boolean => document.getElementById(id)?.closest('[hidden]') === null
   const input = () => document.getElementById('training-code') as HTMLInputElement
+  const cells = () => [...document.querySelectorAll('.mr-code-cell')].map(cell => cell.textContent)
   const submit = () => document.getElementById('training-submit') as HTMLButtonElement
   const type = (value: string) => { fireEvent.change(input(), { target: { value } }) }
   const send = async () => { await act(async () => { fireEvent.submit(document.getElementById('training-form')!); await Promise.resolve() }) }
   const push = (state: WelcomeLoginView) => { act(() => { publish(state) }) }
-  return { api, redeem, startSignIn, visible, input, submit, type, send, publish: push }
+  return { api, redeem, startSignIn, visible, input, cells, submit, type, send, publish: push }
 }
 
 describe('환영 창: 연수 코드로 시작', () => {
@@ -68,6 +69,46 @@ describe('환영 창: 연수 코드로 시작', () => {
     expect(document.querySelector('main')?.getAttribute('aria-labelledby')).toBe('training-heading')
     expect(document.activeElement).toBe(view.input())
     expect(view.input().placeholder).toBe('ABC-123')
+    expect(view.input().getAttribute('aria-labelledby')).toBe('training-heading')
+  })
+
+  it('코드 입력 화면에서는 왼쪽 로고 띠를 걷고, 처음으로를 누르면 되돌린다', () => {
+    mount()
+    const band = () => document.querySelector('aside')!.hidden
+    expect(band()).toBe(false)
+    fireEvent.click(document.getElementById('start-training')!)
+    expect(band()).toBe(true)
+    expect(document.querySelector('.mr-welcome')?.className).toContain('mr-welcome-focus')
+    fireEvent.click(document.getElementById('training-back')!)
+    expect(band()).toBe(false)
+    expect(document.querySelector('.mr-welcome')?.className).not.toContain('mr-welcome-focus')
+  })
+
+  it('친 글자를 여섯 칸에 하나씩 보이고 다음 칸을 가리킨다', () => {
+    const view = mount()
+    fireEvent.click(document.getElementById('start-training')!)
+    const current = () => [...document.querySelectorAll('.mr-code-cell')].findIndex(cell => cell.hasAttribute('data-current'))
+    expect(view.cells()).toEqual(['', '', '', '', '', ''])
+    expect(current()).toBe(0)
+    view.type('k7q2')
+    expect(view.cells()).toEqual(['K', '7', 'Q', '2', '', ''])
+    expect(current()).toBe(4)
+    view.type('k7q2mp')
+    expect(view.cells()).toEqual(['K', '7', 'Q', '2', 'M', 'P'])
+    expect(current()).toBe(5)
+  })
+
+  it('누르면 삽입점을 끝에 두고, 한글을 조합하는 동안에는 건드리지 않는다', () => {
+    const view = mount()
+    fireEvent.click(document.getElementById('start-training')!)
+    view.type('abc1')
+    view.input().setSelectionRange(1, 1)
+    fireEvent.compositionStart(view.input())
+    fireEvent.click(view.input())
+    expect(view.input().selectionStart).toBe(1)
+    fireEvent.compositionEnd(view.input())
+    fireEvent.click(view.input())
+    expect(view.input().selectionStart).toBe('ABC-1'.length)
   })
 
   it('입력을 ABC-123 꼴로 보이고 6자가 차야 시작 단추가 풀린다', () => {
@@ -89,6 +130,7 @@ describe('환영 창: 연수 코드로 시작', () => {
     fireEvent.compositionStart(view.input())
     view.type('뮻')
     expect(view.input().value).toBe('뮻')
+    expect(view.cells()).toEqual(['A', 'B', 'C', '', '', ''])
     fireEvent.compositionEnd(view.input(), { data: '뮻' })
     expect(view.input().value).toBe('ABC')
   })
@@ -113,13 +155,15 @@ describe('환영 창: 연수 코드로 시작', () => {
     expect(view.submit().textContent).toBe(ko.trainingChecking)
     expect((document.getElementById('training-back') as HTMLButtonElement).disabled).toBe(true)
     await act(async () => { reply.resolve({ ok: true }); await Promise.resolve() })
-    expect(view.visible('training-page')).toBe(false)
-    expect(document.getElementById('auth-status')?.textContent).toBe(ko.localOpening)
-    expect(document.getElementById('auth-cancel')?.hidden).toBe(true)
-    expect(document.getElementById('auth-back')?.hidden).toBe(true)
+    expect(view.visible('training-page')).toBe(true)
+    expect(document.getElementById('training-status')?.textContent).toBe(ko.localOpening)
+    expect(view.input().readOnly).toBe(true)
+    expect(view.submit().disabled).toBe(true)
+    expect((document.getElementById('training-back') as HTMLButtonElement).disabled).toBe(true)
     // 그 사이 온 로그인 상태가 화면을 되돌리지 않는다.
     view.publish(signedOut)
-    expect(document.getElementById('auth-status')?.textContent).toBe(ko.localOpening)
+    expect(view.visible('training-page')).toBe(true)
+    expect(document.getElementById('training-status')?.textContent).toBe(ko.localOpening)
   })
 
   it.each(['invalid_code', 'code_closed', 'code_full', 'rate_limited', 'network', 'server', 'storage'] as const)(

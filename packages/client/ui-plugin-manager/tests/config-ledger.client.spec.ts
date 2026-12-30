@@ -10,8 +10,8 @@ interface Registration {
 
 /** A slot registry and locale stand-in: ledgers by slot, versions that move on registration, and a locale revision. */
 function bench() {
-  const entries: Record<string, Registration[]> = { 'plugins.item': [], 'plugins.bundle.config': [], 'plugins.row.config': [], 'plugins.tab': [] }
-  const versions: Record<string, number> = { 'plugins.item': 0, 'plugins.bundle.config': 0, 'plugins.row.config': 0, 'plugins.tab': 0 }
+  const entries: Record<string, Registration[]> = { 'plugins.item': [], 'plugins.bundle.config': [], 'plugins.row.config': [], 'plugins.tab': [], 'plugins.group': [] }
+  const versions: Record<string, number> = { 'plugins.item': 0, 'plugins.bundle.config': 0, 'plugins.row.config': 0, 'plugins.tab': 0, 'plugins.group': 0 }
   const listeners = new Map<string, Set<() => void>>()
   const localeListeners = new Set<() => void>()
   let revision = 0
@@ -50,6 +50,18 @@ function bench() {
 }
 
 describe('configLedgerSource', () => {
+  it('projects the groups with locale-following labels only once one is registered (MoRan)', () => {
+    const b = bench()
+    const source = configLedgerSource(b.ctx)
+    expect(source.getSnapshot().groups).toBeUndefined()
+    let heading = 'Village plugins'
+    b.register('plugins.group', { id: 'village', label: () => heading })
+    expect(source.getSnapshot().groups).toEqual([{ id: 'village', label: 'Village plugins' }])
+    heading = '마을 플러그인'
+    b.setLocale()
+    expect(source.getSnapshot().groups).toEqual([{ id: 'village', label: '마을 플러그인' }])
+  })
+
   it('projects the official items in ledger order with locale-following labels, and the bundle and row keys', () => {
     const b = bench()
     const source = configLedgerSource(b.ctx)

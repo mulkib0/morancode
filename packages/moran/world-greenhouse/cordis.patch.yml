@@ -1,0 +1,4 @@
+# 식물 온실: 플러그인 화면에서 켜면 이 층이 프로필에 더해지고, 마을 광장 오른쪽 잔디밭에 온실 건물이 선다.
+- insert:
+    - id: moran-world-greenhouse
+      name: '@morancode/world-greenhouse'

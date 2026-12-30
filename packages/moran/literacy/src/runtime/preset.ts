@@ -140,7 +140,11 @@ export function buildLessonPreset(input: LessonPresetInput): PresetDefinition {
     name: 'cordis:group',
     group: true,
     isolate: { compaction: true },
-    config: [{ id: 'compaction-basic', name: '@deepseek-ai/dsh-compaction-basic' }],
+    config: [{
+      id: 'compaction-basic',
+      name: '@deepseek-ai/dsh-compaction-basic',
+      config: { headroomTokens: 24_576, maxTokens: 16_384 },
+    }],
   })
   return {
     id: lessonPresetId(input.lessonId, bundle.manifest.version, input.digest),

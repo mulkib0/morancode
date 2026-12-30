@@ -14,7 +14,7 @@
  * flag-derived patches).
  *
  * Module resolution is two-anchor by construction: a bundle name resolves
- * first from the dsh installation (the launcher's own package), then from the
+ * first from the MoRanCode installation (the launcher's own package), then from the
  * profile directory. Pnpm-managed entries in the profile's `node_modules`
  * resolve first. The runtime resolution supplies packages carried by the
  * installation and selected bundles to Node's ESM and CommonJS resolvers.
@@ -35,8 +35,9 @@ import { evaluatePluginCompatibility, pluginCompatibilityWarning } from './plugi
 import { readProfileVersionExemptions } from './profile-compatibility.ts'
 import { loadOverlayPatches } from './index.ts'
 import { realModuleDirectory } from './profile-resolution/legacy-links.ts'
+import { barePackageName } from './profile-resolution/resolver.ts'
 
-/** Directory under the Harness home holding every profile. */
+/** Directory under the MoRanCode home holding every profile. */
 export const PROFILES_DIR = 'profiles'
 
 /** The user patch layer inside a profile directory (hot-reloaded on long-lived surfaces). */
@@ -99,7 +100,7 @@ export interface Profile {
   skippedBundles: SkippedBundle[]
 }
 
-/** A selected bundle the profile could not load, or whose own DSH requirements the profile does not exempt. */
+/** A selected bundle the profile could not load, or whose own MoRanCode requirements the profile does not exempt. */
 export interface SkippedBundle {
   /** The bundle's package name from `dsh.profile.bundles`. */
   packageName: string
@@ -118,6 +119,17 @@ export function reportSkippedBundles(binName: string, profile: Pick<Profile, 'sk
   }
 }
 
+/**
+ * Print each bundle plugin warning once; computing a resolution never prints, so launchers call this once per start.
+ * @param binName - the diagnostic prefix.
+ * @param resolution - the computed resolution.
+ */
+export function reportBundlePluginWarnings(
+  binName: string, resolution: { readonly bundlePluginWarnings: readonly string[] },
+): void {
+  for (const warning of resolution.bundlePluginWarnings) process.stderr.write(`${binName}: warning: ${warning}\n`)
+}
+
 /** One package the runtime resolution supplies at the interception layer. */
 export interface RuntimeResolutionEntry {
   /** Bare package name. */
@@ -130,6 +142,17 @@ export interface RuntimeResolutionEntry {
   readonly declarer: string
   /** Whether every profile or only the active profile receives this entry. */
   readonly scope: 'installation' | 'profile'
+}
+
+/** The bundle that the rows of one plugin package name are bound to. */
+export interface BundlePlugin {
+  /** Bare package name of the rows. */
+  readonly name: string
+  /**
+   * Package directory, as its layer spells it, of the first bundle that inserts a row of that name and declares the
+   * package as its own dependency. The rows resolve again from this directory.
+   */
+  readonly bundleDir: string
 }
 
 /**
@@ -153,14 +176,20 @@ export interface RuntimeResolution {
   readonly localPackageNames: readonly string[]
   /** Installation-scope entries followed by profile-scope entries in precedence order. */
   readonly entries: readonly RuntimeResolutionEntry[]
+  /**
+   * The bundle each plugin package name is bound to; absent means none. The root config tree requests its rows from
+   * the active profile directory itself, and such a request for a bound name resolves again from the bundle's
+   * directory, as an import of that bundle does. No other importer uses this list.
+   */
+  readonly bundlePlugins?: readonly BundlePlugin[]
   /** Active profile links to external directories, sorted by name. */
   readonly linkedRoots: readonly LinkedRoot[]
 }
 
 /**
- * Resolve a profile's directory under the Harness home.
+ * Resolve a profile's directory under the MoRanCode home.
  * @param name - the profile name (`dsh --profile <name>`).
- * @param home - the Harness home; defaults to {@link resolveDshHome}.
+ * @param home - the MoRanCode home; defaults to {@link resolveDshHome}.
  * @returns the absolute profile directory (which may not exist yet).
  */
 export function resolveProfileDir(name: string, home: string = resolveDshHome()): string {
@@ -172,7 +201,7 @@ export function resolveProfileDir(name: string, home: string = resolveDshHome())
   return join(home, PROFILES_DIR, name)
 }
 
-const profilePatchTemplate = (): string => `# Your patch layer for this ${productName('dsh')} profile, applied after every bundle layer:
+const profilePatchTemplate = (): string => `# Your patch layer for this ${productName()} profile, applied after every bundle layer:
 # a top-level YAML array of loader patch entries (id-targeted config
 # overrides, disables, and insert lists; \`!!js\` expressions allowed).
 []
@@ -371,17 +400,17 @@ function collectInstallationScopePackages(
 
 /** Inputs for {@link createRuntimeResolution}. */
 export interface RuntimeResolutionOptions {
-  /** Absolute package.json path of the running dsh installation. */
+  /** Absolute package.json path of the running MoRanCode installation. */
   installAnchor: string
   /** Loaded profile whose selected bundles may carry profile-local plugins. */
   profile?: Profile
-  /** Harness home; defaults to {@link resolveDshHome}. */
+  /** MoRanCode home; defaults to {@link resolveDshHome}. */
   home?: string
 }
 
 /**
  * Compute the runtime resolution without writing module-resolution files.
- * @param options - installation anchor, optional loaded profile, and Harness home.
+ * @param options - installation anchor, optional loaded profile, and MoRanCode home.
  * @returns the complete immutable runtime resolution.
  */
 export async function createRuntimeResolution(
@@ -400,6 +429,7 @@ export async function createRuntimeResolution(
     ? new Map<string, string>()
     : collectProfileScopePackages(profile, packageNames, profileDeclarers, profileVersions)
   const linkedRoots = profile === undefined ? [] : linkedProfileRoots(profile, profilesDir)
+  const bundlePlugins = profile === undefined ? { plugins: [], warnings: [] } : mergeBundlePlugins(profile)
   // The Promise return type is the pre-stable API; construction has no asynchronous step.
   return await Promise.resolve(new ProfileRuntimeResolution({ installAnchor, profileDir: profile?.dir, home }, {
     profilesDir,
@@ -416,7 +446,73 @@ export async function createRuntimeResolution(
         declarer: profileDeclarers.get(name) as string, scope: 'profile' as const,
       })),
     ]),
-  }))
+    bundlePlugins: Object.freeze(bundlePlugins.plugins),
+  }, Object.freeze(bundlePlugins.warnings)))
+}
+
+/**
+ * Bare package names of the rows a patch list inserts, each once, in the order the configuration first names them:
+ * the inserted rows, the rows of inserted groups, and the rows an inserted row lists under `config.plugins`, as an
+ * agent preset does.
+ */
+function insertedPackageNames(patches: readonly PatchOptions[]): Set<string> {
+  const names = new Set<string>()
+  // The patch parser accepts a row whose name is not a string, and a `plugins` list need not hold rows.
+  const visit = (entry: EntryOptions | null | undefined): void => {
+    const name = typeof entry?.name === 'string' ? barePackageName(entry.name) : undefined
+    if (name !== undefined) names.add(name)
+    const config: unknown = entry?.config
+    // The group plugin mounts its configuration as rows with or without the `group` marker.
+    const group = entry?.group || entry?.name === 'cordis:group' || entry?.name === '@deepseek-ai/cordis-plugin-group'
+    const rows = group ? config : (config as { plugins?: unknown } | null | undefined)?.plugins
+    if (Array.isArray(rows)) rows.forEach(visit)
+  }
+  for (const patch of patches) patch.insert?.forEach(visit)
+  return names
+}
+
+/**
+ * Bind each plugin package name that the bundle layers insert as rows to the first layer that inserts it and declares
+ * the package as its own dependency. A name the bundle does not declare, or declares only as a peer or a development
+ * dependency, is not bound by that bundle: its directory does not say which copy the row uses. No package is looked
+ * up, except to describe two layers that bind the same name and declare different ranges for it.
+ */
+function mergeBundlePlugins(profile: Profile): { plugins: BundlePlugin[]; warnings: string[] } {
+  const selected = new Map<string, { layer: ProfileLayer; range: string }>()
+  const warnings: string[] = []
+  for (const layer of profile.layers) {
+    const manifest = readPackageManifest(join(layer.packageDir, 'package.json'))
+    const declared = { ...manifest.optionalDependencies, ...manifest.dependencies }
+    for (const name of insertedPackageNames(layer.patches)) {
+      const range = Object.hasOwn(declared, name) ? declared[name] : undefined
+      if (range === undefined) continue
+      const first = selected.get(name)
+      if (first === undefined) selected.set(name, { layer, range })
+      // Bundles that declare the same range are taken to reach the same copy, without reading the disk.
+      else if (first.range !== range) warnings.push(...bundlePluginConflict(name, first.layer, layer))
+    }
+  }
+  return {
+    plugins: Array.from(selected, ([name, { layer }]) => Object.freeze({ name, bundleDir: layer.packageDir })),
+    warnings,
+  }
+}
+
+/** Describe two layers that bind one name and reach different copies of the package; none when they agree. */
+function bundlePluginConflict(name: string, first: ProfileLayer, later: ProfileLayer): string[] {
+  const copy = (layer: ProfileLayer): string | undefined => {
+    const dir = packageDirFromAnchor(join(layer.packageDir, 'package.json'), name)
+    return dir === undefined ? undefined : realModuleDirectory(dir)
+  }
+  const kept = copy(first)
+  const other = copy(later)
+  if (kept === undefined || other === undefined || kept === other) return []
+  const version = (dir: string): string => String(readPackageManifest(join(dir, 'package.json')).version)
+  return [
+    `bundle ${JSON.stringify(later.packageName)} resolves plugin ${JSON.stringify(name)} to ${other} (version ${version(other)}), `
+    + `but bundle ${JSON.stringify(first.packageName)} already resolved it to ${kept} (version ${version(kept)}); `
+    + `every ${JSON.stringify(name)} row loads ${kept}`,
+  ]
 }
 
 /** Inputs a {@link ProfileRuntimeResolution} reuses to compute its successor. */
@@ -435,25 +531,31 @@ export class ProfileRuntimeResolution implements RuntimeResolution {
   readonly profileDir: string | undefined
   readonly localPackageNames: readonly string[]
   readonly entries: readonly RuntimeResolutionEntry[]
+  readonly bundlePlugins: readonly BundlePlugin[]
   readonly linkedRoots: readonly LinkedRoot[]
+  /** One line per later bundle that binds a name another bundle holds, declares another range, and reaches another copy. */
+  readonly bundlePluginWarnings: readonly string[]
   readonly #source: ResolutionSource
 
   /**
    * @param source - inputs of {@link createRuntimeResolution}, reused by {@link computeLatestResolution}.
    * @param table - the computed package table.
+   * @param bundlePluginWarnings - the warnings recorded while `table.bundlePlugins` was bound.
    */
-  constructor(source: ResolutionSource, table: RuntimeResolution) {
+  constructor(source: ResolutionSource, table: RuntimeResolution, bundlePluginWarnings: readonly string[] = []) {
     this.#source = source
     this.profilesDir = table.profilesDir
     this.profileDir = table.profileDir
     this.localPackageNames = table.localPackageNames
     this.entries = table.entries
+    this.bundlePlugins = table.bundlePlugins ?? []
     this.linkedRoots = table.linkedRoots
+    this.bundlePluginWarnings = bundlePluginWarnings
     Object.freeze(this)
   }
 
   /**
-   * Compute the latest generation from the same installation, profile directory, and Harness home, rereading the
+   * Compute the latest generation from the same installation, profile directory, and MoRanCode home, rereading the
    * profile's manifest, bundle selection, and installed packages from disk, without retaining synthetic layers.
    * With no profile directory, only installation packages are recomputed. This instance is unchanged.
    * @returns a new resolution for the latest generation.
@@ -641,11 +743,11 @@ function packageDirFromAnchor(anchor: string, packageName: string): string | und
  * Resolve one bundle package's directory: installation anchor first, then the
  * profile directory. The installation-first order is the contract that
  * `@deepseek-ai/dsh-base` (and every other in-box bundle) always comes from
- * the same installation as the running dsh, never from a profile-local copy.
+ * the same installation as the running MoRanCode, never from a profile-local copy.
  * Resolution does not require the package to export `./package.json`.
  * @param binName - the diagnostic prefix on the thrown error.
  * @param packageName - the bundle's package name from `dsh.profile.bundles`.
- * @param installAnchor - absolute path of a file inside the dsh app package (its package.json).
+ * @param installAnchor - absolute path of a file inside the MoRanCode app package (its package.json).
  * @param profileDir - the profile directory (second anchor).
  * @returns the bundle package's absolute directory.
  */
@@ -657,22 +759,22 @@ export function resolveBundleDir(
     if (dir !== undefined) return dir
   }
   throw new Error(
-    `${binName}: cannot resolve profile bundle ${JSON.stringify(packageName)} from the ${productName('dsh')} installation or ${profileDir}; `
+    `${binName}: cannot resolve profile bundle ${JSON.stringify(packageName)} from the ${productName()} installation or ${profileDir}; `
     + `run '${pluginCommand(basename(profileDir))} install' if its dependency is not installed`,
   )
 }
 
 /**
  * Load an already initialized profile directory without resolving it through
- * the shared Harness home. This is used by application-owned profiles whose
+ * the shared MoRanCode home. This is used by application-owned profiles whose
  * package project and lifecycle belong to that application.
  * Retired bundles are removed from the stored bundle list first, rewriting the
- * manifest when it listed one. Unreadable bundles, unsupported Host platforms, and bundles whose own dsh requirements
+ * manifest when it listed one. Unreadable bundles, unsupported Host platforms, and bundles whose own MoRanCode requirements
  * the profile does not exempt are skipped
  * without changing the manifest and listed in `skippedBundles`; nothing is printed.
  * @param binName - the diagnostic prefix on thrown errors.
  * @param dir - absolute profile package directory.
- * @param installAnchor - absolute path of the owning dsh app's package.json.
+ * @param installAnchor - absolute path of the owning MoRanCode app's package.json.
  * @param options - `userLayer: false` skips reading `cordis.patch.yml`.
  * @returns the successfully loaded bundle layers and optional user patch layer.
  */
@@ -696,7 +798,7 @@ export function loadProfileDirectory(
         throw new Error(`${binName}: profile bundle ${JSON.stringify(packageName)} declares no dsh.bundle in its package.json`)
       }
       assertBundlePlatform(bundle.platforms, process.platform)
-      // A bundle is not a plugin row, so row admission never reads its own dsh requirements.
+      // A bundle is not a plugin row, so row admission never reads its own MoRanCode requirements.
       const issue = evaluatePluginCompatibility(bundleManifest, exemptions)
       if (issue !== undefined && !issue.exempted) throw new Error(pluginCompatibilityWarning(issue))
       const patchPaths = bundlePatchPaths(packageDir, bundle)
@@ -719,8 +821,8 @@ export function loadProfileDirectory(
  * and incompatible bundles are skipped and listed in `skippedBundles`; profile manifest and user patch errors still throw.
  * @param binName - the diagnostic prefix on thrown errors.
  * @param name - the profile name.
- * @param installAnchor - absolute path of the dsh app's package.json (first resolution anchor).
- * @param home - the Harness home; defaults to {@link resolveDshHome}.
+ * @param installAnchor - absolute path of the MoRanCode app's package.json (first resolution anchor).
+ * @param home - the MoRanCode home; defaults to {@link resolveDshHome}.
  * @param options - `userLayer: false` skips reading `cordis.patch.yml`, so a
  * bundles-only consumer (`--dump-default-config`, a recovery diagnostic)
  * cannot fail on a broken user layer.

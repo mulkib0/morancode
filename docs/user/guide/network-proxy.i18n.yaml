@@ -2,24 +2,24 @@
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/user/guide/network-proxy.md
-/run-dsh-behind-a-network-proxy:
-  en: 7659888fbb3e2e0d
-  zh: 96c019583f5bf7ab
-/run-dsh-behind-a-network-proxy/export-the-variables:
-  en: 6c92d33cc57ced2a
-  zh: 653b6ffeb4d102b0
-/run-dsh-behind-a-network-proxy/why-your-browser-is-proxied-but-your-terminal-is-not:
-  en: d565b202923482a1
-  zh: 7eb5a36a3d7504d7
-/run-dsh-behind-a-network-proxy/choose-what-stays-direct:
-  en: 307f5b01e6e09661
-  zh: 39eccb0287afc128
-/run-dsh-behind-a-network-proxy/limits-worth-knowing:
-  en: a2d2a969d1a76624
-  zh: 83b06f86d6002275
-/run-dsh-behind-a-network-proxy/what-stays-direct:
-  en: 34b04f98af3e09ae
-  zh: 4c530b755b552942
-/run-dsh-behind-a-network-proxy/check-that-it-worked:
-  en: d7455972489f79a8
-  zh: 1e7295e10a211769
+/run-morancode-behind-a-network-proxy:
+  en: ba8abc3d3365abbc
+  zh: 4b34b3748f88a7a6
+/run-morancode-behind-a-network-proxy/export-the-variables:
+  en: af01cc575bc25e10
+  zh: 8bd0fe63bac463e6
+/run-morancode-behind-a-network-proxy/why-your-browser-is-proxied-but-your-terminal-is-not:
+  en: 9e6fdf2ad60885dc
+  zh: fdee6fc3a9198e83
+/run-morancode-behind-a-network-proxy/choose-what-stays-direct:
+  en: 1e4b611f4a5e603c
+  zh: 910becc9278f2276
+/run-morancode-behind-a-network-proxy/limits-worth-knowing:
+  en: 22154e1c5c11efc1
+  zh: cb53591379963e63
+/run-morancode-behind-a-network-proxy/what-stays-direct:
+  en: c8194572fbe89066
+  zh: 2539e9347ec362a8
+/run-morancode-behind-a-network-proxy/check-that-it-worked:
+  en: 9de321a69067b5c6
+  zh: 5a2fc22c145a9ac1

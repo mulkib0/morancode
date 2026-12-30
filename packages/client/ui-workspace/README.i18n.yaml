@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-workspace/README.md
 /:
-  en: 7c0f613105d4008a
-  zh: c36c0cdff7e77576
+  en: ed0ceaa2387a544b
+  zh: 2c0cdc3e943bc5f0
 /deepseek-ai-dsh-client-ui-workspace:
   en: b286adf3aca51710
   zh: 6122f6e7c8015197
@@ -36,8 +36,8 @@
   en: 249d9552d8bef805
   zh: 405b1c636cba8e0b
 /deepseek-ai-dsh-client-ui-workspace/understand-the-implementation:
-  en: 8f170900a4096408
-  zh: 85332e80adf39403
+  en: 8febcc1e067b97b3
+  zh: b05bd7ce47b1a1e6
 /deepseek-ai-dsh-client-ui-workspace/understand-the-implementation/the-directory-flow-hole:
   en: b4c44f1b6d96966d
   zh: 96e9c8c003e2341a

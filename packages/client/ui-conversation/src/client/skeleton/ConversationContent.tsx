@@ -99,16 +99,18 @@ export function ConversationContent(props: ConversationContentProps) {
   //      placeholder, never the deleted folder's name via cwd.
   // A title still automatic reads in the reader's language, matching the
   // sidebar row the same Workspace has there.
-  const storedChipTitle = pendingWorkspace?.title
+  // The cwd bridge cannot know the default yet, so an automatic folder name
+  // reads as the default there rather than flashing its directory name.
+  const chipWorkspace = pendingWorkspace
     ?? (sessionId === undefined
       ? undefined
-      : sessionWorkspace?.title
+      : sessionWorkspace
         ?? (workspaces.phase === 'ready' || cwd === undefined || cwd === ''
           ? undefined
-          : workspaceLabel(cwd)))
-  const chipTitle = storedChipTitle === undefined
+          : { title: workspaceLabel(cwd), isDefault: true as const }))
+  const chipTitle = chipWorkspace === undefined
     ? undefined
-    : workspaceDisplayTitle(storedChipTitle, t('workspace.defaultName'))
+    : workspaceDisplayTitle(chipWorkspace, t('workspace.defaultName'))
 
   const heroWorkspaceRow = (
     <div className={css.heroWorkspaceRow}>

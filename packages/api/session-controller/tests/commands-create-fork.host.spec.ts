@@ -294,4 +294,16 @@ describe('Session fork failures', () => {
     expect(options.meta?.agentPreset).toBe('minimal')
     await ctx.fiber.dispose()
   })
+
+  it('rejects forking a lesson-bound session', async () => {
+    const ctx = await baseContext()
+    ctx.provide('workspaceRegistry', { list: () => [] } as never)
+    const source = completedSession(ctx, 'lesson-bound-source', '/workspace')
+    const appendCustom = source.append.bind(source) as (type: string, data: Record<string, unknown>) => void
+    appendCustom('literacy/lesson-bound', { lessonId: 'l1' })
+    const controller = new SessionCommandController(ctx, controllerAgents(ctx), '/default')
+
+    await expectFailure(controller.fork({ sessionId: source.id }), 'session/fork-unavailable')
+    await ctx.fiber.dispose()
+  })
 })

@@ -5,7 +5,8 @@
  * - 샌드박스 정책 runtime context는 요청 직전 `refreshContext`가 등록된 provider를 다시 불러 waterfall 결과를
  *   덮으므로, 에이전트 범위에 같은 이름의 context를 등록해 전역 것을 가린다. 본문은 전역 provider의 글을 받아 치환한다.
  *
- * upstream 문구가 바뀌면 그대로 지나가므로 `tests/prompt-identity.host.spec.ts`가 upstream 원문으로 치환을 확인한다.
+ * 기본 문구는 이제 MoRanCode 이름을 쓴다. 옛 기본 문구(DeepSeek Harness·DSH)가 와도 결과가 같도록 옛 문장도 계속 맞춘다.
+ * 기본 문구가 바뀌면 그대로 지나가므로 `tests/prompt-identity.host.spec.ts`가 기본 원문으로 결과를 확인한다.
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -18,14 +19,14 @@ const PERSONA_PREFIX_SECTION = 'deployment:persona-prefix'
 /** upstream이 샌드박스 정책을 등록하는 runtime context 이름(`dsh-sandbox-policy`). */
 const SANDBOX_POLICY_CONTEXT = 'sandbox:policy'
 
-/** 섹션마다 바꿀 문장. 사용자가 편집한 persona의 다른 글은 건드리지 않도록 문장 전체를 맞춘다. */
+/** 섹션마다 바꿀 옛 문장. 사용자가 편집한 persona의 다른 글은 건드리지 않도록 문장 전체를 맞춘다. 새 기본 문장은 이미 같은 글이라 그대로 지나간다. */
 const SECTION_REPLACEMENTS: Readonly<Record<string, readonly [from: string, to: string]>> = {
   [IDENTITY_SECTION]: ['You are an AI agent powered by DeepSeek Harness.', 'You are an AI agent powered by MoRanCode.'],
   [PERSONA_PREFIX_SECTION]: ['You help the user customize DeepSeek Harness itself.', 'You help the user customize MoRanCode itself.'],
 }
 
-/** 정책 문구에서 이름으로 쓰인 `DSH `. 뒤 낱말까지 맞춰 작업 폴더 경로 같은 값은 바꾸지 않는다. */
-const POLICY_NAME = /\bDSH (?=file (?:policy|sandbox)\b)/g
+/** 정책 문구에서 이름으로 쓰인 `MoRanCode `(옛 기본은 `DSH `). 뒤 낱말까지 맞춰 작업 폴더 경로 같은 값은 바꾸지 않는다. */
+const POLICY_NAME = /\b(?:MoRanCode|DSH) (?=file (?:policy|sandbox)\b)/g
 
 /**
  * 전역 샌드박스 정책 context의 글을 받아 이름을 뺀다.

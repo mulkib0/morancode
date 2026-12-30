@@ -5,7 +5,7 @@
  * padded to three digits), so the settings row matches the packaged app's
  * `app.getVersion()` as the shell displays it.
  * The web client has no runtime carrier for the app version: the Desktop
- * preload exposes none, and `DSH_CLIENT_VERSION` is the dsh package version.
+ * preload exposes none, and `DSH_CLIENT_VERSION` is the runtime package version.
  */
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'

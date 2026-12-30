@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { AppFrame } from '../src/client/AppFrame.tsx'
 import type { AppFrameProps } from '../src/client/AppFrame.tsx'
+import { CENTER_MIN, SIDEBAR_DEFAULT } from '../src/client/columns.ts'
 import type { MainPanelId, RightbarOwnerProps, SidebarOwnerProps } from '../src/client/index.ts'
 import { createLayoutStore } from '../src/client/stores.ts'
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
@@ -36,6 +37,7 @@ let animationFrames: Map<number, FrameRequestCallback>
 let nextFrame: number
 let originalTitle: string
 let foldedLandscape: SnapshotStore<boolean>
+let mainAbove: SnapshotStore<boolean>
 const restoreProperties: (() => void)[] = []
 
 function replaceProperty<T extends object, K extends keyof T>(target: T, key: K, value: T[K]): void {
@@ -99,12 +101,13 @@ function mountFrame(windowWidth = frameWidth, content?: AppFrameProps['renderSlo
       useSessions={useSessions}
       usePanelInfo={usePanelInfo}
       useFoldedLandscape={bindSnapshotSelector(foldedLandscape)}
+      useMainAbove={bindSnapshotSelector(mainAbove)}
       useSessionStatus={useSessionStatus}
       useSessionRetainInfo={() => undefined}
       useContextMenu={contextMenuHook()} useResource={useResource}
       useWorkspaces={sel => sel(workspaceState)}
       {...allowAllAccess}
-      t={key => key === 'brand.localBuild' ? 'DSH Local Build' : key}
+      t={key => key === 'brand.localBuild' ? 'MoRanCode Local Build' : key}
     />
   )
   const utils = render(element())
@@ -157,6 +160,7 @@ beforeEach(() => {
   vi.stubEnv('DSH_CLIENT_TITLE', undefined)
   vi.stubGlobal('ResizeObserver', ResizeObserverStub)
   foldedLandscape = createSnapshotStore(false)
+  mainAbove = createSnapshotStore(false)
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
     const id = nextFrame++
@@ -192,7 +196,7 @@ afterEach(() => {
 describe('AppFrame', () => {
   it('localizes the product title without a configured build title', () => {
     mountFrame()
-    expect(document.title).toBe('DSH Local Build')
+    expect(document.title).toBe('MoRanCode Local Build')
   })
 
   it('follows the selected durable Session title', () => {
@@ -293,8 +297,20 @@ describe('AppFrame', () => {
       expect(instance.getSnapshot().layoutInfo).toBe(layoutInfo)
       expect(tracks(frame)).toEqual([280, 0])
       expect(selectedSession).toBe(sessionId)
-      expect(document.title).toBe(panelId === null ? 'Session title — DSH Local Build' : 'DSH Local Build')
+      expect(document.title).toBe(panelId === null ? 'Session title — MoRanCode Local Build' : 'MoRanCode Local Build')
     }
+  })
+
+  it('renders the main.above seat before the main panel only while an entry is registered', () => {
+    const { slotCalls, getByTestId, queryByTestId } = mountFrame()
+    expect(slotCalls.some(c => c.key === 'main.above')).toBe(false)
+    expect(queryByTestId('main.above-content')).toBeNull()
+    act(() => { mainAbove.set(true) })
+    const above = getByTestId('main.above-content')
+    expect(slotCalls.findLast(c => c.key === 'main.above')).toEqual({ key: 'main.above', props: {}, options: undefined })
+    expect(above.nextElementSibling).toBe(getByTestId('main-content').parentElement)
+    act(() => { mainAbove.set(false) })
+    expect(queryByTestId('main.above-content')).toBeNull()
   })
 })
 
@@ -624,6 +640,25 @@ describe('AppFrame pointer resizing', () => {
     expect(rightOwner().width).toBe(410)
     expect(tracks(frame)[1]).toBe(410)
     expect(handle.style.left).toBe('690px')
+  })
+
+  it('keeps a conceded right preference on a press without travel', () => {
+    const { frame, instance, rightOwner } = mountFrame()
+    act(() => { instance.actions.openRightbar(true, false) })
+    resize(1100)
+    const conceded = 1100 - SIDEBAR_DEFAULT - CENTER_MIN
+    const handleX = 1100 - conceded
+    const handle = handleFor(frame, 'rightbar')
+    pointer(handle, 'pointerdown', handleX)
+    pointer(handle, 'pointermove', handleX)
+    act(flushFrames)
+    pointer(handle, 'pointerup', handleX)
+    expect(instance.getSnapshot().layoutInfo.rightbar).toBe(864)
+    expect(rightOwner().width).toBe(conceded)
+    pointer(handle, 'pointerdown', handleX)
+    pointer(handle, 'pointermove', handleX + 20)
+    pointer(handle, 'pointerup', handleX)
+    expect(instance.getSnapshot().layoutInfo.rightbar).toBe(conceded)
   })
 
   it('widens to the 70% limit and shrinks to 300px through pointer input', () => {

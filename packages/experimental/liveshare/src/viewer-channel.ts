@@ -2,7 +2,7 @@
  * Viewer read channel: one request the Relay forwards unread and the owner's answer to it.
  *
  * The viewer page speaks this channel instead of the owner's HTTP API, so the Relay stays
- * ignorant of DSH endpoints and payloads. Both halves of the package import these types; the
+ * ignorant of MoRanCode endpoints and payloads. Both halves of the package import these types; the
  * Relay only moves the encoded values.
  *
  * @module @deepseek-ai/dsh-experimental-liveshare/src/viewer-channel

@@ -109,7 +109,7 @@ function text(blocks: readonly { type: string; text?: string }[]): string {
 }
 
 function expectedFailure(fields: string): string {
-  return `Subagent failure (provider: DSH SDK; ${fields})`
+  return `Subagent failure (provider: MoRanCode SDK; ${fields})`
 }
 
 /**
@@ -874,7 +874,7 @@ describe('dsh-subagent-dsh-sdk provider', () => {
     await ctx.fiber.dispose()
   })
 
-  it('requires an explicit absolute Harness home for nested dsh runtimes', async () => {
+  it('requires an explicit absolute MoRanCode home for nested runtimes', async () => {
     const ctx = new Context()
     await mountWorkingDirectoryFixture(ctx)
     if (ctx.get('sessionProjections') === undefined) await ctx.plugin(SessionProjectionRegistry)

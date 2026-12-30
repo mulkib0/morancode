@@ -42,6 +42,18 @@ describe('resolveLiteracySpec', () => {
     expect(resolveLiteracySpec({}, { QWEN_HOME: '/q' }, '/h').credentialsPath).toBe('/q/credentials.json')
   })
 
+  it('keeps a lesson root left in the earlier documents folder until the current one has it', async () => {
+    const dir = await tempDir()
+    const env = { MORAN_DOCUMENTS_DIR: join(dir, 'OneDrive'), MORAN_LEGACY_DOCUMENTS_DIR: join(dir, 'Documents') }
+    await mkdir(join(dir, 'Documents/MoRanCode/lesson-plugins'), { recursive: true })
+    expect(resolveLiteracySpec({}, env, dir)).toMatchObject({
+      lessonsRoot: join(dir, 'Documents/MoRanCode/lesson-plugins'),
+      studentLessonsRoot: join(dir, 'OneDrive/MoRanCode/lessons'),
+    })
+    await mkdir(join(dir, 'OneDrive/MoRanCode/lesson-plugins'), { recursive: true })
+    expect(resolveLiteracySpec({}, env, dir).lessonsRoot).toBe(join(dir, 'OneDrive/MoRanCode/lesson-plugins'))
+  })
+
   it('keeps configured roots and the role override, and rejects relative paths at load', () => {
     expect(resolveLiteracySpec({ lessonsRoot: '/t', studentLessonsRoot: '/s', moranHome: '/m', roleOverride: 'student' }, {}, '/h')).toEqual({
       lessonsRoot: '/t', studentLessonsRoot: '/s', credentialsPath: '/m/credentials.json', roleOverride: 'student',

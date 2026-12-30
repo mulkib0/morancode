@@ -17,7 +17,7 @@ Screen labels below are the Korean ones, with an English gloss.
 
 ## Models
 
-The model picker offers four MoRan models, in this order: Ultrafast, Basic, Deep, SuperDeep. The server decides which of them an account gets. Until the user picks one, new conversations use Basic, or a middle model when Basic is not offered. Other providers (OpenAI, Anthropic, or a custom compatible API, for example) are added with an API key under 설정 > 모델 (Settings > Models) and appear in the same picker. Without signing in, only those added providers are available.
+The model picker offers MoRan models in this order: Ultrafast, SuperFast, Basic, Deep, SuperDeep. The server decides which of them an account gets (a training-code account gets Ultrafast, SuperFast and Deep). Until the user picks one, new conversations use Basic, or a middle model when Basic is not offered. Other providers (OpenAI, Anthropic, or a custom compatible API, for example) are added with an API key under 설정 > 모델 (Settings > Models) and appear in the same picker. Without signing in, only those added providers are available.
 
 ## Agent modes
 
@@ -30,10 +30,10 @@ Each conversation has one mode. The picker shows:
 | Mode | Files and commands | Approval |
 |---|---|---|
 | 읽기 전용 (Read only) | Reads files only | Asks |
-| 작업 폴더 쓰기 (Workspace write, the default) | Creates and edits only in the working folder | Asks |
-| 전체 권한 (Full access) | Edits anywhere and runs commands without the sandbox | Does not ask |
+| 작업 폴더 쓰기 (Workspace write) | Creates and edits only in the working folder | Asks |
+| 전체 권한 (Full access, the default) | Edits anywhere and runs commands without the sandbox | Does not ask |
 
-Full access asks for confirmation before it turns on. The default for new conversations is set at 설정 > 일반 > 권한 (Settings > General > Permission). The sandbox enforces the mode on shell commands and file tools.
+Switching into Full access asks for confirmation. The default for new conversations is set at 설정 > 일반 > 권한 (Settings > General > Permission). The sandbox enforces the mode on shell commands and file tools.
 
 ## Plugins
 
@@ -49,12 +49,12 @@ Full access asks for confirmation before it turns on. The default for new conver
 
 - App data, such as conversations, plugins, and settings: `~/.moran/accounts/<key>/desktop` per account, or `~/.moran/local/desktop` without signing in. The environment variable `MORAN_HOME` replaces `~/.moran`. `~/.moran/credentials.json` holds the sign-in; never read or print it.
 - An installation updated from an older version may also have a folder or link named `dsh` beside `desktop`.
-- A new task without a chosen folder uses `MoRanCode/default-workspace` in the Documents folder.
+- A new task without a chosen folder uses `MoRanCode/my-workspace` in the Documents folder. Installations first used on 1.0.107 or earlier keep `MoRanCode/default-workspace`.
 - Conversation download: the conversation header menu item 대화 기록 내려받기 saves a ZIP named `morancode-session-<id>.zip` with the conversation, its child conversations, and attachments. The same menu copies the conversation as Markdown.
 
 ## Deeper technical facts
 
-For plugin development, configuration files, presets, or APIs, read the installed documentation. Those documents describe the runtime MoRanCode is built on: where they say DSH, DeepSeek Harness, or a `dsh` command, read MoRanCode and `morancode` (plugin management only), and call the product MoRanCode when you answer the user. Keep package names, manifest keys such as `dsh` and `engines.dsh`, and `DSH_*` variables exactly as written: they are working identifiers.
+For plugin development, configuration files, presets, or APIs, read the installed documentation. Those documents describe the runtime MoRanCode is built on. A `dsh` command in them, such as `dsh web` or `dsh plugin --profile`, is the runtime's command for a source checkout; the installed app offers only `morancode` (plugin management). Any remaining DSH or DeepSeek Harness also means MoRanCode; call the product MoRanCode when you answer the user. Version ranges such as `engines.dsh` compare against the runtime package version, not the app version. Keep package names, manifest keys such as `dsh` and `engines.dsh`, and `DSH_*` variables exactly as written: they are working identifiers.
 
 Use in this order:
 

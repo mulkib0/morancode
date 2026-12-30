@@ -1,7 +1,7 @@
 /**
  * Durable pi-ai replay metadata and assistant-history reconstruction.
  *
- * Harness content remains the durable source for text and tool calls. This
+ * MoRanCode content remains the durable source for text and tool calls. This
  * module stores only the provider-native metadata needed to reconstruct a
  * pi-ai assistant message on a later request.
  *
@@ -189,7 +189,7 @@ function foreignAssistant(message: HarnessAssistantMessage): AssistantMessage {
   }
 }
 
-/** Recombine durable Harness content with validated pi-ai replay metadata. */
+/** Recombine durable MoRanCode content with validated pi-ai replay metadata. */
 function replayedAssistant(
   message: HarnessAssistantMessage,
   source: ModelMessageSource,
@@ -223,8 +223,8 @@ function replayedAssistant(
         ...replay.type === 'tool-call' && replay.thoughtSignature !== undefined ? { thoughtSignature: replay.thoughtSignature } : {},
         ...replay.type === 'tool-call' && replay.namespace !== undefined ? { namespace: replay.namespace } : {},
       }
-      /* v8 ignore next -- readReplayState rejects unknown replay tags, so an equal plugin-added Harness tag cannot reach this switch */
-      default: return invalidReplay(`block ${index} has an unsupported Harness type`)
+      /* v8 ignore next -- readReplayState rejects unknown replay tags, so an equal plugin-added MoRanCode tag cannot reach this switch */
+      default: return invalidReplay(`block ${index} has an unsupported MoRanCode type`)
     }
   })
   const assistant: AssistantMessage = {
@@ -245,7 +245,7 @@ function replayedAssistant(
 }
 
 /**
- * Convert one durable Harness assistant message into pi-ai history.
+ * Convert one durable MoRanCode assistant message into pi-ai history.
  *
  * Durable content is the authoritative record; replay metadata only restores
  * native fidelity (ids, signatures). A replay state this build cannot use —

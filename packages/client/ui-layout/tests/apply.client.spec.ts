@@ -12,7 +12,8 @@ import { apply as themeApply, inject as themeInject, ThemeRuntime } from '@deeps
 import { apply, inject, LayoutController } from '@deepseek-ai/dsh-client-ui-layout/client'
 import { apply as nodeApply } from '@deepseek-ai/dsh-client-ui-layout'
 import type { MainPanelId } from '../src/client/service.ts'
-import type { createLayoutStore } from '../src/client/stores.ts'
+import { SIDEBAR_DEFAULT } from '../src/client/columns.ts'
+import { LAYOUT_WIDTHS_STORAGE_KEY, type createLayoutStore } from '../src/client/stores.ts'
 import { ShortcutRegistry } from '../../shortcuts/src/client/registry.ts'
 
 const owners = new Set<Fiber>()
@@ -40,6 +41,7 @@ afterEach(async () => {
     restoreAttribute(document.body, 'data-ds-dark-theme', originalDarkTheme)
     document.head.querySelectorAll('meta[name="theme-color"]').forEach((node) => { node.remove() })
     document.head.append(...originalThemeMetadata)
+    localStorage.clear()
     vi.unstubAllGlobals()
   }
 })
@@ -88,6 +90,7 @@ describe('ui-layout client apply', () => {
     expect(slots.entries('root')).toHaveLength(1)
     expect(slots.spec('sidebar')).toEqual({ kind: 'single', scope: 'root' })
     expect(slots.spec('main')).toEqual({ kind: 'keyed', scope: 'root' })
+    expect(slots.spec('main.above')).toEqual({ kind: 'list', scope: 'root' })
     expect(slots.spec('rightbar')).toEqual({ kind: 'single', scope: 'root' })
     expect(slots.spec('shell.bottom')).toEqual({ kind: 'single', scope: 'root' })
     expect(slots.spec('shell.overlay')).toEqual({ kind: 'list', scope: 'root' })
@@ -128,8 +131,17 @@ describe('ui-layout client apply', () => {
     expect(handle.create()).toBe(instance)
     const layout = ctx.get('layout') as LayoutController
     expect(() => { layout.selectPanel('missing' as MainPanelId) }).toThrow('main panel "missing" is not registered')
+    instance.actions.setViewportWidth(1440)
+    const collapsed = layout.sidebarCollapsed!
+    const seen = vi.fn()
+    const off = collapsed.subscribe(seen)
+    expect(collapsed.getSnapshot()).toBe(false)
     layout.toggleSidebar()
     expect(instance.getSnapshot().layoutInfo.sidebar).toBe(0)
+    // MoRan: the read-only folded value follows the same store the frame renders.
+    expect(collapsed.getSnapshot()).toBe(true)
+    expect(seen).toHaveBeenCalled()
+    off()
     const host = rendererHost()
     expect(host.storeOf(entry, undefined)).toBe(instance)
     const panelInfo = host.root.getSnapshot().hooks.panelInfo!
@@ -146,6 +158,29 @@ describe('ui-layout client apply', () => {
     const pending = layout.beginNavigation()
     await fiber.dispose()
     expect(pending.aborted).toBe(true)
+  })
+
+  it('restores saved widths, saves width changes, and stops saving on dispose', async () => {
+    localStorage.setItem(LAYOUT_WIDTHS_STORAGE_KEY, JSON.stringify({ sidebar: 360, rightbar: 700 }))
+    const { ctx, slots } = await bench()
+    const fiber = ctx.plugin({ inject: [...inject], apply })
+    await fiber.await()
+    const instance = (slots.entries('root')[0]!.store as ReturnType<typeof createLayoutStore>).create()
+    expect(instance.getSnapshot().layoutInfo).toMatchObject({ sidebar: 360, rightbar: 700 })
+    const saved = (): unknown => JSON.parse(localStorage.getItem(LAYOUT_WIDTHS_STORAGE_KEY) ?? 'null')
+    instance.actions.setRightbar(820)
+    expect(saved()).toEqual({ sidebar: 360, rightbar: 820 })
+    const layout = ctx.get('layout') as LayoutController
+    layout.toggleSidebar()
+    expect(saved()).toEqual({ sidebar: 0, rightbar: 820 })
+    await fiber.dispose()
+    instance.actions.setSidebar(400)
+    expect(saved()).toEqual({ sidebar: 0, rightbar: 820 })
+
+    const reloaded = ctx.plugin({ inject: [...inject], apply })
+    await reloaded.await()
+    const restored = (slots.entries('root')[0]!.store as ReturnType<typeof createLayoutStore>).create()
+    expect(restored.getSnapshot().layoutInfo).toMatchObject({ sidebar: SIDEBAR_DEFAULT, rightbar: 820 })
   })
 
   it('theme presenter applies the initial snapshot, follows theme/change, and unwinds on dispose', async () => {

@@ -256,8 +256,9 @@ export class ToolExecutionPipeline {
    * into any around-wrapper replacement. Cancellation never abandons the body:
    * a started promise reaches quiescence before its outcome becomes `ABORTED`.
    * After cancellation, a thrown signal reason or an `Error` named
-   * `AbortError` without `HarnessError` identity keeps its message and gains
-   * the `ABORTED` identity, whichever operation inside the body aborted; a
+   * `AbortError` without `HarnessError` identity keeps its message, or the
+   * canonical abort message for a messageless reason object, and gains the
+   * `ABORTED` identity, whichever operation inside the body aborted; a
    * thrown `HarnessError` and any other failure stay unchanged.
    */
   private async dispatchToolBody(exec: MutableToolRunContext): Promise<ToolExecutionResult> {
@@ -284,7 +285,7 @@ export class ToolExecutionPipeline {
         : result
     } catch (error: unknown) {
       return isAborted(signal) && isUnclassifiedCancellation(error, signal)
-        ? toolErrorResult(error, { name: 'AbortError', code: TOOL_ABORTED })
+        ? cancellationErrorResult(error, true)
         : toolErrorResult(error)
     } finally {
       fused.dispose()
@@ -295,7 +296,12 @@ export class ToolExecutionPipeline {
   /**
    * Run around-dispatch and the tool body. Tool and unknown-tool failures still
    * receive post-execute; pipeline failures are already final. Started bodies
-   * drain on cancellation before a successful outcome becomes `ABORTED`.
+   * drain on cancellation before a successful outcome becomes `ABORTED`. After
+   * caller cancellation, a wrapper that throws the caller signal's reason or an
+   * `Error` named `AbortError` without `HarnessError` identity keeps its message,
+   * or the canonical abort message for a messageless reason object, and gains
+   * `ABORTED`, or `ABORTED_BEFORE_DISPATCH` when the body never started; a
+   * wrapper's `HarnessError` and other failures stay unchanged.
    * @param exec - the execution returned by this pipeline's prepare stage.
    * @returns whether the result still needs post-execute.
    */
@@ -327,8 +333,17 @@ export class ToolExecutionPipeline {
           : resultWithDeferredContexts,
       }
     } catch (error: unknown) {
-      return { kind: 'final-result', result: toolErrorResult(error) }
+      return { kind: 'final-result', result: this.wrapperFailureResult(exec, error) }
     }
+  }
+
+  /** Classify a failure thrown around dispatch; see {@link dispatch}. */
+  private wrapperFailureResult(exec: ToolRunContext, error: unknown): ToolExecutionResult {
+    const state = this.cancellationStates.get(exec)
+    /* v8 ignore next -- only registry-minted executions reach the staged scheduler methods */
+    if (state === undefined) throw new Error('tool registry scheduler invariant violated: missing cancellation state')
+    if (!isAborted(state.callerSignal) || !isUnclassifiedCancellation(error, state.callerSignal)) return toolErrorResult(error)
+    return cancellationErrorResult(error, state.bodyInvoked)
   }
 
   /**
@@ -648,8 +663,9 @@ function snapshotToolValue(toolName: string, candidate: unknown): JsonValue {
 /**
  * Best-effort human-readable message from an arbitrary thrown value: Error
  * instances use `.message`; non-Error objects with a string `message`
- * property (e.g. `throw { message: 'denied' }`) use it too; everything else
- * is stringified.
+ * property (e.g. `throw { message: 'denied' }`) use it too; other objects
+ * render as JSON when representable instead of `[object Object]`, matching
+ * `@deepseek-ai/dsh-error`'s `errorMessage`.
  * @param error - thrown value from a tool or policy callback.
  * @returns a printable failure message, including for hostile thrown values.
  */
@@ -660,7 +676,14 @@ export function toolErrorMessage(error: unknown): string {
       && 'message' in error && typeof error.message === 'string') {
       return error.message
     }
-    return String(error)
+    if (typeof error !== 'object' || error === null) return String(error)
+    let json: unknown
+    try {
+      json = JSON.stringify(error)
+    } catch (_unrepresentable) {
+      // Cyclic, BigInt, and hostile values have no JSON text; the label below covers them.
+    }
+    return typeof json === 'string' ? json : '<unrepresentable thrown value>'
   } catch {
     // A hostile thrown value can trap `instanceof`, property access, or string
     // coercion. Error normalization is the outermost safety boundary, so its
@@ -707,6 +730,27 @@ function isUnclassifiedCancellation(error: unknown, signal: AbortSignal): boolea
     return error === signal.reason || (error instanceof Error && error.name === 'AbortError')
   } catch {
     // A value whose prototype or `name` cannot be read is not a recognizable cancellation.
+    return false
+  }
+}
+
+/**
+ * Result for a recognized cancellation: the thrown message, or the canonical
+ * abort message when the thrown value is an object without a string `message`,
+ * such as an `AgentCancelCause` signal reason.
+ */
+function cancellationErrorResult(error: unknown, bodyInvoked: boolean): ToolExecutionResult {
+  if (isMessagelessObject(error)) return bodyInvoked ? toolAbortedResult() : toolAbortedBeforeDispatchResult()
+  return toolErrorResult(error, { name: 'AbortError', code: bodyInvoked ? TOOL_ABORTED : TOOL_ABORTED_BEFORE_DISPATCH })
+}
+
+/** Whether a thrown value is a non-Error object without a string `message`; its own `toString` is not consulted. */
+function isMessagelessObject(error: unknown): boolean {
+  try {
+    return typeof error === 'object' && error !== null && !(error instanceof Error)
+      && !('message' in error && typeof error.message === 'string')
+  } catch {
+    // A value whose prototype or `message` cannot be read keeps the generic message path.
     return false
   }
 }

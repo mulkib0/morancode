@@ -1,0 +1,6 @@
+/* 레일의 마을 칸은 늘 붉은 빛이다(프리뷰 #worldNav svg). */
+.icon {
+  display: inline-grid;
+  place-items: center;
+  color: #a3374c;
+}

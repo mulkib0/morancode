@@ -1,4 +1,4 @@
-/** Install the inherited runtime resolution in one Harness-owned Worker. */
+/** Install the inherited runtime resolution in one MoRanCode-owned Worker. */
 
 import { getEnvironmentData } from 'node:worker_threads'
 import { installRuntimeInterception } from './resolver.ts'

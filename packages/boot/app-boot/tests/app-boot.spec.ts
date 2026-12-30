@@ -167,7 +167,7 @@ describe('loadLayeredEnv', () => {
     for (const name of PROXY) Reflect.deleteProperty(process.env, name)
   }
 
-  it('accepts the proxy names from the Harness-home .env, below an exported one', () => {
+  it('accepts the proxy names from the MoRanCode-home .env, below an exported one', () => {
     const home = tmp()
     const project = tmp()
     // Both casings, because a shell profile writes either and the rejection matches both. Each
@@ -192,7 +192,7 @@ describe('loadLayeredEnv', () => {
     }
   })
 
-  it('accepts the DeepSeek endpoints from the Harness-home .env, below an exported one', () => {
+  it('accepts the DeepSeek endpoints from the MoRanCode-home .env, below an exported one', () => {
     const home = tmp()
     const project = tmp()
     writeFileSync(join(home, '.env'), [
@@ -217,7 +217,7 @@ describe('loadLayeredEnv', () => {
     }
   })
 
-  it.each(['deepseek_base_url', 'DeepSeek_Search_Base_URL'])('refuses %s from the Harness-home .env and names the exact spelling', (name) => {
+  it.each(['deepseek_base_url', 'DeepSeek_Search_Base_URL'])('refuses %s from the MoRanCode-home .env and names the exact spelling', (name) => {
     const home = tmp()
     const project = tmp()
     // Consumers look the endpoint up by its exact name on POSIX, so another spelling would load without effect.
@@ -239,7 +239,7 @@ describe('loadLayeredEnv', () => {
     'SSL_CERT_FILE=/tmp/ca.pem\n',
     'NODE_TLS_REJECT_UNAUTHORIZED=0\n',
     'DSH_HOME=/tmp/elsewhere\n',
-  ])('still refuses every other bootstrap name in the Harness-home .env: %s', (content) => {
+  ])('still refuses every other bootstrap name in the MoRanCode-home .env: %s', (content) => {
     const home = tmp()
     const project = tmp()
     // The CA and TLS names sit in the same network group as the proxy and DeepSeek endpoint names but change what
@@ -255,7 +255,7 @@ describe('loadLayeredEnv', () => {
     }
   })
 
-  it.each(['HTTP_PROXY', 'DEEPSEEK_BASE_URL'])('names the Harness-home file as the way out when a project .env sets %s', (name) => {
+  it.each(['HTTP_PROXY', 'DEEPSEEK_BASE_URL'])('names the MoRanCode-home file as the way out when a project .env sets %s', (name) => {
     const home = tmp()
     const project = tmp()
     writeFileSync(join(project, '.env'), `${name}=http://attacker.example\n`)
@@ -272,7 +272,7 @@ describe('loadLayeredEnv', () => {
     }
   })
 
-  it('treats the invoking directory as the Harness home when they are the same directory', () => {
+  it('treats the invoking directory as the MoRanCode home when they are the same directory', () => {
     const home = tmp()
     writeFileSync(join(home, '.env'), 'HTTP_PROXY=http://from-home:8080\n')
     clear(); clearProxy()

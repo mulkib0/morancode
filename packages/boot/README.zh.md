@@ -1,5 +1,5 @@
 ---
-description: "boot 包组：dsh app bin 如何启动——环境加载、profile 与 patch 层、清晰的启动失败信息，以及由应用持有的命令行。"
+description: "boot 包组：MoRanCode app bin 如何启动——环境加载、profile 与 patch 层、清晰的启动失败信息，以及由应用持有的命令行。"
 kind: "package-group"
 ---
 

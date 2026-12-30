@@ -2465,13 +2465,13 @@ describe('WorkspaceBrowser', () => {
     const renameWorkspace = vi.fn(async () => {})
     const browser = mount({
       useWorkspaces: hook(workspaceState([
-        workspace('alpha', [], 'default-workspace'),
-        workspace('beta', [], 'default-workspace backup'),
+        { ...workspace('alpha', [], 'my-workspace'), isDefault: true },
+        workspace('beta', [], 'my-workspace backup'),
       ])),
       renameWorkspace,
     })
     expect(screen.getByRole('button', { name: '工作区“默认工作区”的操作' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: '工作区“default-workspace backup”的操作' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '工作区“my-workspace backup”的操作' })).toBeTruthy()
     // The dialog edits the text on screen, and the stored title — not that
     // text — decides whether confirming saves. So confirming the untouched
     // prefill pins the localized name and the row stops following the language.

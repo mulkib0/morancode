@@ -1,6 +1,6 @@
 {
-  "name": "DeepSeek Harness",
-  "short_name": "DSH",
+  "name": "MoRanCode",
+  "short_name": "MoRanCode",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

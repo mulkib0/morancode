@@ -633,44 +633,160 @@ body[data-ds-dark-theme] {
   color: var(--mr-warn);
 }
 
-/* MoRan: 연수 코드 입력 화면. 칸은 기기 코드 상자(.mr-code)와 같은 면·글자 크기 계열이다. */
-.mr-field {
+/* MoRan: 연수 코드 입력 화면. 왼쪽 띠를 걷고 창 전체를 코드 한 줄에 쓴다(2026-12-15 사용자가 고른 시안 02 '큰 글자'). */
+.mr-welcome-focus {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.mr-welcome-focus .mr-panel {
+  margin: 0;
+  padding: 0 48px 48px;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.mr-focus-page {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 4px 0 0;
+  gap: 32px;
+  padding-top: 168px;
+}
+
+.mr-focus-title {
+  margin: 0;
+  color: var(--mr-fg2);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+}
+
+.mr-code-field {
+  position: relative;
+  margin: 0;
+}
+
+.mr-code-cells {
+  display: flex;
+  justify-content: space-between;
+}
+
+.mr-code-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 124px;
+  border-bottom: 3px solid var(--mr-line2);
+  color: var(--mr-fg);
+  font-size: 92px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 안내지의 `ABC-123`처럼 세 글자씩 띄운다. */
+.mr-code-cell:nth-child(4) {
+  margin-left: 22px;
+}
+
+.mr-code-cell[data-filled] {
+  border-color: var(--mr-fg);
+}
+
+/* 입력 칸이 투명하므로 초점은 지금 칸의 밑줄과 삽입점으로 보인다. 여섯 자가 차면 마지막 칸이 맡는다. */
+.mr-code-field:not([data-state='busy']):focus-within .mr-code-cell[data-current],
+.mr-code-field[data-state='error'] .mr-code-cell {
+  border-color: var(--mr-accent);
+}
+
+.mr-code-field:focus-within .mr-code-cell[data-current]:not([data-filled])::after {
+  content: '';
+  width: 2px;
+  height: 76px;
+  border-radius: 1px;
+  background: var(--mr-accent);
+  animation: mr-caret 1.1s steps(1) infinite;
+}
+
+.mr-code-field[data-state='busy'] .mr-code-cell {
+  border-color: var(--mr-fg);
+  opacity: .55;
+}
+
+.mr-code-field[data-state='error'] .mr-code-cells {
+  animation: mr-shake .12s 3;
 }
 
 .mr-code-input {
-  box-sizing: border-box;
+  position: absolute;
+  inset: 0;
   width: 100%;
-  height: 56px;
-  padding: 0 16px;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font: inherit;
+  cursor: text;
+}
+
+.mr-focus-message {
+  min-height: 22px;
+}
+
+.mr-focus-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mr-focus-actions .mr-button {
+  width: auto;
+  padding: 0 24px;
+}
+
+.mr-text-button {
+  height: 44px;
+  /* 글자의 왼쪽 끝을 제목·코드와 맞춘다. */
+  margin-left: -12px;
+  padding: 0 12px;
   border: 0;
   border-radius: 12px;
-  background: var(--mr-side);
-  box-shadow: inset 0 0 0 1px var(--mr-line2);
-  color: var(--mr-fg);
+  background: transparent;
+  color: var(--mr-fg2);
   font: inherit;
-  font-size: 24px;
-  line-height: 32px;
-  letter-spacing: .12em;
-  font-variant-numeric: tabular-nums;
-  text-transform: uppercase;
+  font-size: 14px;
+  line-height: 20px;
+  cursor: pointer;
 }
 
-.mr-code-input::placeholder {
-  color: var(--mr-fg3);
+.mr-text-button:hover:not(:disabled) {
+  color: var(--mr-fg);
 }
 
-.mr-code-input:focus-visible {
+.mr-text-button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+.mr-text-button:focus-visible {
   outline: 2px solid var(--mr-accent);
   outline-offset: 2px;
 }
 
-/* 실패 뒤에도 칸에 초점이 남으므로 테두리를 2px 강조색으로 두어 초점 고리만 있을 때와 가른다. */
-.mr-code-input[aria-invalid='true'] {
-  box-shadow: inset 0 0 0 2px var(--mr-accent);
+@keyframes mr-caret {
+  50% { opacity: 0; }
+}
+
+@keyframes mr-shake {
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mr-code-cells,
+  .mr-code-cell::after {
+    animation: none !important;
+  }
 }
 
 .mr-error {

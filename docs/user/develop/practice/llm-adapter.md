@@ -2,11 +2,11 @@
 
 English | [中文](llm-adapter.zh.md)
 
-This guide connects a new LLM provider to Harness.
+This guide connects a new LLM provider to MoRanCode.
 
 ## Overview
 
-An LLM adapter extends `LlmAdapter` and implements `stream()`, translating Harness's provider-neutral request into a provider API call and translating the response back into Harness chunks.
+An LLM adapter extends `LlmAdapter` and implements `stream()`, translating MoRanCode's provider-neutral request into a provider API call and translating the response back into MoRanCode chunks.
 
 ## Minimal implementation
 

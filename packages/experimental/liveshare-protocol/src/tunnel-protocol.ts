@@ -65,10 +65,10 @@ export interface TunnelShareSpec extends SharePermissions {
   readonly ownerProviderId?: string
   readonly ownerTenantId?: string
   readonly ownerDisplayName: string
-  /** Display-only: the owner's DSH version shown on the Relay share picker. */
+  /** Display-only: the owner's MoRanCode version shown on the Relay share picker. */
   readonly dshVersion?: string
   /**
-   * Stable id of the owner DSH instance that published this share. Not display-only: the Relay groups
+   * Stable id of the owner MoRanCode instance that published this share. Not display-only: the Relay groups
    * shares of the same owner instance by it.
    */
   readonly ownerInstanceId?: string

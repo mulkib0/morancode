@@ -1,10 +1,10 @@
 /**
  * The viewer page's brand row: the sidebar's own mark and name seats carry the share.
  *
- * The page renders the normal client UI, so its identity belongs where every DSH page keeps one —
+ * The page renders the normal client UI, so its identity belongs where every MoRanCode page keeps one —
  * the expanded sidebar's brand row — instead of a floating banner. The mark stays the shipped
- * Harness logo; the name seat becomes the way home and states, compactly, who shared this Session
- * and which DSH built it. The Relay's own release stays a detail on that link rather than a second
+ * MoRanCode logo; the name seat becomes the way home and states, compactly, who shared this Session
+ * and which MoRanCode built it. The Relay's own release stays a detail on that link rather than a second
  * identifier in the page's chrome.
  *
  * @module @deepseek-ai/dsh-experimental-liveshare/src/client/viewer-brand
@@ -53,16 +53,16 @@ function useViewerContextFacts(): ReturnType<typeof viewerContextFacts.getSnapsh
 }
 
 /**
- * Render the mark slot: the shipped Harness logo at the shell's requested size.
+ * Render the mark slot: the shipped MoRanCode logo at the shell's requested size.
  * @param props - Host-supplied mark presentation.
- * @returns the Harness mark.
+ * @returns the MoRanCode mark.
  */
 export function ViewerBrandMark({ size }: SidebarBrandMarkOwnerProps): ReactNode {
   return <FishLogo size={size} />
 }
 
 /**
- * Render the name slot: LiveShare, its owner, and the owner's DSH version, linked to the page's
+ * Render the name slot: LiveShare, its owner, and the owner's MoRanCode version, linked to the page's
  * share directory. The Relay's release rides the same link's tooltip so a long identifier stays
  * readable on demand instead of widening the row.
  * @param props - The framework-injected translate seat for this package's copy.

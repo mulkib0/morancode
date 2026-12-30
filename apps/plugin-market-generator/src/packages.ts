@@ -27,7 +27,7 @@ export interface Manifest {
 const SCAN_DEPTH = 3
 const SKIPPED_DIRECTORIES = new Set(['node_modules', 'test', 'tests', 'fixtures', 'examples', 'example'])
 const DSH_PEER = /^@deepseek-ai\/dsh(?:-|$)/u
-/** Ranges that installation reads as the running DSH version. */
+/** Ranges that installation reads as the running MoRanCode version. */
 const CURRENT_DSH = new Set(['workspace:*', 'workspace:^', 'workspace:~'])
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -54,7 +54,7 @@ export async function readManifest(files: PackageFiles, dir: string): Promise<Ma
 }
 
 /**
- * Whether a manifest declares a DSH bundle.
+ * Whether a manifest declares a MoRanCode bundle.
  * @param manifest - parsed manifest, or undefined for a directory without one.
  * @returns true when `dsh.bundle` is an object whose `patch` is a string or an array of strings.
  */
@@ -75,20 +75,20 @@ export function isPrivate(manifest: Manifest | undefined): boolean {
 
 /** Whether installation reads `range` as a SemVer range; an empty range and other `workspace:` ranges never match. */
 const valid = (range: string): boolean => range !== '' && !range.startsWith('workspace:') && semver.validRange(range) !== null
-const invalidRange = (range: string): Error => new Error(`DSH range ${JSON.stringify(range)} is not a valid SemVer range`)
+const invalidRange = (range: string): Error => new Error(`MoRanCode range ${JSON.stringify(range)} is not a valid SemVer range`)
 
-/** Most `||` alternatives the conjunction of DSH peer ranges may produce; a version needing more is not listed. */
+/** Most `||` alternatives the conjunction of MoRanCode peer ranges may produce; a version needing more is not listed. */
 const MAX_RANGE_ALTERNATIVES = 256
 
 /**
  * The `engines.dsh` range an index lists for a manifest: its own `engines.dsh` string, otherwise the conjunction of
  * its `@deepseek-ai/dsh` and `@deepseek-ai/dsh-*` peer ranges. A peer of exactly `workspace:*`, `workspace:^`, or
- * `workspace:~` means the running DSH version, and a `*` range admits every version; both impose nothing. A single
+ * `workspace:~` means the running MoRanCode version, and a `*` range admits every version; both impose nothing. A single
  * remaining range is listed as written. Several ranges are combined: the conjunction combines one `||` alternative of
  * each range, keeps each comparator once, and drops combinations that no version satisfies, prereleases included.
  * @param manifest - the version's manifest.
- * @returns the range, undefined for any DSH version, or an error when installation finds the version incompatible
- *   with every DSH version: an empty, `workspace:`, or invalid range, or ranges that no version satisfies together.
+ * @returns the range, undefined for any MoRanCode version, or an error when installation finds the version incompatible
+ *   with every MoRanCode version: an empty, `workspace:`, or invalid range, or ranges that no version satisfies together.
  */
 export function dshRange(manifest: Manifest): string | undefined | Error {
   const declared = isObject(manifest.engines) ? manifest.engines.dsh : undefined
@@ -103,12 +103,12 @@ export function dshRange(manifest: Manifest): string | undefined | Error {
     const alternatives = new semver.Range(range, { includePrerelease: true }).set
       .map(set => set.map(comparator => comparator.value).filter(Boolean))
     if (combinations.length * alternatives.length > MAX_RANGE_ALTERNATIVES) {
-      return new Error(`DSH peer ranges combine into more than ${MAX_RANGE_ALTERNATIVES} alternatives`)
+      return new Error(`MoRanCode peer ranges combine into more than ${MAX_RANGE_ALTERNATIVES} alternatives`)
     }
     combinations = combinations.flatMap(prefix => alternatives.map(alternative => [...new Set([...prefix, ...alternative])]))
       .filter(combination => semver.minVersion(new semver.Range(combination.join(' ') || '*', { includePrerelease: true })) !== null)
   }
-  if (combinations.length === 0) return new Error(`no DSH version satisfies ${used.length === 1 ? 'the DSH range' : 'every DSH peer range'}: ${used.join(', ')}`)
+  if (combinations.length === 0) return new Error(`no MoRanCode version satisfies ${used.length === 1 ? 'the MoRanCode range' : 'every MoRanCode peer range'}: ${used.join(', ')}`)
   const written = [...new Set(combinations.map(combination => combination.join(' ') || '*'))]
   if (written.includes('*')) return undefined
   return used.length === 1 ? used[0] : written.join(' || ')

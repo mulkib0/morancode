@@ -9,6 +9,7 @@
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
+  commandName,
   loadOptionalPatches,
   loadOverlayPatches,
   renderConfigDump,
@@ -17,7 +18,7 @@ import {
 } from '@deepseek-ai/dsh-app-boot'
 import { homePatchPath, prepareProfile, PROFILE_ROOT_FILENAME } from './profile-boot.ts'
 
-const NAME = 'dsh'
+const NAME = commandName()
 
 /* v8 ignore start -- built-bin acceptance drives this boot-free dispatch */
 /**

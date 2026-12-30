@@ -1,7 +1,7 @@
 /**
  * The shipped dsh-doc skill: it is the package's only skill, renders below the pruner threshold, and
  * names exactly the files it ships; its templates parse and show their detail documents, and it never
- * bans reading DSH sources. The Web preset e2e measures whole-reference reads.
+ * bans reading MoRanCode sources. The Web preset e2e measures whole-reference reads.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -261,10 +261,10 @@ describe('the shipped dsh-doc skill', () => {
     expect(missing.stderr).toContain('@deepseek-ai/dsh-missing')
   })
 
-  it('never forbid reading DSH package sources and never route skill files through the shell', () => {
+  it('never forbid reading MoRanCode package sources and never route skill files through the shell', () => {
     for (const file of markdownFiles(skill)) {
       const text = readFileSync(file, 'utf8')
-      expect(text, file).not.toMatch(/do not read (DSH |package |DSH package )?sources/i)
+      expect(text, file).not.toMatch(/do not read (MoRanCode |package |MoRanCode package )?sources/i)
       // Desktop ships the skill directory inside app.asar, which only the Host process can open.
       expect(text, file).not.toMatch(/`(cat|cp|ls) /)
     }

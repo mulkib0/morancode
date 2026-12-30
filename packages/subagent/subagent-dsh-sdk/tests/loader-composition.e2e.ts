@@ -157,7 +157,7 @@ describe('SDK subagent routing and diagnostics through the production profile', 
           expect(results[0]!.data.message.isError).toBe(true)
           expect(results[0]!.data.message.content).toEqual([{
             type: 'text',
-            text: 'Error: child LLM `reasoning_effort` requires both `provider` and `model`; supply both or omit all three fields',
+            text: 'Error: child LLM `reasoning_effort` requires both `provider` and `model`; supply both or omit all three fields. Call `list_subagent_models` to see the routes you may select.',
           }])
           expect(events.some(event => event.type === 'subagent/catalog')).toBe(false)
           expect(existsSync(join(child.childHome, 'sessions'))).toBe(false)
@@ -191,7 +191,7 @@ describe('SDK subagent routing and diagnostics through the production profile', 
       expect(settlementText(events)).toEqual([
         'Its closing message:',
         'partial child loader answer',
-        'Subagent failure (provider: DSH SDK; stage: session-run; category: child-error)',
+        'Subagent failure (provider: MoRanCode SDK; stage: session-run; category: child-error)',
       ])
     } finally {
       await rm(child.childHome, { recursive: true, force: true })

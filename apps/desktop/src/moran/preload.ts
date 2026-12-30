@@ -21,6 +21,8 @@ export interface MoranDesktopApi {
   signIn(): Promise<MoranAccountActionResult>
   /** 화면용 앱 버전(main의 `app.getVersion()`, 마지막 자리 세 자리: `1.0.051`). */
   appVersion(): Promise<string>
+  /** 이 창의 localStorage 등 아직 디스크에 안 쓴 저장소를 지금 쓴다(강제 종료에도 남아야 하는 변경 뒤에 부른다). */
+  flushStorage(): Promise<void>
 }
 
 /** 작업 창 문서일 때만 `window.moran`을 단다. */
@@ -33,6 +35,7 @@ export function installMoranPreload(): void {
     reauthenticate: () => ipcRenderer.invoke(MORAN_IPC.reauthenticate) as Promise<MoranAccountActionResult>,
     signIn: () => ipcRenderer.invoke(MORAN_IPC.signIn) as Promise<MoranAccountActionResult>,
     appVersion: () => ipcRenderer.invoke(MORAN_IPC.appVersion) as Promise<string>,
+    flushStorage: () => ipcRenderer.invoke(MORAN_IPC.flushStorage) as Promise<void>,
   }
   contextBridge.exposeInMainWorld('moran', api)
 }

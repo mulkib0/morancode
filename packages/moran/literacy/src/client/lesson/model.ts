@@ -239,7 +239,7 @@ export function clockOf(time: number): string {
 /** 'AI가 한 일' 탭의 도구 갈래. */
 export type ToolCategory = 'read' | 'write' | 'edit' | 'preview' | 'search' | 'run' | 'other'
 
-/** 도구 이름 → 갈래. 이름은 dsh 도구(`tool-fs` · `tool-fs-search` · `tool-present` · `web` · `shell`)의 모델 쪽 이름이다. */
+/** 도구 이름 → 갈래. 이름은 MoRanCode 도구(`tool-fs` · `tool-fs-search` · `tool-present` · `web` · `shell`)의 모델 쪽 이름이다. */
 const TOOL_CATEGORIES: Readonly<Record<string, ToolCategory>> = {
   read: 'read',
   read_image: 'read',

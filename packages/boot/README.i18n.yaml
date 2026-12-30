@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/boot/README.md
 /:
-  en: f463eb944808754a
-  zh: f0cf7b9bb1fbff54
+  en: 963b80be8402334f
+  zh: 1641a3ae2b75874f
 /boot-shared-app-bin-boot-glue:
   en: 2caa275142cc783b
   zh: 0bd2855793c7c647
@@ -15,11 +15,11 @@
   en: 09848f4d056e4fc1
   zh: 8df6139cff0288f6
 /boot-shared-app-bin-boot-glue/packages:
-  en: 358a944a024ffeb1
+  en: e73ffa58c5ac9d49
   zh: f430e25832085068
 /boot-shared-app-bin-boot-glue/related-documentation:
-  en: 77af4b40ee7b98a3
-  zh: e9b4e817823b973d
+  en: d3ce493bc2510061
+  zh: 6e7cafbeeb25e60b
 /boot-shared-app-bin-boot-glue/dev-note:
   en: b75c8458928b72b9
   zh: 003ba4e17b4b5269

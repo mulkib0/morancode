@@ -1,5 +1,5 @@
 /**
- * Fresh-process SDK subagent client. Drives one child DeepSeek Harness
+ * Fresh-process SDK subagent client. Drives one child MoRanCode
  * runtime over stdio JSON-RPC through `@deepseek-ai/dsh-sdk-client` and owns
  * cancellation and quiescent disposal. It publishes after the child
  * handshake, maps child failures to stop reasons, and tears down to
@@ -34,7 +34,7 @@ export interface SdkRunSpec {
   profile: string
   /** Ordered per-launch profile patch files. */
   patches: string[]
-  /** Absolute isolated Harness home for the nested runtime. */
+  /** Absolute isolated MoRanCode home for the nested runtime. */
   dshHome: string
   /** Absolute initial working directory selected by the delegating runtime. */
   cwd: string
@@ -98,7 +98,7 @@ interface SdkFailureFacts {
 /** Fixed safe failure text derived only from provider-owned structured facts. */
 function failureDiagnostic(facts: SdkFailureFacts): string {
   const fields = [
-    'provider: DSH SDK',
+    'provider: MoRanCode SDK',
     `stage: ${facts.stage}`,
     `category: ${facts.category}`,
   ]
@@ -120,7 +120,7 @@ export const internals: { createHarness(options: DeepSeekHarnessOptions): DeepSe
 /**
  * Hide a pre-spawn workspace/configuration failure behind fixed safe facts.
  * @param cause - original Host failure retained on the Error cause chain.
- * @returns an Error whose message contains only the fixed DSH SDK failure line.
+ * @returns an Error whose message contains only the fixed MoRanCode SDK failure line.
  */
 export function sdkConfigurationFailure(cause: unknown): Error {
   return new SdkRunFailure({ stage: 'initialize', category: 'configuration' }, cause)

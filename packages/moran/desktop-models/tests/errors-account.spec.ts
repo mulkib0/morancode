@@ -101,9 +101,9 @@ describe('account check', () => {
   it('calls the gateway when the signed-in account matches the account home', async () => {
     const gateway = mockGateway()
     const home = await moranHome()
-    const dshHome = join(home, 'accounts', moranAccountKey(ORIGIN, 'teacher1'), 'desktop')
-    await mkdir(dshHome, { recursive: true })
-    const ctx = await mount({ MORAN_HOME: home, DSH_HOME: dshHome })
+    const runtimeHome = join(home, 'accounts', moranAccountKey(ORIGIN, 'teacher1'), 'desktop')
+    await mkdir(runtimeHome, { recursive: true })
+    const ctx = await mount({ MORAN_HOME: home, DSH_HOME: runtimeHome })
     expect((await run(ctx, { model: 'basic' })).finish).toEqual({ kind: 'stop' })
     expect(gateway.seen.map(request => request.path)).toEqual(['/api/cli/session', '/api/cli/chat/completions'])
   })
@@ -111,8 +111,8 @@ describe('account check', () => {
   it.each(['desktop', 'dsh'])('refuses to call when another account signed in during the run of a %s home', async (name) => {
     const gateway = mockGateway()
     const home = await moranHome()
-    const dshHome = join(home, 'accounts', moranAccountKey(ORIGIN, 'teacher1'), name)
-    const ctx = await mount({ MORAN_HOME: home, DSH_HOME: dshHome })
+    const runtimeHome = join(home, 'accounts', moranAccountKey(ORIGIN, 'teacher1'), name)
+    const ctx = await mount({ MORAN_HOME: home, DSH_HOME: runtimeHome })
     await ctx.llm.listModels('moran')
     await writeCredentials(home, defaultCredentials({ username: 'teacher2', token: 'mrc_fixture_OTHER_account' }))
     expect((await run(ctx, { model: 'basic' })).finish).toEqual({

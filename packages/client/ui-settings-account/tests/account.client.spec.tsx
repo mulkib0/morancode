@@ -575,7 +575,7 @@ it('opens the embedded Platform page from a failed balance row on Desktop', asyn
   const platform: PlatformBridge = { open: vi.fn(async () => {}), setBounds: vi.fn(async () => {}), close: vi.fn(async () => {}) }
   mount({ status: 'credential-stored', attempt: null }, en, { balance: { status: 'failed' } }, platform)
   // Both failed rows reach the same destination as the Usage action, so the user can
-  // inspect the balance the Harness could not load without leaving the app.
+  // inspect the balance MoRanCode could not load without leaving the app.
   await act(async () => { fireEvent.click(screen.getAllByRole('link', { name: en.balanceUnavailable })[0]!) })
   expect(platform.open).toHaveBeenCalledWith('usage', expect.anything())
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.backToHarness })) })

@@ -21,6 +21,7 @@
 import { createHash } from 'node:crypto'
 import { cp, mkdir, readdir, readFile, stat } from 'node:fs/promises'
 import { join, relative } from 'node:path'
+import type { VersionContentFile } from '../classroom/model.ts'
 
 /** 학생 수업 폴더 루트 아래 버전 사본 폴더 이름. */
 export const COPIES_DIR = '.copies'
@@ -71,22 +72,53 @@ export async function listCopyFolders(root: string): Promise<readonly { readonly
   return found
 }
 
+async function assertNoSymlinks(dir: string): Promise<void> {
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true })
+  for (const entry of entries) {
+    const segments = [...relative(dir, entry.parentPath).split(/[\\/]/).filter(part => part !== ''), entry.name]
+    if (segments.some(segment => segment.startsWith('.'))) continue
+    if (entry.isSymbolicLink()) {
+      throw new Error(`lesson folder cannot contain symbolic links: ${segments.join('/')}`)
+    }
+  }
+}
+
 /**
  * 수업 폴더의 digest. 이름이 `.`으로 시작하지 않는 모든 파일을 묶음 상대 경로(`/` 구분) 순으로 늘어놓고
  * 줄마다 `<파일 sha256>  <경로>\n`을 쓴 글의 sha256이다(`sha256sum` 목록과 같은 꼴). 받기는 서버가 준 파일별
  * sha256으로 같은 값을 만들어 견줄 수 있다.
  * @param dir - 수업 폴더.
  * @returns sha256 소문자 hex.
- * @throws 폴더를 읽을 수 없을 때 `readdir`의 오류.
+ * @throws 폴더를 읽을 수 없거나 심볼릭 링크가 있을 때 오류.
  */
 export async function digestLessonDir(dir: string): Promise<string> {
   const entries = await readdir(dir, { recursive: true, withFileTypes: true })
   const lines: string[] = []
   for (const entry of entries) {
-    if (!entry.isFile()) continue
     const segments = [...relative(dir, entry.parentPath).split(/[\\/]/).filter(part => part !== ''), entry.name]
     if (segments.some(segment => segment.startsWith('.'))) continue
+    if (entry.isSymbolicLink()) {
+      throw new Error(`lesson folder cannot contain symbolic links: ${segments.join('/')}`)
+    }
+    if (!entry.isFile()) continue
     const bytes = await readFile(join(entry.parentPath, entry.name))
+    lines.push(`${createHash('sha256').update(bytes).digest('hex')}  ${segments.join('/')}\n`)
+  }
+  lines.sort((a, b) => a.slice(66).localeCompare(b.slice(66)))
+  return createHash('sha256').update(lines.join('')).digest('hex')
+}
+
+/**
+ * 서버가 내려준 버전 파일 묶음으로 {@link digestLessonDir}과 같은 규칙의 digest를 계산한다.
+ * @param files - 서버 버전 파일 목록.
+ * @returns sha256 소문자 hex.
+ */
+export function digestVersionFiles(files: readonly VersionContentFile[]): string {
+  const lines: string[] = []
+  for (const file of files) {
+    const segments = file.path.split('/').filter(part => part !== '')
+    if (segments.some(segment => segment.startsWith('.'))) continue
+    const bytes = file.kind === 'text' ? Buffer.from(file.content, 'utf8') : file.data
     lines.push(`${createHash('sha256').update(bytes).digest('hex')}  ${segments.join('/')}\n`)
   }
   lines.sort((a, b) => a.slice(66).localeCompare(b.slice(66)))
@@ -100,6 +132,7 @@ export async function digestLessonDir(dir: string): Promise<string> {
  * @returns 새로 복사했는지.
  */
 export async function copyFolderOnce(from: string, to: string): Promise<boolean> {
+  await assertNoSymlinks(from)
   if (await exists(to)) return false
   await mkdir(join(to, '..'), { recursive: true })
   await cp(from, to, { recursive: true, filter: source => !relative(from, source).split(/[\\/]/).some(part => part.startsWith('.')) })
@@ -113,6 +146,7 @@ export async function copyFolderOnce(from: string, to: string): Promise<boolean>
  * @returns 끝나면.
  */
 export async function prepareWorkFolder(copyDir: string, workDir: string): Promise<void> {
+  await assertNoSymlinks(copyDir)
   await mkdir(workDir, { recursive: true })
   for (const folder of SHARED_FOLDERS) {
     if (!await exists(join(copyDir, folder))) continue

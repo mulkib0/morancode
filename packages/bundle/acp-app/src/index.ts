@@ -7,6 +7,7 @@
 
 import { Command } from 'commander'
 import type { Context } from '@deepseek-ai/cordis'
+import { commandName } from '@deepseek-ai/dsh-app-boot'
 import { exitOnStdinEnd, parseCmdline } from '@deepseek-ai/dsh-cmdline'
 
 /** Stable Cordis plugin name. */
@@ -24,12 +25,12 @@ export const ACP_APP_STARTUP_SERVICE = 'acpAppStartup'
  */
 function acpCommand(): Command {
   return new Command()
-    .name('dsh --profile acp')
+    .name(`${commandName()} --profile acp`)
     .description('Serve automation clients over Agent Client Protocol stdio.')
     .helpOption('-h, --help', 'show this help')
     .addHelpText('after', `
 Example:
-  dsh --profile acp     serve ACP until the client disconnects
+  ${commandName()} --profile acp     serve ACP until the client disconnects
 `)
 }
 

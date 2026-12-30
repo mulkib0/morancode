@@ -40,7 +40,7 @@ export const pt = {
   escalation: (mode: string, justification: string): string => `Permitir esta operação com permissões ${mode}: ${justification}`,
 } satisfies typeof en
 
-// MoRan: 한국어 승인 문구(문구: Gemini 4 Neon Medium, p3-review copy-neon-1.md).
+/** MoRan: 한국어 승인 문구(문구: Gemini 4 Neon Medium, p3-review copy-neon-1.md). */
 export const ko = {
   escalation: (mode: string, justification: string): string => `${mode} 권한으로 이 작업을 허용해 주세요: ${justification}`,
 } satisfies typeof en

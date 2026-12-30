@@ -272,7 +272,7 @@ export async function makeBridgeHarness(options: {
     },
   }
 
-  const clientApp = createAcpClientApp({ name: 'dsh-acp-test-client' })
+  const clientApp = createAcpClientApp({ name: 'morancode-acp-test-client' })
     .onNotification(methods.client.session.update, ({ params }) => {
       updates.push(params.update)
       sessionUpdates.push({ sessionId: params.sessionId, update: params.update })

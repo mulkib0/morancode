@@ -9,6 +9,7 @@
     "src/boot-mark.ts",
     "src/doc-skill.ts",
     "src/index.ts",
+    "src/plugin-install-ceiling.ts",
     "src/prompt-identity.ts",
     "src/response-language.ts",
     "src/client/logo-paths.ts",
@@ -26,6 +27,15 @@
     },
     {
       "path": "../../core/system-prompt"
+    },
+    {
+      "path": "../../core/tools"
+    },
+    {
+      "path": "../../sandbox/sandbox-policy"
+    },
+    {
+      "path": "../../interaction/user-approval"
     }
   ]
 }

@@ -19,7 +19,7 @@ export const CLIENT_BUILD_PROFILE_SELECTOR = 'DSH_BUILD_CLIENT_PROFILE'
 // MoRan: 포크의 모든 클라이언트 빌드가 싣는 창 제목. 프로필 없는 빌드에서는 상속한 값이 이긴다.
 const MORAN_CLIENT_TITLE = 'MoRanCode'
 
-/** Public client environment required by official DSH artifacts. */
+/** Public client environment required by official MoRanCode artifacts. */
 const OFFICIAL_CLIENT_BUILD_ENVIRONMENT = {
   DSH_CLIENT_BUILD_PROFILE: 'official',
   // MoRan: 창 제목.

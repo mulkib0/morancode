@@ -157,6 +157,8 @@ export function installMoranAccountActions(options: MoranAccountActionsOptions):
   ipcMain.handle(MORAN_IPC.reauthenticate, (event) => { options.assertSender(event); return once('reauthenticate') })
   ipcMain.handle(MORAN_IPC.signIn, (event) => { options.assertSender(event); return once('sign-in') })
   ipcMain.handle(MORAN_IPC.appVersion, (event) => { options.assertSender(event); return moranDisplayVersion(options.appVersion) })
+  // 마을의 전시·첫걸음처럼 강제 종료에도 남아야 하는 변경 뒤: Chromium이 늦게 쓰는 DOMStorage를 지금 디스크에 쓴다.
+  ipcMain.handle(MORAN_IPC.flushStorage, (event) => { options.assertSender(event); event.sender.session.flushStorageData() })
   return () => {
     for (const channel of Object.values(MORAN_IPC)) ipcMain.removeHandler(channel)
   }

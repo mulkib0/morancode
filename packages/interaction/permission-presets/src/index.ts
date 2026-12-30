@@ -465,21 +465,43 @@ export class PermissionPresetService extends TypertRemoteService {
     if (preset === null && sandbox === null && approval === null && !seeded) {
       const name = this.defaultPreset
       const spec = this.resolve(name)
+      const clampedSandbox = clampSandboxMode(spec.sandbox, ceiling ?? undefined)
+      if (clampedSandbox !== spec.sandbox) {
+        const clampedEntry = Object.entries(this.presets).find(([, entry]) => entry.sandbox === clampedSandbox && entry.approval === 'ask')
+          ?? Object.entries(this.presets).find(([, entry]) => entry.sandbox === clampedSandbox)
+        if (clampedEntry !== undefined) {
+          session.append('permission/preset', { preset: clampedEntry[0] })
+          setSandboxMode(session, clampedEntry[1].sandbox)
+          setApprovalPolicy(session, clampedEntry[1].approval)
+          return
+        }
+        setSandboxMode(session, clampedSandbox)
+        setApprovalPolicy(session, 'ask')
+        return
+      }
       session.append('permission/preset', { preset: name })
-      setSandboxMode(session, clampSandboxMode(spec.sandbox, ceiling ?? undefined))
+      setSandboxMode(session, clampedSandbox)
       setApprovalPolicy(session, spec.approval)
       return
     }
 
-    const effective = this.derive(state)
+    const resolvedSandbox = clampSandboxMode(sandbox ?? this.ctx.shell.sandboxMode as SandboxMode, ceiling ?? undefined)
+    const fallbackApproval: ApprovalPolicy = ceiling !== null && resolvedSandbox !== 'danger-full-access'
+      ? 'ask'
+      : (this.ctx.approval.config.policy ?? 'ask')
+    const effective = this.derive({
+      ...state,
+      sandbox: sandbox ?? resolvedSandbox,
+      approval: approval ?? fallbackApproval,
+    })
     if (preset === null && effective !== CUSTOM_PRESET) {
       session.append('permission/preset', { preset: effective })
     }
     if (sandbox === null) {
-      setSandboxMode(session, clampSandboxMode(this.ctx.shell.sandboxMode as SandboxMode, ceiling ?? undefined))
+      setSandboxMode(session, resolvedSandbox)
     }
     if (approval === null) {
-      setApprovalPolicy(session, this.ctx.approval.config.policy ?? 'ask')
+      setApprovalPolicy(session, fallbackApproval)
     }
   }
 

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { createElectronBuilderConfig } from '../scripts/electron-builder-config.mjs'
 import { MORAN_APP_ID } from '../scripts/moran-app.mjs'
-import { MORAN_UPDATE_FEED_ENV, resolveMoranUpdateFeed } from '../scripts/moran-update-feed.mjs'
+import { MORAN_UPDATE_FEED_DEFAULT_URL, MORAN_UPDATE_FEED_ENV, resolveMoranUpdateFeed } from '../scripts/moran-update-feed.mjs'
 import { moranHasUpdateFeed } from '../src/moran/auto-update.ts'
 
 describe('설치본의 업데이트 피드 유무', () => {
@@ -23,18 +23,26 @@ describe('설치본의 업데이트 피드 유무', () => {
 describe('패키징 때의 피드 주소', () => {
   const feed = 'https://dl.moran.school/releases/desktop/feeds'
 
-  it('값이 없거나 비면 피드 없이 빌드된다', () => {
+  it('macOS는 값이 없거나 비면 피드 없이 빌드된다', () => {
     expect(resolveMoranUpdateFeed({}, 'darwin', 'arm64', false)).toBeUndefined()
     expect(resolveMoranUpdateFeed({ [MORAN_UPDATE_FEED_ENV]: '  ' }, 'darwin', 'arm64', false)).toBeUndefined()
   })
 
-  it('서명 없는 빌드는 값이 있어도 피드를 싣지 않는다', () => {
-    expect(resolveMoranUpdateFeed({ [MORAN_UPDATE_FEED_ENV]: feed }, 'darwin', 'arm64', true)).toBeUndefined()
+  it.each([['darwin', 'arm64'], ['win32', 'x64']] as const)('서명 없는 %s 빌드는 값이 있어도 피드를 싣지 않는다', (platform, arch) => {
+    expect(resolveMoranUpdateFeed({}, platform, arch, true)).toBeUndefined()
+    expect(resolveMoranUpdateFeed({ [MORAN_UPDATE_FEED_ENV]: feed }, platform, arch, true)).toBeUndefined()
     const config = createElectronBuilderConfig({
-      DSH_DESKTOP_APP_ID: MORAN_APP_ID, DSH_DESKTOP_UNSIGNED: '1', DSH_DESKTOP_TARGET_PLATFORM: 'darwin', DSH_DESKTOP_TARGET_ARCH: 'arm64',
+      DSH_DESKTOP_APP_ID: MORAN_APP_ID, DSH_DESKTOP_UNSIGNED: '1', DSH_DESKTOP_TARGET_PLATFORM: platform, DSH_DESKTOP_TARGET_ARCH: arch,
       [MORAN_UPDATE_FEED_ENV]: feed,
-    }, 'darwin', 'arm64')
+    }, platform, arch)
     expect(config.publish).toBeNull()
+  })
+
+  it('서명된 Windows 빌드는 값이 없거나 비면 기본 피드를 싣는다', () => {
+    expect(MORAN_UPDATE_FEED_DEFAULT_URL).toBe(feed)
+    for (const env of [{}, { [MORAN_UPDATE_FEED_ENV]: ' ' }]) {
+      expect(resolveMoranUpdateFeed(env, 'win32', 'x64', false)).toEqual({ publicUrl: `${feed}/win-x64/`, channel: 'nightly' })
+    }
   })
 
   it('서명된 빌드는 대상별 폴더를 붙인 dl.moran.school 주소와 채널을 싣는다', () => {
@@ -51,6 +59,7 @@ describe('패키징 때의 피드 주소', () => {
     'https://user:pw@dl.moran.school/feeds', 'https://dl.moran.school:8443/feeds', 'https://dl.moran.school/feeds?x=1', 'https://dl.moran.school/feeds#x',
   ])('dl.moran.school 아래의 HTTPS 주소가 아닌 %s는 거절한다', (value) => {
     expect(() => resolveMoranUpdateFeed({ [MORAN_UPDATE_FEED_ENV]: value }, 'darwin', 'arm64', false)).toThrow(/moran update feed/u)
+    expect(() => resolveMoranUpdateFeed({ [MORAN_UPDATE_FEED_ENV]: value }, 'win32', 'x64', false)).toThrow(/moran update feed/u)
   })
 
   it('지원하지 않는 대상은 upstream과 같이 거절한다', () => {

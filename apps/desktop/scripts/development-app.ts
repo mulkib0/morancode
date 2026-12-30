@@ -28,9 +28,9 @@ function quote(value: string): string { return `'${value.replaceAll("'", "'\\''"
  */
 export function prepareDevelopmentApp(options: DevelopmentAppOptions): string {
   const source = dirname(dirname(dirname(options.electron)))
-  const bundle = join(options.directory, 'Harness Dev.app')
-  const executable = join(bundle, 'Contents', 'MacOS', 'HarnessDev')
-  const stamp = join(bundle, 'Contents', 'Resources', 'dsh-development.json')
+  const bundle = join(options.directory, 'MoRanCode Dev.app')
+  const executable = join(bundle, 'Contents', 'MacOS', 'MoRanCodeDev')
+  const stamp = join(bundle, 'Contents', 'Resources', 'morancode-development.json')
   const launcher = developmentLauncher(options, bundle)
   const identity = JSON.stringify({ ...options, launcher, plist: readFileSync(join(source, 'Contents', 'Info.plist'), 'utf8') })
   if (!existsSync(stamp) || readFileSync(stamp, 'utf8') !== identity) {
@@ -40,9 +40,9 @@ export function prepareDevelopmentApp(options: DevelopmentAppOptions): string {
     const values = {
       // MoRan: 번들 id.
       CFBundleIdentifier: `${MORAN_APP_ID}.dev.${createHash('sha256').update(options.appRoot).digest('hex').slice(0, 12)}`,
-      CFBundleName: 'Harness Dev',
-      CFBundleDisplayName: 'Harness Dev',
-      CFBundleExecutable: 'HarnessDev',
+      CFBundleName: 'MoRanCode Dev',
+      CFBundleDisplayName: 'MoRanCode Dev',
+      CFBundleExecutable: 'MoRanCodeDev',
       // MoRan: URL 스킴.
       CFBundleURLTypes: [{ CFBundleURLName: MORAN_PRODUCT_NAME, CFBundleURLSchemes: [MORAN_URL_SCHEME], CFBundleTypeRole: 'Viewer' }],
     }

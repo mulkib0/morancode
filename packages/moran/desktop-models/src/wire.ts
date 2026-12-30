@@ -1,5 +1,5 @@
 /**
- * DSH 요청(`GenerateOptions`) → OpenAI 호환 chat completions 본문.
+ * MoRanCode 요청(`GenerateOptions`) → OpenAI 호환 chat completions 본문.
  * 꼴은 MoRan CLI가 게이트웨이에 보내는 것과 같다(`stream_options.include_usage`, 대화 묶음용 `session_id`,
  * 어시스턴트 추론 글을 `reasoning_content`로 돌려보냄).
  * @module @morancode/desktop-models/wire

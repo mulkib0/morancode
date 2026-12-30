@@ -31,23 +31,21 @@ describe('MoRan Korean shell dictionary', () => {
     expect(messages.startupFailed).toBe('MoRanCode를 시작할 수 없어요')
   })
 
-  it('swaps the product name in every shipped dictionary and names the installed command morancode', () => {
+  it('names MoRanCode and the installed command morancode in every shipped dictionary', () => {
     for (const id of ['en', 'zh', 'ja', 'es', 'fr', 'de', 'ru', 'pt', 'ko']) {
       for (const [key, text] of Object.entries(resolveDesktopLocale(id).messages)) {
-        expect(text, `${id}.${key}`).not.toMatch(/DeepSeek Harness|\bDSH\b/u)
-        // 시작 실패 대화(fatal-recovery.ts의 제목·본문).
-        if (key === 'startupFailed' || key === 'startupAddressInUse') expect(text, `${id}.${key}`).not.toMatch(/\bdsh\b/iu)
+        expect(text, `${id}.${key}`).not.toMatch(/DeepSeek Harness|\bDSH\b|\bdsh\b|\bHarness\b/u)
       }
     }
     const english = resolveDesktopLocale('en').messages
     expect(english.quitApplication).toBe('Quit MoRanCode')
     expect(english.aboutMenu).toBe('About MoRanCode Desktop')
-    // 사전 본문은 그대로이고, 명령 관리 문구만 설치되는 명령 이름으로 보인다(tests/moran-command.spec.ts).
-    expect(en.cliCommandMenu).toBe('Manage dsh Command…')
+    // 사전 본문이 곧 보이는 문구다(tests/moran-command.spec.ts).
+    expect(en.cliCommandMenu).toBe('Manage morancode Command…')
     expect(english.cliCommandMenu).toBe('Manage morancode Command…')
-    expect(resolveDesktopLocale('zh').messages.quitApplication).toBe(zh.quitApplication.replace('DeepSeek Harness', 'MoRanCode'))
+    expect(resolveDesktopLocale('zh').messages.quitApplication).toBe(zh.quitApplication)
     expect(resolveDesktopLocale('ja').messages.aboutProduct).toBe('MoRanCode Desktop')
-    expect(ja.aboutProduct).toBe('DeepSeek Harness')
+    expect(ja.aboutProduct).toBe('MoRanCode Desktop')
   })
 })
 

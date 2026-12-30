@@ -140,7 +140,7 @@ try {
     Dismiss $process $copy.INSTALLER_CHOOSE_PATH
     [void][InstallerCapture]::SendMessage($window, 0x28, $edit, [IntPtr]1)
     $driveRoot = [IO.Path]::GetPathRoot($installPath)
-    foreach ($invalidPath in @('C:\Windows\Harness Installer Test', $driveRoot, ($driveRoot + '\'), ($driveRoot + '\\'))) {
+    foreach ($invalidPath in @('C:\Windows\MoRanCode Installer Test', $driveRoot, ($driveRoot + '\'), ($driveRoot + '\\'))) {
         [void][InstallerCapture]::SendMessage($edit, 0xC, [IntPtr]::Zero, $invalidPath)
         [void][InstallerCapture]::PostMessage($edit, 0x100, [IntPtr]13, [IntPtr]::Zero)
         Dismiss $process $copy.INSTALLER_PATH_INVALID
@@ -156,6 +156,14 @@ try {
     $results.Add('completion-preserves-window-position')
     $results.Add('welcome-ready-before-first-show')
     $results.Add('successful-install-paints-100-before-finish')
+
+    $process = Start-Setup light
+    Click-Control $process $copy.INSTALLER_INSTALL
+    [void](Wait-Control $process $copy.INSTALLER_FINISH)
+    Click-Control $process ([string][char]0xD7)
+    if (-not $process.WaitForExit(10000) -or $process.ExitCode -ne 0) { throw 'Completion close did not exit successfully' }
+    if (Test-Path -LiteralPath (Join-Path $installPath 'launched.txt')) { throw 'Completion close launched the application' }
+    $results.Add('completion-close-exits-without-launch')
 
     $lockedFile = [IO.File]::Open($appPath, 'Open', 'Read', 'Read')
     try {

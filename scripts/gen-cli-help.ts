@@ -198,7 +198,7 @@ async function collectHelp(): Promise<HelpPage[]> {
   const profiles = Object.keys(PROFILE_TEMPLATES)
   // Aggregate callers allocate this leaf's children separately from the other running gates.
   const reader = prefetchHelp(async (args, signal) => {
-    // Each invocation boots against its own empty Harness and agents homes.
+    // Each invocation boots against its own empty MoRanCode and agents homes.
     const home = mkdtempSync(join(directory, 'invocation-'))
     const environment = {
       ...process.env,

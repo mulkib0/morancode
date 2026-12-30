@@ -9,6 +9,9 @@ import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
+import type {} from '@deepseek-ai/dsh-permission-presets'
+import type {} from '@deepseek-ai/dsh-sandbox-policy'
+import type {} from '@deepseek-ai/dsh-user-approval'
 import type {} from '@deepseek-ai/dsh-workspace'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type { AuthoringSessionOpened } from './model.ts'
@@ -46,5 +49,14 @@ export async function openAuthoringSession(ctx: Context, lessonsRoot: string, id
     throw new RemoteError('literacy/session-unavailable', `session "${sessionId}" is unavailable`, { sessionId, reason: resolved.error.code })
   }
   await presets.lock(resolved.agent, LESSON_AUTHORING_PRESET)
+  // 수업 제작 대화는 전체 권한(Full Access)에서도 작업 공간 쓰기(workspace-write) + 승인 요청(ask)을 상한으로 둔다.
+  const sandbox = ctx.get('sandboxPolicy')
+  sandbox?.setCeiling(resolved.agent.session, 'workspace-write')
+  const permissions = ctx.get('permissionPresets')
+  if (permissions?.names.includes('workspace-write')) {
+    permissions.set(resolved.agent.session, 'workspace-write')
+  } else if (sandbox !== undefined || ctx.get('approval') !== undefined) {
+    resolved.agent.session.append('approval/policy', { policy: 'ask' })
+  }
   return { sessionId, workspaceId: workspace.id }
 }

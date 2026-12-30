@@ -1,6 +1,6 @@
 /**
  * w9 활동 카드: 맡길 일 나누기(시안 `.who2`), 완료 기준과 계획(`critList(null)` → 계획 승인), 기준으로 확인(`critList([...])`).
- * 계획은 dsh 계획 모드(`/plan`, `exit_plan_mode` 승인)를 그대로 쓴다. 완료 기준 카드는 모델이 보는 카드라 계획에 기준이 들어간다.
+ * 계획은 MoRanCode 계획 모드(`/plan`, `exit_plan_mode` 승인)를 그대로 쓴다. 완료 기준 카드는 모델이 보는 카드라 계획에 기준이 들어간다.
  */
 
 import { useState, type ReactNode } from 'react'

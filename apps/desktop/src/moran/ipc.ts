@@ -8,6 +8,7 @@ export const MORAN_IPC = {
   reauthenticate: 'moran-desktop:reauthenticate',
   signIn: 'moran-desktop:sign-in',
   appVersion: 'moran-desktop:app-version',
+  flushStorage: 'moran-desktop:flush-storage',
 } as const
 
 /** 로그아웃·계정 전환·로그인 대화상자의 결과. `restarting`이면 곧 앱이 다시 시작된다. */

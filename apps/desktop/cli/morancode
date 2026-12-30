@@ -1,5 +1,5 @@
 #!/bin/sh
-# MoRan: cli/dsh와 같은 실행기. 실행 파일 이름만 MoRanCode Desktop이다(scripts/moran-app.mjs의 MORAN_MACOS_EXECUTABLE).
+# MoRan: 원본 dsh 실행기를 바탕으로 한 실행기. 실행 파일은 MoRanCode Desktop이다(scripts/moran-app.mjs의 MORAN_MACOS_EXECUTABLE).
 # MoRan: 플러그인 관리만 받는 진입점(src/moran/cli-entry.ts)을 띄운다.
 # Run the installed CLI without changing the invoking shell or working directory.
 set -e

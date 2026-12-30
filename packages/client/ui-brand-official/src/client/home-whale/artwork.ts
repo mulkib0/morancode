@@ -1,8 +1,8 @@
-/** Fixed artwork choices for the official home whale. */
+/** Fixed artwork choices for the official home decoration: the MoRan mark surfacing, joining into an M, and scattering. */
 
 /** Visual parameters shared by the dot and code fills. */
 export interface WhaleArtwork {
-  /** Maximum fill opacity, multiplied by each frame's water and highlight attenuation. */
+  /** Maximum fill opacity, multiplied by each cell's stored opacity and the playback fade. */
   activeOpacity: number
   /** Word size in CSS pixels. */
   fontSize: number
@@ -22,7 +22,7 @@ export const WHALE_ARTWORK: WhaleArtwork = {
     '// Everything is a plugin', 'ctx.plugin(Agent)', 'await agent.run()',
     'ctx.on("turn/end", next)', 'const tools = ctx.tools', 'await session.append(event)',
     'return next()', 'ctx.effect(() => dispose)', 'const { skills } = ctx',
-    'yield tool.result', 'type Context = Harness', 'MCP.connect()',
+    'yield tool.result', 'type Context = MoRanCode', 'MCP.connect()',
     'useSession()', 'const workspace = cwd', 'await runtime.start()', '// Creator Mode',
   ],
   frameRate: 24,

@@ -34,6 +34,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { AgentPresetLabel } from './AgentPresetLabel.tsx'
+import { CreatePluginButton } from './CreatePluginButton.tsx'
 import { CreatePluginMenuItem } from './CreatePluginMenuItem.tsx'
 import type { AgentPresetLabelInjected } from './AgentPresetLabel.tsx'
 import { AgentPresetSeat } from './AgentPresetSeat.tsx'
@@ -230,6 +231,7 @@ export function apply(ctx: ClientContext): void {
       creatorDraft = startCreatorDraft
       const chip = scope.slots.register({
         name: 'conversation.hero.agentPreset',
+        children: { 'conversation.hero.modeBanner': { kind: 'single', scope: 'root' } },
         locale: 'settings.agentPreset',
         inject: seatInjected,
       }, AgentPresetSeat)
@@ -258,6 +260,16 @@ export function apply(ctx: ClientContext): void {
         startCreatorDraft,
       }),
     }, CreatePluginMenuItem))
+    scope.slots.inject('plugins.toolbar.actions', () => scope.slots.register({
+      name: 'plugins.toolbar.actions',
+      id: 'create-plugin',
+      locale: 'settings.agentPreset',
+      inject: () => ({
+        hooks: { agentPresets: controller.store },
+        load: () => controller.load(),
+        startCreatorDraft,
+      }),
+    }, CreatePluginButton))
   })
 
   /** Capture the exact blank Session one Settings action may update. */

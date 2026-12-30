@@ -3,7 +3,7 @@
  * closure as a loopback registry, so a packaged test app can install them
  * before their release reaches npm.
  *
- * The run is a build/test utility, not a Harness application launcher: it
+ * The run is a build/test utility, not a MoRanCode application launcher: it
  * starts no agent and needs no credentials. It shares only the artifact
  * transport with the release path; packing, manifests, and validation stay with
  * the owners that already perform them.
@@ -79,7 +79,7 @@ function printSummary(options: {
   readonly source: ReturnType<typeof sourceEvidence>
 }): void {
   const roots = options.entries.flatMap(name => options.artifacts.filter(artifact => artifact.name === name))
-  process.stdout.write(`Source: ${options.source.commit}${options.source.dirty ? ' (dirty worktree)' : ''}, DSH ${options.source.dshVersion}\n`)
+  process.stdout.write(`Source: ${options.source.commit}${options.source.dirty ? ' (dirty worktree)' : ''}, runtime ${options.source.dshVersion}\n`)
   process.stdout.write(`Artifacts: ${options.directory}\n`)
   process.stdout.write(`Registry: ${options.url}\n`)
   process.stdout.write(`Packages (${String(options.artifacts.length)} archives served):\n`)

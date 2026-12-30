@@ -1,4 +1,4 @@
-/** Valid large PNG admission through Loader, Harness tool rendering, disk attachments and a real Node PTC process. */
+/** Valid large PNG admission through Loader, MoRanCode tool rendering, disk attachments and a real Node PTC process. */
 import * as PtcToolExecutor from '@deepseek-ai/dsh-tool-executor-ptc'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

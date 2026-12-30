@@ -1,0 +1,80 @@
+/* 수업 목차는 실제 사이드바의 크기·테마 설정을 따른다. */
+.side,
+.sideStart {
+  --tut-accent: var(--dsw-alias-state-business-primary);
+  --tut-good: var(--dsw-alias-state-success-primary);
+  --tut-line: var(--dsw-alias-border-l2);
+}
+
+/* ---- 사이드바 ---- */
+.side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  margin: 18px 1px 0;
+  padding: 16px 0 0;
+  border-top: 0.5px solid var(--tut-line);
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.sideStart {
+  flex: none;
+  margin: 14px 1px 0;
+  padding: 12px 0 0;
+  border-top: 0.5px solid var(--tut-line);
+}
+
+.sideStart button {
+  height: auto;
+  min-height: 36px;
+  gap: 6px;
+  padding: 6px;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.sideMeter {
+  display: flex;
+  gap: 4px;
+  margin: 10px 10px 10px;
+}
+
+.sideMeter i {
+  flex: 1;
+  height: 4px;
+  border-radius: var(--dsw-radius-xs);
+  background: var(--dsw-alias-border-l2);
+}
+
+.sideMeter i[data-here] {
+  background: var(--tut-accent);
+}
+
+.sideMeter i[data-passed] {
+  background: var(--tut-good);
+}
+
+.sideChapter.sideChapter {
+  height: auto;
+  min-height: 36px;
+  padding-block: 6px;
+}
+
+.sideText {
+  display: grid;
+  min-width: 0;
+}
+
+.sideText span,
+.sideText small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sideText small {
+  color: var(--tut-accent);
+  font-size: 12px;
+}

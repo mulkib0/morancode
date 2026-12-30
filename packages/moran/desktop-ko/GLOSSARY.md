@@ -25,7 +25,7 @@
 ## 제품 이름
 
 - 제품을 가리키는 "DeepSeek Harness", "DSH", "Harness"는 "MoRanCode"로 옮긴다. 예: "Upgrade Harness" → "MoRanCode를 업데이트하세요".
-- 화면 문구에 `dsh`, "DSH", "Harness"를 쓰지 않는다. 터미널 명령은 `morancode`로 쓴다(`dsh plugin add` → `morancode plugin add`). 스킬 이름(`dsh-doc`)과 환경 변수(`$DSH_HOME`)는 이름 대신 하는 일로 옮긴다(제품 문서 스킬).
+- 화면 문구에 `dsh`, "DSH", "Harness"를 쓰지 않는다. 터미널 명령은 `morancode`로 쓴다(`dsh plugin add` → `morancode plugin add`). 스킬 이름(`dsh-doc`)과 환경 변수(`$DSH_HOME`)는 이름 대신 하는 일로 옮긴다(제품 문서 스킬). 위 "그대로 둔다"의 코드 조각·명령·경로라도 `dsh`가 들면 이 절이 앞선다. 남겨도 되는 것은 바꾸면 동작이 달라지는 식별자(저장 키 `dsh.*`, 패키지 이름 `@deepseek-ai/dsh-*`)뿐이고, 그것도 아래 예외 목록에 올린다.
 - "DeepSeek"도 쓰지 않는다. 레이어가 끈 화면의 문구와 바꿀 수 없는 저장 키 식별자만 `scripts/checks.ts`의 `PRODUCT_NAME_EXEMPT`에 까닭과 함께 두고, 나머지가 나오면 `validate.ts`가 실패한다.
 - "공동체", "커뮤니티"를 쓰지 않는다.
 

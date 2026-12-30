@@ -8,23 +8,27 @@
 
 /**
  * Leaf directory name of the first-use Workspace under
- * `<Documents>/deepseek-harness`. Language-neutral, so one installation keeps
+ * `<Documents>/MoRanCode`. Language-neutral, so one installation keeps
  * one on-disk path across language switches. The registry derives the initial
- * title from this same segment, which is the title
+ * title from this same segment, which is a title
  * {@link workspaceDisplayTitle} recognizes as automatic.
  */
-export const DEFAULT_WORKSPACE_DIRECTORY = 'default-workspace'
+export const DEFAULT_WORKSPACE_DIRECTORY = 'my-workspace'
+
+/** Automatic first-use titles: the current directory name and the one releases through 1.0.107 created. */
+const AUTOMATIC_TITLES: readonly string[] = [DEFAULT_WORKSPACE_DIRECTORY, 'default-workspace']
 
 /**
- * The text one Workspace is labeled with. A Workspace still carrying the
- * automatic first-use title reads as the caller's localized default name; every
- * other title reads verbatim in every language. A title the user typed as
- * exactly {@link DEFAULT_WORKSPACE_DIRECTORY} is labeled as the default too;
- * nothing else depends on the distinction.
- * @param title - stored Workspace title.
+ * The text one Workspace is labeled with. The default Workspace reads as the
+ * caller's localized default name while it still carries an automatic
+ * first-use title; every other title reads verbatim in every language,
+ * including that of an ordinary folder that happens to share the name.
+ * @param workspace - stored Workspace title and whether the registry records it as the default.
  * @param localizedDefault - the default Workspace name in the active language.
  * @returns the title to display.
  */
-export function workspaceDisplayTitle(title: string, localizedDefault: string): string {
-  return title === DEFAULT_WORKSPACE_DIRECTORY ? localizedDefault : title
+export function workspaceDisplayTitle(
+  workspace: { readonly title: string; readonly isDefault?: true }, localizedDefault: string,
+): string {
+  return workspace.isDefault === true && AUTOMATIC_TITLES.includes(workspace.title) ? localizedDefault : workspace.title
 }

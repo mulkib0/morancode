@@ -3,6 +3,7 @@
 export type {
   TeamMemberPhase,
   TeamProjection,
+  TeamPostRef,
   TeamTaskId,
   TeamTaskStatus,
   TeamTaskView,

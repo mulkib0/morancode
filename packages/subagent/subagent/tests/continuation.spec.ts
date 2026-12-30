@@ -804,6 +804,9 @@ describe('SubagentRuntime.startActivation', () => {
     const { ctx, root } = await setup([textResponse('first')])
     const routeless = await ctx.agentLoop.create(SessionId('routeless-resume'), {})
     const started = await ctx.subagents.startActivation({ ...startSpec(routeless), delivery: 'parent' })
+    const initial = ctx.agents.get(started.childId)!
+    await initial.whenIdle()
+    initial.inbox.clear()
     await waitNoActivation(ctx, started.childId)
     // End the first lifecycle so its write leases release before the fresh
     // context re-creates the parent identity and cold-resumes the child.
@@ -995,6 +998,9 @@ describe('continuable image Queue prompts', () => {
     const { ctx } = await setup([])
     const routeless = await ctx.agentLoop.create(SessionId('routeless-image'), {})
     const started = await ctx.subagents.startActivation({ ...startSpec(routeless), delivery: 'parent' })
+    const initial = ctx.agents.get(started.childId)!
+    await initial.whenIdle()
+    initial.inbox.clear()
     await waitNoActivation(ctx, started.childId)
     const resolve = vi.spyOn(ctx.llm, 'resolveModelInfo')
 
@@ -3127,6 +3133,25 @@ describe('continuable settlement delivery', () => {
     )
   })
 
+  it('tells the parent which failure ended the child turn', async () => {
+    const rateLimited: StreamChunk[] = [{
+      type: 'finish',
+      reason: { kind: 'error', failure: { message: 'raw provider body', code: 'RATE_LIMIT', status: 429 } },
+    }]
+    const { ctx, parent } = await setup([rateLimited, textResponse('parent ack')])
+    const started = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'parent' })
+    await waitNoActivation(ctx, started.childId)
+
+    await vi.waitFor(() => { expect(settlementNotices(parent)).toHaveLength(1) })
+    await expect(started.result).resolves.toEqual({
+      output: [], stopReason: 'error', diagnostic: 'Subagent failure (code: RATE_LIMIT; HTTP status: 429)',
+    })
+    expect(settlementNotices(parent)[0]!.text).toBe(
+      `Background subagent ${started.name} failed before it finished.\nIt left no closing message.\n`
+      + 'Subagent failure (code: RATE_LIMIT; HTTP status: 429)',
+    )
+  })
+
   it('tells the parent a policy-rejected delivery was declined, not finished', async () => {
     const { ctx, parent } = await setup([textResponse('parent ack')])
     // A pre-step rejection on the child — a UserPromptSubmit deny, a policy
@@ -3145,7 +3170,7 @@ describe('continuable settlement delivery', () => {
     )
   })
 
-  it('reports a turn that failed before reaching its first step', async () => {
+  it('keeps input from a failed pre-step parked until the caller clears it', async () => {
     const releaseFirst = Promise.withResolvers<undefined>()
     const adapter = new GatedAdapter([
       { chunks: textResponse('the answer'), gate: releaseFirst.promise },
@@ -3162,16 +3187,23 @@ describe('continuable settlement delivery', () => {
 
     const started = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'parent' })
     await queuePrompt(ctx, started.childId, message('second task'))
+    const liveChild = ctx.agents.get(started.childId)!
     releaseFirst.resolve(undefined)
+    await liveChild.whenIdle()
+    await passSettlementCheck(ctx, started.childId)
+    const [queued] = liveChild.inbox.nextTurn
+    expect(queued?.content).toEqual(message('second task'))
+    expect(ctx.agents.get(started.childId)).toBe(liveChild)
+    expect(settlementNotices(parent)).toHaveLength(0)
+    expect(liveChild.inbox.remove(queued!.id)).toBe(true)
     await waitNoActivation(ctx, started.childId)
 
     await vi.waitFor(() => { expect(settlementNotices(parent)).toHaveLength(1) })
-    // The parent must not be told the child finished: the delivery it is still
-    // waiting on was claimed out of the inbox and then swallowed by the failure.
     const child = await loadStoredSession(ctx.sessionPersistence, started.childId)
     expect(hasUserText(child.events, 'second task')).toBe(false)
     expect(settlementNotices(parent)[0]!.text).toBe(
-      `Background subagent ${started.name} failed before it finished.\nIts closing message:\nthe answer`,
+      `Background subagent ${started.name} failed before it finished.\nIts closing message:\nthe answer\n`
+      + 'Subagent failure (code: UNKNOWN)',
     )
   })
 
@@ -3210,6 +3242,27 @@ describe('continuable settlement delivery', () => {
     )
   })
 
+  it('tells the parent that the user stopped the child', async () => {
+    const release = Promise.withResolvers<undefined>()
+    const adapter = new GatedAdapter([
+      { chunks: textResponse('working'), gate: release.promise },
+      { chunks: textResponse('parent ack') },
+    ])
+    const { ctx, parent } = await setupWith(adapter)
+    const started = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'parent' })
+    await vi.waitFor(() => { expect(adapter.requests).toHaveLength(1) })
+
+    ctx.subagents.interrupt(started.childId, { kind: 'user' })
+    release.resolve(undefined)
+    await waitNoActivation(ctx, started.childId)
+
+    await vi.waitFor(() => { expect(settlementNotices(parent)).toHaveLength(1) })
+    expect(settlementNotices(parent)[0]!.text).toBe(
+      `Background subagent ${started.name} was stopped before it finished.\nIt left no closing message.\n`
+      + 'The user stopped this subagent.',
+    )
+  })
+
   it('reports a child stopped before it ever reached the model as stopped', async () => {
     const releaseCheckpoint = Promise.withResolvers<undefined>()
     const atCheckpoint = Promise.withResolvers<undefined>()
@@ -3236,7 +3289,7 @@ describe('continuable settlement delivery', () => {
     )
   })
 
-  it('reports a child an ancestor interrupted before its first step as stopped', async () => {
+  it('keeps an ancestor-stopped child resident while its first input is queued', async () => {
     const atCheckpoint = Promise.withResolvers<undefined>()
     const releaseCheckpoint = Promise.withResolvers<undefined>()
     const adapter = new GatedAdapter([{ chunks: textResponse('parent ack') }])
@@ -3253,7 +3306,14 @@ describe('continuable settlement delivery', () => {
     // The shipped interrupt path: nothing about it runs inside this manager, so
     // no pre-cancel sample could see it — the child's own log has to say so.
     ctx.subagents.interrupt(started.childId, { kind: 'ancestor', agent: parent })
+    const child = ctx.agents.get(started.childId)!
     releaseCheckpoint.resolve(undefined)
+    await child.whenIdle()
+    await passSettlementCheck(ctx, started.childId)
+    expect(child.inbox.nextTurn).toHaveLength(1)
+    expect(ctx.agents.get(started.childId)).toBe(child)
+    expect(settlementNotices(parent)).toHaveLength(0)
+    child.inbox.clear()
     await waitNoActivation(ctx, started.childId)
 
     await vi.waitFor(() => { expect(settlementNotices(parent)).toHaveLength(1) })

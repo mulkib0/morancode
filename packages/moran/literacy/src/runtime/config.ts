@@ -13,7 +13,7 @@ export interface RuntimeConfig {
   modelProvider?: string
   /**
    * 학교가 고른 모델 목록. 수업의 `scope.yml` `model`은 이 안에 있어야 대화를 연다.
-   * 비우거나 빈 목록이면 모델 선택기에 올리는 MoRan 별칭(`ultrafast`, `basic`, `deep`, `superdeep`; desktop-models `PICKER_ALIASES`).
+   * 비우거나 빈 목록이면 모델 선택기에 올리는 MoRan 별칭(`ultrafast`, `superfast`, `basic`, `deep`, `superdeep`; desktop-models `PICKER_ALIASES`).
    */
   allowedModels?: string[]
   /** 수업 프리셋 범위 플러그인의 Loader 이름. 비우면 `@morancode/literacy/lesson-scope`. 시험 조립은 파일 URL을 준다. */
@@ -31,7 +31,7 @@ export const RuntimeConfig: z<RuntimeConfig> = z.object({
 })
 
 /** 모델 선택기에 올리는 MoRan 별칭(desktop-models `PICKER_ALIASES`와 같은 목록). */
-const DEFAULT_ALLOWED_MODELS: readonly string[] = ['ultrafast', 'basic', 'deep', 'superdeep']
+const DEFAULT_ALLOWED_MODELS: readonly string[] = ['ultrafast', 'superfast', 'basic', 'deep', 'superdeep']
 
 /**
  * 비운 칸의 기본값을 정한다.

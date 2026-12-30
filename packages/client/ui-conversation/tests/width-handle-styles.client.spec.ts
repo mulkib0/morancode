@@ -33,4 +33,20 @@ describe('conversation width handle styles', () => {
     expect(rule(conversationCss, '.widthHandle')).toMatch(/z-index:\s*0;/)
     expect(conversationCss).not.toMatch(/\.widthHandle\[[^\]]*\][^{]*\{[^}]*z-index/s)
   })
+
+  it('keeps the continuously varying width inputs on the body and publishes a resolved width to descendants', () => {
+    // Registered without inheritance: a resize that changes them every frame does not restyle the transcript.
+    const registered = Object.fromEntries([...conversationCss.matchAll(/@property\s+(--[\w-]+)\s*\{([^{}]*)\}/g)]
+      .map((match): [string, string] => [match[1] ?? '', (match[2] ?? '').replace(/\s+/g, ' ').trim()]))
+    expect(registered).toEqual({
+      '--dsh-conversation-column-width': "syntax: '<length>'; inherits: false; initial-value: 0px;",
+      '--dsh-chat-user-width': "syntax: '*'; inherits: false;",
+      '--dsh-chat-content-width-resolved': "syntax: '<length>'; inherits: false; initial-value: 0px;",
+    })
+    const body = rule(conversationCss, '.body').replace(/\s+/g, ' ')
+    expect(body).toContain(
+      '--dsh-chat-content-width-resolved: var( --dsh-chat-user-width, clamp(680px, calc(var(--dsh-conversation-column-width) * 0.64), 920px) );',
+    )
+    expect(body).toContain('--dsh-chat-content-width: var(--dsh-chat-content-width-resolved);')
+  })
 })

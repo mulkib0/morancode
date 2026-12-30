@@ -4,11 +4,13 @@
  * @module @morancode/literacy/authoring
  */
 
+import { existsSync, realpathSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
+import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import type {} from '@deepseek-ai/dsh-skill'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { parse as parseYaml } from 'yaml'
@@ -67,6 +69,39 @@ export function parseSkillFile(raw: string, path: string): { readonly descriptio
   return { description, content: raw.slice(head[0].length).trim() }
 }
 
+/** 아직 생성되지 않은 하위 경로를 포함해 가장 가까운 실존 조상의 `realpath`로 정규화한다. */
+function canonicalizePath(targetPath: string): string {
+  const abs = resolve(targetPath)
+  const tail: string[] = []
+  let cursor = abs
+  while (!existsSync(cursor)) {
+    const parent = dirname(cursor)
+    if (parent === cursor) return abs
+    tail.unshift(cursor.slice(parent.length).replace(/^[/\\]+/u, ''))
+    cursor = parent
+  }
+  try {
+    return join(realpathSync(cursor), ...tail)
+  } catch {
+    return abs
+  }
+}
+
+function isInsideRoot(root: string, candidate: string): boolean {
+  const canonicalRoot = canonicalizePath(root)
+  const canonicalCandidate = canonicalizePath(candidate)
+  const rel = relative(canonicalRoot, canonicalCandidate)
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+}
+
+function authoringTargetPath(args: unknown): string | undefined {
+  if (typeof args !== 'object' || args === null) return undefined
+  const record = args as { file_path?: unknown; path?: unknown }
+  if (typeof record.file_path === 'string' && record.file_path.trim() !== '') return record.file_path.trim()
+  if (typeof record.path === 'string' && record.path.trim() !== '') return record.path.trim()
+  return undefined
+}
+
 /**
  * 스킬과 도구를 등록한다. 스킬 파일을 읽지 못하면 불러오기가 실패한다.
  * @param ctx - 프리셋 층의 플러그인 컨텍스트.
@@ -85,4 +120,22 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     invocation: { modelInvocable: true, userInvocable: false },
   })
   for (const tool of AUTHORING_TOOLS) ctx.tools.register(tool)
+  // 수업 제작 프리셋에서는 쓰기·수정 도구가 현재 수업 작업 폴더 바깥(또는 심볼릭 링크 우회 경로)을 건드리지 못하게 막는다.
+  if (typeof ctx.tools.guard === 'function') {
+    ctx.tools.guard((exec) => {
+      if (exec.name !== 'write' && exec.name !== 'edit') return undefined
+      const target = authoringTargetPath(exec.arguments)
+      if (target === undefined) return undefined
+      const sandbox = exec.agent?.ctx.get('sandboxPolicy')
+      const workspaceRoot = exec.agent === undefined
+        ? undefined
+        : (sandbox?.resolve({ session: exec.agent.session }).workspaceRoot ?? exec.agent.session.header.cwd)
+      if (workspaceRoot === undefined) return undefined
+      const resolvedTarget = isAbsolute(target) ? target : resolve(workspaceRoot, target)
+      if (!isInsideRoot(workspaceRoot, resolvedTarget)) {
+        return `lesson authoring can only write or edit files inside the lesson folder (${workspaceRoot})`
+      }
+      return undefined
+    })
+  }
 }

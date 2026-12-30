@@ -1,6 +1,6 @@
 /** 언어팩 사전에 upstream 제품 이름(dsh, Harness, DeepSeek)이 남지 않았는지. */
 import { describe, expect, it } from 'vitest'
-import { PRODUCT_NAME_EXEMPT, hasProductName } from '../scripts/checks.ts'
+import { PRODUCT_NAME_EXEMPT, englishIsFine, hasProductName } from '../scripts/checks.ts'
 import { koDictionaries } from '../src/client/dicts/index.ts'
 
 describe('hasProductName', () => {
@@ -12,6 +12,11 @@ describe('hasProductName', () => {
     expect(hasProductName('pluginManager', 'installGuideIdHint', 'morancode plugin add')).toBe(false)
     expect(hasProductName('shortcuts', 'web-document', 'dsh.keybindings.v1')).toBe(false)
     expect(hasProductName('shortcuts', 'other', 'dsh.keybindings.v1')).toBe(true)
+  })
+
+  it('does not pass an untranslated dsh command as fine English', () => {
+    expect(englishIsFine('dsh')).toBe(false)
+    expect(englishIsFine('MoRanCode')).toBe(true)
   })
 })
 

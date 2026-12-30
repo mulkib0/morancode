@@ -1,5 +1,5 @@
 /**
- * OpenAI 호환 chat completions SSE → DSH `StreamChunk`.
+ * OpenAI 호환 chat completions SSE → MoRanCode `StreamChunk`.
  * 글·추론(`reasoning_content` 또는 `reasoning`)·도구 호출 조각·사용량·끝난 까닭을 옮긴다.
  * @module @morancode/desktop-models/stream
  */
@@ -67,9 +67,9 @@ function count(value: unknown): number | undefined {
 }
 
 /**
- * OpenAI 사용량 → DSH 사용량. 캐시 읽기는 `prompt_tokens`에서 빼 따로 센다(서로 겹치지 않게).
+ * OpenAI 사용량 → MoRanCode 사용량. 캐시 읽기는 `prompt_tokens`에서 빼 따로 센다(서로 겹치지 않게).
  * @param usage - 응답 `usage`.
- * @returns DSH 사용량.
+ * @returns MoRanCode 사용량.
  */
 export function mapUsage(usage: WireUsage): TokenUsage {
   const prompt = count(usage.prompt_tokens) ?? 0
@@ -92,12 +92,12 @@ type OpenBlock =
   | { index: number; kind: 'tool-call'; id: string; name: string; arguments: string }
 
 /**
- * 게이트웨이 SSE를 DSH 청크로 바꾼다. 글과 추론은 종류가 바뀔 때 블록을 닫고, 도구 호출은 `tool_calls[].index`마다
+ * 게이트웨이 SSE를 MoRanCode 청크로 바꾼다. 글과 추론은 종류가 바뀔 때 블록을 닫고, 도구 호출은 `tool_calls[].index`마다
  * 블록 하나를 연다. 끝에는 `usage`(받았으면) 다음 `finish`를 낸다.
  * @param data - {@link sseData}의 `data` 글.
  * @param token - 이번 요청의 토큰(스트림 안 오류 글에서 지운다).
  * @returns 청크.
- * @throws {LlmError} 스트림 안 오류(`gatewayError`), 깨진 JSON(`MALFORMED_RESPONSE`), 끝 없이 닫힘(`STREAM_CLOSED`).
+ * @throws {LlmError} 스트림 안 오류(`gatewayError`), 깨진 JSON(`MALFORMED_RESPONSE`), 깨진 도구 인자(`INVALID_TOOL_ARGUMENTS`), 끝 없이 닫힘(`STREAM_CLOSED`).
  */
 export async function* toStreamChunks(data: AsyncIterable<string>, token: string): AsyncGenerator<StreamChunk> {
   let nextIndex = 0
@@ -176,11 +176,18 @@ export async function* toStreamChunks(data: AsyncIterable<string>, token: string
   yield* closeCurrent()
   for (const open of [...tools.values()].sort((a, b) => a.index - b.index)) {
     let args = open.arguments.trim() === '' ? '{}' : open.arguments
+    let valid = false
     try {
-      JSON.parse(args)
+      const parsed: unknown = JSON.parse(args)
+      valid = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
     } catch {
+      // 깨진 JSON은 아래에서 `valid === false`로 함께 처리한다.
+    }
+    if (!valid) {
       // 길이 제한으로 잘린 인자는 조립기가 버린다. 그 밖의 깨진 인자는 재시도한다.
-      if (finishReason !== 'length') throw new LlmError(`Tool call "${open.name}" has malformed JSON arguments`, 'MALFORMED_RESPONSE')
+      if (finishReason !== 'length') {
+        throw new LlmError(`Tool call "${open.name}" has malformed JSON arguments`, 'INVALID_TOOL_ARGUMENTS')
+      }
       args = open.arguments
     }
     const block: ContentBlock = { type: 'tool-call', id: ToolCallId(open.id), name: open.name, arguments: args }

@@ -312,6 +312,27 @@ describe('connection client apply', () => {
     }
   })
 
+  it('keeps connecting while the browser reports offline when recovery does not follow the browser network', async () => {
+    vi.useFakeTimers()
+    const browser = new BrowserNetworkProbe()
+    browser.navigator.onLine = false
+    vi.stubGlobal('window', browser)
+    vi.stubGlobal('__DSH_CONNECTION_RECOVERY__', { followBrowserNetwork: false })
+    ;(globalThis as Win).location = { hostname: 'export.example' }
+    const handle = await mount()
+    const probe = installGeneration(handle)
+    const loop = handle.start({})
+    try {
+      await vi.advanceTimersByTimeAsync(0)
+      expect(handle.state.getSnapshot()).toBe('connected')
+      browser.setOnline(false)
+      expect(handle.state.getSnapshot()).toBe('connected')
+    } finally {
+      loop.stop()
+      probe.end()
+    }
+  })
+
   it('does not announce a generation synchronously stopped by a generation subscriber', async () => {
     ;(globalThis as Win).location = { hostname: 'localhost' }
     const handle = await mount()

@@ -266,7 +266,15 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
+  scrollbar-width: thin;
   container-type: size;
+}
+
+/* With a `sidebar.extra` section the tree keeps at most 36% of the region and the section takes the rest, so neither
+   hides the other and each scrolls on its own. Without one nothing changes. */
+.workspaces:has(> [data-slot='sidebar.extra'] > *) > [data-slot='sidebar.workspaces'] > * {
+  max-height: 36cqh;
 }
 
 .statusRow {

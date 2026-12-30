@@ -1,7 +1,7 @@
 /**
  * 셸 사전의 터미널 명령 관리 문구(`cliCommand*`)에서 명령 이름 `dsh`를 `morancode`로 바꾼다.
- * 사전 본문(upstream 여덟 언어와 `desktop-ko`가 생성하는 ko)은 고치지 않고 `locale.ts`가 사전을 묶을 때 한 번 부른다.
- * 다른 키의 소문자 `dsh`(식별자)는 그대로 둔다.
+ * `locale.ts`의 사전 본문은 이미 `morancode`로 적혀 있다. 번역 원문에 남은 `dsh`를 바꿔 ko 사전을 쓰도록
+ * 생성기 `packages/moran/desktop-ko/scripts/shell.ts`가 부른다. 다른 키의 소문자 `dsh`(식별자)는 그대로 둔다.
  */
 
 import { MORAN_COMMAND_NAME } from './command-name.ts'

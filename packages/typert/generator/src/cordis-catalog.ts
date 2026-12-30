@@ -118,7 +118,7 @@ export interface CordisCatalogPolicy {
   readonly typeLinkExemptions: Readonly<Record<string, string>>
   /** Framework Services included in the model-facing runtime catalog but not the harness documentation partition. */
   readonly runtimeServices?: readonly ServiceEntry[]
-  /** Harness Services omitted from the model-facing runtime catalog because dynamic Plugins must not call them. */
+  /** MoRanCode Services omitted from the model-facing runtime catalog because dynamic Plugins must not call them. */
   readonly runtimeServiceExclusions?: ReadonlySet<string>
   /** Manually curated framework events inherited by every plugin. */
   readonly inheritedEvents: readonly InheritedEntry[]

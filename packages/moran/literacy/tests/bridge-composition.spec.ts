@@ -185,6 +185,14 @@ it('refuses an installed version that differs from the class session, leaves tes
   const digest = await bridge.startClassLesson({ deploymentId, lessonId: LESSON, clientSessionId: 'desk-4', digest: 'not-the-copy' }).catch((error: unknown) => error)
   expect(remoteErrorOf(digest)).toMatchObject({ code: 'literacy/lesson-digest-mismatch' })
 
+  // 클라이언트가 digest를 생략해도 로컬 scope.yml 변조를 서버 배포본 다이제스트와 대조해 거절한다.
+  const scopePath = join(booted.studentRoot, L1_ID, 'scope.yml')
+  const originalScope = await readFile(scopePath, 'utf8')
+  await writeFile(scopePath, originalScope.replace('run-commands: false', 'run-commands: true'))
+  const tampered = await bridge.startClassLesson({ deploymentId, lessonId: LESSON, clientSessionId: 'desk-tampered' }).catch((error: unknown) => error)
+  expect(remoteErrorOf(tampered)).toMatchObject({ code: 'literacy/lesson-digest-mismatch' })
+  await writeFile(scopePath, originalScope)
+
   // 읽을 수 없는 묶기 기록은 경고로 남기고 그 대화를 묶지 않는다.
   const links = join(booted.studentRoot, '.class-sessions')
   await mkdir(links, { recursive: true })

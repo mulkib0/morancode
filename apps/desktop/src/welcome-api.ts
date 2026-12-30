@@ -156,13 +156,9 @@ export interface MoranWelcomeMessages {
   readonly trainingStart: string
   /** 그 단추 아래 도움말. */
   readonly trainingHelp: string
-  /** 코드 입력 화면 제목. */
+  /** 코드 입력 화면 제목이자 입력 칸의 이름. */
   readonly trainingTitle: string
-  /** 코드 입력 화면 본문. */
-  readonly trainingBody: string
-  /** 입력 칸 라벨. */
-  readonly trainingCodeLabel: string
-  /** 입력 칸이 비었을 때 보이는 코드 꼴(`ABC-123`). */
+  /** 빈 입력 칸의 코드 꼴(`ABC-123`). 칸이 투명해 화면 낭독기에만 들린다. */
   readonly trainingPlaceholder: string
   /** 코드를 내는 단추. */
   readonly trainingSubmit: string

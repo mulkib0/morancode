@@ -9,6 +9,7 @@ import { isDesktopUpdateChannel } from './settings-file.ts'
 import type { ProductEventMap } from '@deepseek-ai/dsh-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { access, readFile, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -74,6 +75,7 @@ import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
 // MoRan: Host 앞 MoRan 로그인, 계정 동작, 새 버전 알림, About 표기(src/moran/).
 import { ensureMoranAccount, moranAccountInfo, moranLocalMode } from './moran/startup.ts'
+import { moranDocumentsEnvironment } from './moran/documents.ts'
 import { moranHostEnvironment } from './moran/local-start.ts'
 import { moranHasUpdateFeed } from './moran/auto-update.ts'
 import { moranSkipAccountWatch } from './moran/host-account.ts'
@@ -153,7 +155,7 @@ async function waitForOperationReports(): Promise<void> {
     const exited = await Promise.race([job.then(() => true), new Promise<false>((resolve) => {
       timer = setTimeout(() => { resolve(false) }, 500)
     })])
-    if (!exited) console.error('dsh desktop: operation report Worker has not exited; continuing shutdown')
+    if (!exited) console.error('MoRanCode desktop: operation report Worker has not exited; continuing shutdown')
   } finally { clearTimeout(timer) }
 }
 
@@ -234,7 +236,7 @@ function runtimeResources(): RuntimeResources {
 function developmentPrimaryRuntime(): string {
   const directory = process.env.DSH_DESKTOP_PRIMARY_RUNTIME_DIR
   if (directory === undefined || directory === '') {
-    throw new Error('dsh desktop: DSH_DESKTOP_PRIMARY_RUNTIME_DIR is required for an unpackaged launch')
+    throw new Error('MoRanCode desktop: DSH_DESKTOP_PRIMARY_RUNTIME_DIR is required for an unpackaged launch')
   }
   return directory
 }
@@ -244,7 +246,7 @@ function developmentHostInspectPort(enabled: boolean): number | undefined {
   if (!enabled || configured === undefined || configured === '') return undefined
   const port = Number(configured)
   if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) {
-    throw new Error('dsh desktop: DSH_DESKTOP_HOST_INSPECT_PORT must be an integer from 1 through 65535')
+    throw new Error('MoRanCode desktop: DSH_DESKTOP_HOST_INSPECT_PORT must be an integer from 1 through 65535')
   }
   return port
 }
@@ -300,6 +302,9 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
       // 'followWindow' washes the sidebar out behind an unfocused window.
       visualEffectState: 'active' as const,
       backgroundColor: '#00000000',
+      // A click on an inactive window also reaches the page, so one click
+      // both activates the window and performs the clicked action.
+      acceptFirstMouse: true,
     } : {}),
     webPreferences: {
       preload,
@@ -312,7 +317,10 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
     },
   })
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (['http:', 'https:'].includes(new URL(url).protocol)) void shell.openExternal(url)
+    const parsed = URL.parse(url)
+    if (parsed !== null && ['http:', 'https:'].includes(parsed.protocol) && parsed.username === '' && parsed.password === '') {
+      void shell.openExternal(parsed.href).catch(() => undefined)
+    }
     return { action: 'deny' }
   })
   if (process.platform === 'darwin' || process.platform === 'win32') {
@@ -384,12 +392,19 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
     }
   })
   window.webContents.on('will-navigate', (event, url) => {
-    const destination = new URL(url)
-    const current = new URL(window.webContents.getURL())
-    if (destination.protocol !== `${SCHEME}:`
-      && !(destination.protocol === 'http:' && destination.origin === current.origin)) {
+    const destination = URL.parse(url)
+    if (destination === null) {
       event.preventDefault()
-      if (['http:', 'https:'].includes(destination.protocol)) void shell.openExternal(url)
+      return
+    }
+    const current = URL.parse(window.webContents.getURL())
+    const isInternalApp = destination.protocol === `${SCHEME}:` && destination.hostname === 'app'
+    const isSameOriginHttp = current !== null && destination.protocol === 'http:' && destination.origin === current.origin
+    if (!isInternalApp && !isSameOriginHttp) {
+      event.preventDefault()
+      if (['http:', 'https:'].includes(destination.protocol) && destination.username === '' && destination.password === '') {
+        void shell.openExternal(destination.href).catch(() => undefined)
+      }
     }
   })
   return window
@@ -535,7 +550,7 @@ async function main(): Promise<void> {
     assertDesktopSender(event, ['app'])
     if (mainWindow === undefined || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents
       || event.senderFrame === null || event.senderFrame !== mainWindow.webContents.mainFrame) {
-      throw new Error('dsh desktop: rejected IPC from an unowned renderer')
+      throw new Error('MoRanCode desktop: rejected IPC from an unowned renderer')
     }
     return mainWindow
   }
@@ -561,7 +576,11 @@ async function main(): Promise<void> {
     const hostInspectPort = developmentHostInspectPort(development)
     const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject,
       // MoRan: 로그인 없이 연 실행이면 Host에 MORAN_DESKTOP_LOCAL=1을 넘기고, 아니면 뺀다(src/moran/local-start.ts).
-      hostInspectPort, { ...moranHostEnvironment(hostEnvironment, moranLocalMode()), DSH_CLIENT_VERSION: desktopClientVersion() },
+      // 문서 폴더는 OS가 알려 준 자리를 넘겨 기본 작업 폴더와 수업 폴더가 같은 곳에 모이게 한다(src/moran/documents.ts).
+      hostInspectPort, {
+        ...moranDocumentsEnvironment(moranHostEnvironment(hostEnvironment, moranLocalMode(), undefined, moranAccountInfo()?.role), () => app.getPath('documents'), homedir()),
+        DSH_CLIENT_VERSION: desktopClientVersion(),
+      },
       onFailure,
       primaryRuntime,
       resources, (next) => { platformView.setSession(next) }, (record) => {
@@ -857,9 +876,9 @@ async function main(): Promise<void> {
   ipcMain.handle(DESKTOP_IPC.bootFailed, (event, message: unknown) => {
     assertDesktopSender(event, ['app'])
     if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {
-      throw new Error('dsh desktop: rejected startup failure from a non-primary frame')
+      throw new Error('MoRanCode desktop: rejected startup failure from a non-primary frame')
     }
-    if (typeof message !== 'string') throw new Error('dsh desktop: startup failure must be text')
+    if (typeof message !== 'string') throw new Error('MoRanCode desktop: startup failure must be text')
     reportFatal(new Error(message), 'web-boot')
   })
 

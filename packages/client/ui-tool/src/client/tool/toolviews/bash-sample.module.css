@@ -129,7 +129,7 @@
    the fourth copy of the glyph rule, with DisclosureRow, MessageItem
    .compactionLeading, and MessageIconActions); migrating the bash row onto
    the shared DisclosureRow would collapse them to one. */
-.leading svg:not([data-state]) {
+.leading svg {
   width: calc(14px + var(--dsh-content-font-delta, 0px));
   height: calc(14px + var(--dsh-content-font-delta, 0px));
 }

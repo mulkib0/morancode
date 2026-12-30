@@ -1,9 +1,9 @@
 /**
- * pi-ai assistant event translation into the Harness streaming protocol.
+ * pi-ai assistant event translation into the MoRanCode streaming protocol.
  *
- * pi-ai tool-call arguments are parsed objects while the Harness keeps their
+ * pi-ai tool-call arguments are parsed objects while the MoRanCode keeps their
  * raw JSON representation. pi-ai also reports failures as terminal stream
- * events, which this module maps into Harness finish chunks.
+ * events, which this module maps into MoRanCode finish chunks.
  *
  * @module dsh-llm-pi-ai/stream
  */
@@ -147,7 +147,7 @@ export function mapStopReason(message: AssistantMessage, contextWindow?: number)
  * @param prefixDigest - request-context digest recorded for durable replay.
  * @returns the harness chunks, ending with `usage` then `finish`; throws
  *   `LlmError` (`STREAM_CLOSED`) if the source ends without a terminal event, or
- *   `MALFORMED_RESPONSE` when completed tool arguments are invalid. Length-limited
+ *   `INVALID_TOOL_ARGUMENTS` when completed tool arguments are invalid. Length-limited
  *   output retains its terminal reason so the assembler can discard incomplete calls.
  */
 export async function* toStreamChunks(
@@ -225,7 +225,7 @@ export async function* toStreamChunks(
       case 'done':
         yield { type: 'usage', usage: mapUsage(event.message.usage) }
         if (argumentsError !== undefined && event.message.stopReason !== 'length') {
-          throw new LlmError(argumentsError, 'MALFORMED_RESPONSE')
+          throw new LlmError(argumentsError, 'INVALID_TOOL_ARGUMENTS')
         }
         yield {
           type: 'finish',

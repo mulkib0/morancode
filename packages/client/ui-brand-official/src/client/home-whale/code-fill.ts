@@ -1,4 +1,4 @@
-/** Cached code lettering clipped by the same frames that drive the dotted whale. */
+/** Cached code lettering clipped by the same frames that drive the dotted MoRan mark. */
 import type { WhaleArtwork } from './artwork.ts'
 
 interface CodeFill {

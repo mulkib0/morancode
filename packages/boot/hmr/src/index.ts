@@ -9,7 +9,7 @@ import { FSWatcher, watch, type ChokidarOptions } from 'chokidar'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import {
-  readProfileManifest, readProfilePatches, recomposeProfile, PROFILE_PATCH_FILENAME, type RuntimeResolution,
+  commandName, readProfileManifest, readProfilePatches, recomposeProfile, PROFILE_PATCH_FILENAME, type RuntimeResolution,
 } from '@deepseek-ai/dsh-app-boot'
 import type {} from '@deepseek-ai/dsh-cmdline'
 import { handleError } from './error.ts'
@@ -386,7 +386,7 @@ class Hmr extends Service {
       let lastInputs: string | undefined
       let lastBundles = JSON.stringify(profile.startedBundles)
       const refresh = async (manifestOnly: boolean): Promise<void> => {
-        const bundles = JSON.stringify(readProfileManifest('dsh', profile.dir).dsh?.profile?.bundles ?? [])
+        const bundles = JSON.stringify(readProfileManifest(commandName(), profile.dir).dsh?.profile?.bundles ?? [])
         if (manifestOnly && bundles === lastBundles) return
         const inputs = JSON.stringify([bundles, ...patchFiles.map((filename) => {
           try { return readFileSync(filename, 'utf8') }
@@ -888,7 +888,7 @@ class Hmr extends Service {
   /**
    * Evict the loaded modules below the directories of mappings a recomposition dropped and expire their package
    * configuration, so a disabled or removed package that is installed or enabled again is imported afresh. Modules of
-   * DSH's own static graph, and those below a directory that is still mapped, stay loaded.
+   * MoRanCode's own static graph, and those below a directory that is still mapped, stay loaded.
    * @param dropped Real directories, with a trailing separator, of the dropped mappings.
    * @param kept Real directories, with a trailing separator, of the mappings that stay.
    */
@@ -939,7 +939,7 @@ class Hmr extends Service {
     let comparedAt = 0
     let pending: PendingModule[] = []
     try {
-      const patches = readProfilePatches('dsh', profile)
+      const patches = readProfilePatches(commandName(), profile)
       comparedAt = this.files.now()
       // A failed comparison keeps every record, so the next recomposition compares the same modules again.
       comparison = await this.contained('comparing loaded modules with disk', () => {
@@ -957,21 +957,21 @@ class Hmr extends Service {
           return plan.pending
         }, pending)
       }
-      // Modules whose links or evaluation failed are evicted, so the recomposition retries failed imports against a
-      // corrected file or a dependency installed since.
+      // Modules that failed to link or evaluate, or that a failed import left unevaluated, are evicted, so the
+      // recomposition retries failed imports against a corrected file or a dependency installed since.
       await this.contained('expiring failed imports', () => {
         // Without an ES module cache no failed module is known.
         if (unavailable) return
         const roots = compared?.roots ?? [realpathSync(profile.dir) + sep]
         // A dependency installed since the failed import can sit in a directory Node recorded as having no manifest.
         for (const root of roots) this.manifests.invalidate(join(root, 'package.json'))
-        // Node keeps a module whose links or evaluation failed.
+        // Node keeps these modules in its cache.
         this.evict(this.profileModules(roots).filter((url) => {
           const job = this.esmJob(url)
           return job !== undefined && namespaceOf(job) === undefined
         }))
       }, undefined)
-      const result = await recomposeProfile(this.ownerContext.root, patches, 'dsh', { requiredIds, running })
+      const result = await recomposeProfile(this.ownerContext.root, patches, commandName(), { requiredIds, running })
       const restartReason = compared === undefined || unavailable ? 'module-comparison' : result.restartReason
       return { warnings: result.warnings, pending, ...restartReason === undefined ? {} : { restartReason } }
     } finally {
@@ -1029,24 +1029,21 @@ export interface PendingModule {
   reason: 'host-module' | 'unmanaged-plugin' | 'module-comparison'
 }
 
-/** Node's `kErrored` module status, the same in every supported Node version. */
-const MODULE_ERRORED = 5
+/** Node's `kEvaluating` and `kEvaluated` module statuses, the same in every supported Node version. */
+const MODULE_EVALUATING = 3
+const MODULE_EVALUATED = 4
 
-/** The namespace of a cached module job, or `undefined` when it has none or its evaluation threw. */
+/**
+ * The namespace of a cached module job whose module is evaluating or evaluated, or `undefined` otherwise. A module that
+ * failed to link or evaluate, or that was instantiated but never evaluated because another module in its graph failed
+ * to evaluate, exports no running plugin, and reading its uninitialized bindings throws.
+ */
 function namespaceOf(job: ModuleJob | undefined): unknown {
   if (job?.module === undefined) return undefined
-  // A module whose evaluation threw keeps a namespace whose bindings were never initialized. `getStatus()` exists on
-  // ModuleWrap in every supported Node version, like the other loader internals HMR reads.
+  // `getStatus()` exists on ModuleWrap in every supported Node version, like the other loader internals HMR reads.
   const status: unknown = Reflect.apply(Reflect.get(job.module, 'getStatus') as () => number, job.module, [])
-  if (status === MODULE_ERRORED) return undefined
-  try {
-    return job.module.getNamespace()
-  /* v8 ignore start -- a cached module still linking in a concurrent import has no namespace yet; tests cannot hold an import there */
-  } catch (_error) {
-    // A module that has not been instantiated exports no running plugin.
-    return undefined
-  }
-  /* v8 ignore stop */
+  if (status !== MODULE_EVALUATING && status !== MODULE_EVALUATED) return undefined
+  return job.module.getNamespace()
 }
 
 /**

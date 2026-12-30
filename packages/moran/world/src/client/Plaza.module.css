@@ -1,0 +1,1086 @@
+/* 분수 광장(프리뷰 demo.css의 #field 부분). 지도 판 안의 좌표는 지도 px이고, 판이 통째로 옮겨지고 늘어난다. */
+.field {
+  position: relative;
+  flex: none;
+  min-height: 0;
+  overflow: hidden;
+  outline: none;
+  background: #352638;
+  isolation: isolate;
+  user-select: none;
+  touch-action: none;
+  cursor: crosshair;
+  container-type: size;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #17191e;
+}
+
+.field::before {
+  content: '';
+  position: absolute;
+  inset: -32px;
+  background: var(--lake-scene) center / cover;
+  filter: blur(20px) brightness(0.65);
+  pointer-events: none;
+}
+
+.field::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 40px #24192126;
+}
+
+.field[data-in-woods]::after {
+  box-shadow: inset 0 0 60px #150e2b59;
+}
+
+.field:focus-visible::after {
+  box-shadow: inset 0 0 40px #24192126, inset 0 0 0 2px #c0445e;
+}
+
+.field [hidden] {
+  display: none !important;
+}
+
+.field button,
+.moves,
+.prompt,
+.balloon,
+.float {
+  font-family: var(--moran-world-font);
+}
+
+.field button {
+  cursor: pointer;
+}
+
+.surface {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: top left;
+  will-change: transform;
+}
+
+.sceneImg {
+  position: absolute;
+  top: 0;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+}
+
+.sceneImg[data-area="center"],
+.sceneImg[data-area="east"] {
+  mask-image: linear-gradient(to right, transparent, #000 34px);
+}
+
+.plank {
+  position: absolute;
+  top: 532px;
+  bottom: auto;
+  z-index: 1;
+  width: 227px;
+  height: 89px;
+  transform-origin: 0 0;
+  transform: scaleX(0.841);
+  background-size: 1774px 887px;
+  background-position: -242px -532px;
+  mask-image: linear-gradient(to right, transparent, #000 4%, #000 96%, transparent),
+    linear-gradient(to bottom, transparent, #000 10px, #000 85px, transparent);
+  mask-composite: intersect;
+  pointer-events: none;
+}
+
+.lights {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.beacon {
+  position: absolute;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, #ffeaa466 0%, #ffbf6922 45%, transparent 72%);
+  animation: pulseLight 3.4s ease-in-out infinite;
+}
+
+.firefly {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff4b2;
+  box-shadow: 0 0 10px 3px #ffd466b5;
+  animation: twinkle 4.2s ease-in-out infinite;
+}
+
+.shoot {
+  position: absolute;
+  top: 84px;
+  left: 480px;
+  width: 96px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #fff7d6);
+  transform: rotate(22deg);
+  opacity: 0;
+  animation: shootingStar 7s linear infinite;
+}
+
+.petal {
+  position: absolute;
+  width: 9px;
+  height: 6px;
+  border-radius: 6px 2px;
+  background: #ffbfd6;
+  box-shadow: 0 1px 2px #91416140;
+  animation: driftPetal 7s linear infinite;
+}
+
+.trailSvg {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.trailPath {
+  fill: none;
+  stroke: #ffe483d9;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 2 14;
+  filter: drop-shadow(0 1px 2px #261614a0);
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.layer button {
+  pointer-events: auto;
+}
+
+.estate {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  filter: drop-shadow(4px 6px 1px #462b263d);
+  animation: arrive 0.35s steps(5);
+}
+
+.interact,
+.hitArea {
+  position: absolute;
+  z-index: 2;
+  padding: 0;
+  border: none;
+  background: none;
+  transform: translate(-50%, -50%);
+}
+
+.badge {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  box-sizing: border-box;
+  max-width: 142px;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border: 2px solid #fff2cce0;
+  border-radius: 8px;
+  background: #5b392af0;
+  box-shadow: 0 3px #1f122959;
+  color: #fffbe8;
+  font-size: 16.5px;
+  font-weight: 700;
+  line-height: 20px;
+  white-space: nowrap;
+  transform: translate(-50%, -50%) scale(var(--fix)) scaleY(var(--aspect));
+}
+
+.badge span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (hover: hover) {
+  .badge:hover,
+  .interact:hover + .badge,
+  .hitArea:hover + .badge {
+    background: #803b24;
+    color: white;
+    filter: brightness(1.1);
+  }
+}
+
+.portalBadge {
+  max-width: 176px;
+  border-color: #6b4c32;
+  background: #fff4d8f2;
+  box-shadow: 0 3px #1f12294a;
+  color: #3d2817;
+}
+
+.portalBadge b {
+  padding-right: 0;
+  border-right: none;
+  color: #8c3f26;
+}
+
+@media (hover: hover) {
+  .portalBadge:hover,
+  .hitArea:hover + .portalBadge {
+    background: #ffe3a8;
+    color: #2c190a;
+  }
+}
+
+.badge svg {
+  flex: none;
+  vertical-align: middle;
+}
+
+.person {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 55px;
+  height: 55px;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
+  transform: translate(-50%, -100%) scaleY(var(--aspect));
+  transform-origin: 50% 100%;
+}
+
+.person::before {
+  content: '';
+  position: absolute;
+  bottom: -2px;
+  z-index: -1;
+  display: block;
+  width: 27px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: #2f1e2250;
+}
+
+.face {
+  display: inline-block;
+  flex: none;
+  background-size: 300% 200%;
+  background-repeat: no-repeat;
+  filter: drop-shadow(1px 1px 0 #341b27a8);
+}
+
+.person .face {
+  margin-bottom: -4px;
+  animation: breath 2.2s steps(2) infinite;
+}
+
+@media (hover: hover) {
+  .person:hover .face {
+    filter: drop-shadow(0 0 3px #fffc98) brightness(1.08);
+  }
+}
+
+.face:is([data-resident="cat"], [data-resident="bard"]) {
+  background-size: 300% 100%;
+  margin-bottom: -2px;
+  animation: none;
+}
+
+.person:focus-visible [data-resident="cat"],
+.face[data-resident="cat"][data-speaking] {
+  animation: wave 1.25s steps(1);
+}
+
+@media (hover: hover) {
+  .person:hover [data-resident="cat"] {
+    animation: wave 1.25s steps(1);
+  }
+}
+
+.portrait [data-resident="cat"] {
+  background-position-x: 100%;
+}
+
+.person [data-resident="bard"],
+.portrait [data-resident="bard"] {
+  animation: strum 2.4s steps(1) infinite;
+}
+
+@keyframes strum {
+  0%, 32%, 64% { background-position-x: 0; }
+  8%, 24%, 40%, 56% { background-position-x: 50%; }
+  16%, 48% { background-position-x: 100%; }
+}
+
+@keyframes wave {
+  0%, 100% { background-position-x: 0; }
+  10%, 43%, 84% { background-position-x: 50%; }
+  21%, 55% { background-position-x: 100%; }
+}
+
+.walker {
+  z-index: 6;
+  pointer-events: none;
+}
+
+.sprite {
+  flex: none;
+  margin-bottom: -3px;
+  background-size: 300% 400%;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 2px 1px #37132980);
+}
+
+.talkMark {
+  position: absolute;
+  bottom: 49px;
+  padding: 1px 10px;
+  border: 2px solid #6d4820;
+  border-radius: 8px;
+  background: #ffe494;
+  box-shadow: 0 3px #1f122959;
+  color: #2c2933;
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 26px;
+  animation: bob 1.3s steps(4) infinite;
+}
+
+.destination {
+  position: absolute;
+  display: none;
+  width: 35px;
+  height: 16px;
+  border: 3px solid #ffffa2;
+  border-radius: 50%;
+  corner-shape: round;
+  box-shadow: 0 0 0 2px #612c22;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.shimmer {
+  position: absolute;
+  color: white;
+  pointer-events: none;
+  animation: water 3.1s steps(6) infinite;
+  filter: drop-shadow(0 0 3px #9efaff);
+}
+
+.tools,
+.moves {
+  position: absolute;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #fff4;
+  border-radius: 7px;
+  background: #161828ce;
+  box-shadow: 0 2px 5px #160f2138;
+  color: white;
+  cursor: default;
+}
+
+.tools {
+  top: 16px;
+  right: 16px;
+  gap: 0;
+  padding: 2px;
+}
+
+.tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 33px;
+  height: 31px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: white;
+}
+
+@media (hover: hover) {
+  .tool:hover:not(:disabled) {
+    background: #fff3;
+  }
+}
+
+.tool:disabled {
+  opacity: 0.36;
+  cursor: default;
+  pointer-events: none;
+}
+
+.locationTag {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  z-index: 8;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100cqw - 190px);
+  padding: 7px 12px;
+  border: 1px solid #fff4;
+  border-radius: 8px;
+  background: #161828ce;
+  box-shadow: 0 2px 5px #160f2138;
+  color: white;
+  font-size: 13px;
+  text-align: left;
+}
+
+.locationName {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.locationSub {
+  overflow: hidden;
+  color: #e6dccc;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .locationTag:hover {
+    background: #23273fe0;
+  }
+}
+
+.edgeSign {
+  position: absolute;
+  top: 50%;
+  z-index: 8;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 2px solid #fff2cce0;
+  border-radius: 8px;
+  background: #5b392ae6;
+  box-shadow: 0 3px #1f122959;
+  color: #fffbe8;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
+.goLeft {
+  left: 14px;
+}
+
+.goRight {
+  right: 14px;
+}
+
+.edgeSign[data-lift] {
+  transform: translateY(-75px);
+}
+
+@media (hover: hover) {
+  .edgeSign:hover {
+    background: #803b24;
+    color: white;
+  }
+}
+
+.walkFooter {
+  position: absolute;
+  bottom: 15px;
+  left: 50%;
+  z-index: 9;
+  transform: translateX(-50%);
+}
+
+.walkingPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 13px;
+  border: 1px solid #fff4;
+  border-radius: 999px;
+  background: #161828de;
+  box-shadow: 0 2px 6px #160f2140;
+  color: #fff5d6;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.interact:focus-visible,
+.hitArea:focus-visible,
+.tool:focus-visible,
+.use:focus-visible,
+.badge:focus-visible,
+.person:focus-visible,
+.locationTag:focus-visible,
+.edgeSign:focus-visible,
+.walkingPill:focus-visible {
+  outline: 2px solid #c0445e;
+  outline-offset: 2px;
+}
+
+.moves {
+  bottom: 15px;
+  left: 15px;
+  pointer-events: none;
+  padding: 7px 11px;
+  color: #f9f3e3;
+  font-size: 12px;
+}
+
+.moves b {
+  color: #ffde95;
+  font: inherit;
+}
+
+.moves i {
+  width: 1px;
+  height: 12px;
+  margin: 0 3px;
+  background: #ffffff70;
+}
+
+.prompt {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 15px;
+  z-index: 9;
+}
+
+.use {
+  display: inline-flex;
+  box-sizing: border-box;
+  max-width: calc(100cqw - 32px);
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  border: 2px solid #6d4820;
+  border-radius: 8px;
+  background: #ffe494;
+  box-shadow: 0 3px #1f122959;
+  color: #2c2933;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.use kbd { font: inherit; }
+
+.use span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (hover: hover) {
+  .use:hover {
+    filter: brightness(1.17);
+  }
+}
+
+/* 제작 중인 공방 간판(프리뷰 .working). */
+.badge[data-working] {
+  animation: glow 1s steps(4) infinite;
+}
+
+/* 반짝임 한 개(프리뷰 .burst). 엔진이 지도 판에 붙였다가 2.1초 뒤에 뗀다. */
+.burst {
+  position: absolute;
+  z-index: 10;
+  color: #fff4a1;
+  pointer-events: none;
+  filter: drop-shadow(1px 1px 3px #b85303);
+  animation: pop 1.3s steps(10) both;
+}
+
+/* 주민은 말풍선 밖에 서고, 꼬리는 주민 쪽을 가리킨다. */
+.balloon {
+  --portrait-size: 114px;
+  position: absolute;
+  bottom: clamp(18px, 4.5cqh, 42px);
+  left: 50%;
+  z-index: 15;
+  display: flex;
+  align-items: flex-end;
+  gap: 19px;
+  width: min(93%, 831px);
+  color: #262438;
+  cursor: default;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 5px 0 #23173455);
+}
+
+.field:has(.balloon) .moves {
+  display: none;
+}
+
+.field[data-at-foot] .balloon {
+  top: 66px;
+  bottom: auto;
+}
+
+.field[data-at-foot] .speechBubble,
+.speechBubble[data-story] {
+  border-radius: 22px;
+}
+
+.field[data-at-foot] .speechBubble::before,
+.speechBubble[data-story]::before {
+  display: none;
+}
+
+.portrait {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  justify-content: flex-end;
+  margin-bottom: -10px;
+}
+
+.portrait img {
+  width: 166px;
+  height: 96px;
+  margin-bottom: 10px;
+  border: 3px solid #312139;
+  border-radius: 16px;
+  object-fit: cover;
+}
+
+.portrait img + span {
+  position: absolute;
+  left: -10px;
+}
+
+.speechBubble {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  max-height: calc(100cqh - 52px);
+  box-sizing: border-box;
+  padding: 21px 40px 21px 25px;
+  border: 3px solid #312139;
+  border-radius: 25px 25px 25px 7px;
+  background: #fffaf0;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.speechBubble::before {
+  content: '';
+  position: absolute;
+  bottom: 11px;
+  left: -14px;
+  width: 24px;
+  height: 24px;
+  border-left: 3px solid #312139;
+  border-bottom: 3px solid #312139;
+  background: inherit;
+  transform: skewY(-30deg) rotate(19deg);
+}
+
+.speechBody {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  font-size: 18px;
+  line-height: 1.58;
+}
+
+.speechHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 15px;
+}
+
+.speechHeading strong {
+  color: #a5394e;
+  font-size: 1.1em;
+}
+
+.speechHeading span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.83em;
+  font-weight: 700;
+  color: #14765f;
+}
+
+.speechBody p {
+  margin: 5px 0 0;
+  color: inherit;
+  white-space: pre-line;
+  text-wrap: pretty;
+}
+
+.pixelButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  max-width: 225px;
+  margin: 0 0 4px 23px;
+  padding: 10px 22px;
+  border: 0;
+  border-radius: 13px;
+  background: #b7465a;
+  box-shadow: 0 4px #802d49;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: inherit;
+  overflow-wrap: anywhere;
+}
+
+.pixelButton svg {
+  flex: none;
+}
+
+.pixelButton:active {
+  translate: 0 2px;
+  box-shadow: 0 2px #802d49;
+}
+
+.speechClose {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: #453b4e;
+}
+
+@media (hover: hover) {
+  .pixelButton:hover { background: #a5394e; }
+  .speechClose:hover { background: #91859e35; }
+}
+
+.pixelButton:focus-visible,
+.speechClose:focus-visible {
+  outline: 2px solid #a5394e;
+  outline-offset: 3px;
+}
+
+/* 함께 보기의 높이는 150px까지 줄어든다. 긴 대사만 스크롤하고 단추는 남긴다. */
+@container (max-width: 800px) or (max-height: 240px) {
+  .balloon {
+    --portrait-size: 80px;
+    bottom: 14px;
+    gap: 15px;
+  }
+  .portrait img { width: 115px; height: 70px; }
+  .speechBubble {
+    padding: 13px 35px 13px 19px;
+    max-height: calc(100cqh - 25px);
+    border-radius: 19px 19px 19px 6px;
+  }
+  .speechBody { font-size: 15px; }
+  .speechBody p { margin-top: 2px; }
+  .pixelButton {
+    min-height: 39px;
+    margin-left: 14px;
+    padding: 7px 14px;
+    font-size: 14px;
+    border-radius: 10px;
+  }
+  .speechClose { top: 5px; right: 5px; }
+}
+
+@container (max-width: 625px) {
+  .balloon {
+    --portrait-size: clamp(48px, 13cqw, 70px);
+    width: 95%;
+    gap: 12px;
+  }
+  .portrait img { display: none; }
+  .portrait img + span { position: static; }
+  .speechBubble {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    row-gap: 9px;
+    padding: 14px 15px;
+  }
+  .speechHeading { padding-right: 20px; gap: 0 8px; }
+  .pixelButton { justify-self: end; margin-left: 0; max-width: 100%; }
+}
+
+@container (max-width: 625px) and (max-height: 240px) {
+  .balloon { bottom: 11px; }
+  .portrait { margin-bottom: -4px; }
+  .speechBubble { max-height: calc(100cqh - 16px); padding-block: 5px 7px; row-gap: 3px; }
+  .speechBody { font-size: 13px; line-height: 1.32; }
+  .speechBody p { white-space: normal; }
+  .pixelButton { min-height: 31px; padding-block: 4px; font-size: 13px; }
+}
+
+/* 광장 위쪽 가운데 알림(프리뷰 #float). */
+.float {
+  position: absolute;
+  top: 15px;
+  left: 50%;
+  z-index: 11;
+  max-width: calc(100% - 180px);
+  padding: 9px 19px;
+  border: 2px solid #ffecb4;
+  border-radius: 4px;
+  background: #1b2348f5;
+  box-shadow: 0 0 0 2px #301b26;
+  color: #fff8de;
+  font-size: 14px;
+  pointer-events: none;
+  translate: -50% 0;
+}
+
+/* 축소한 화면에서도 한글 건물 이름이 모두 들어가도록 양옆 여백을 줄인다. */
+@container (max-width: 820px) {
+  .badge {
+    padding-inline: 7px;
+    font-size: 15px;
+    max-width: 113px;
+  }
+
+  .badge svg { display: none; }
+}
+
+/* 작은 광장에서는 물가의 산책로를 가리지 않는다. */
+@container (max-width: 850px) or (max-height: 340px) {
+  .moves {
+    display: none;
+  }
+}
+
+/* 낮은 광장(좁은 창, 대화가 열린 낮은 창)에서는 가까운 대상 안내를 작은 한 줄로 그려 캐릭터와 대상을 가리지 않는다. */
+@container (max-width: 720px) {
+  .locationSub {
+    display: none;
+  }
+}
+
+@container (max-height: 240px) {
+  .locationSub {
+    display: none;
+  }
+
+  .edgeSign {
+    display: none;
+  }
+
+  .field[data-at-foot] .balloon {
+    top: auto;
+    bottom: 11px;
+  }
+
+  .prompt {
+    left: auto;
+    right: 8px;
+    transform: none;
+    bottom: 8px;
+  }
+
+  .use {
+    gap: 8px;
+    padding: 1px 8px;
+    border-width: 1px;
+    box-shadow: 0 0 0 1px #261526;
+    font-size: 12px;
+    line-height: 18px;
+  }
+}
+
+@container (max-width: 640px) {
+  .float {
+    left: 10px;
+    max-width: 62%;
+    padding: 7px;
+    font-size: 12px;
+    translate: 0;
+  }
+}
+
+/* 첫 전시부터 전시관 앞에 이젤을 세운다(해안 레이어 center 기준). */
+.poster {
+  position: absolute;
+  top: 213px;
+  left: 2242px;
+  width: 43px;
+  z-index: 3;
+  padding: 0;
+  border: 0;
+  background: none;
+  filter: drop-shadow(3px 4px 1px #462b2659);
+}
+
+.poster img {
+  display: block;
+  width: 100%;
+}
+
+@media (hover: hover) {
+  .poster:hover img {
+    filter: brightness(1.12);
+  }
+}
+
+@keyframes breath {
+  50% { translate: 0 -2px; }
+}
+
+@keyframes bob {
+  50% { translate: 0 -5px; }
+}
+
+@keyframes arrive {
+  0% { opacity: 0.2; translate: 0 -22px; }
+  90% { translate: 0 3px; }
+}
+
+@keyframes glow {
+  50% { filter: drop-shadow(0 0 10px gold) brightness(1.4); }
+}
+
+@keyframes pop {
+  0% { opacity: 0; translate: 0 25px; }
+  30% { opacity: 1; }
+  100% { opacity: 0; translate: 0 -80px; }
+}
+
+@keyframes water {
+  0%, 100%, 68% { opacity: 0; scale: 0.3; }
+  80% { opacity: 1; scale: 1.1; }
+  92% { opacity: 0.4; scale: 0.65; }
+}
+
+@keyframes pulseLight {
+  0%, 100% { opacity: 0.45; scale: 0.94; }
+  50% { opacity: 0.92; scale: 1.08; }
+}
+
+@keyframes twinkle {
+  0%, 100% { opacity: 0.22; transform: translateY(0) scale(0.8); }
+  50% { opacity: 0.95; transform: translateY(-6px) scale(1.2); }
+}
+
+@keyframes shootingStar {
+  0%, 72% { opacity: 0; translate: 0 0; }
+  78% { opacity: 0.95; }
+  88% { opacity: 0; translate: 190px 76px; }
+  100% { opacity: 0; translate: 190px 76px; }
+}
+
+@keyframes driftPetal {
+  0% { opacity: 0; translate: 0 0; rotate: 0deg; }
+  15% { opacity: 0.85; }
+  85% { opacity: 0.85; }
+  100% { opacity: 0; translate: -68px 180px; rotate: 220deg; }
+}
+
+/* 움직임 줄이기: 장식(숨쉬기·반짝임·느낌표·등장)만 끄고 걷기는 그대로 둔다. */
+@media (prefers-reduced-motion: reduce) {
+  .field * {
+    animation: none !important;
+  }
+
+  .shimmer {
+    display: none;
+  }
+}
+
+.festival {
+  position: absolute;
+  inset: 0;
+  background: #16103e5a;
+  pointer-events: none;
+}
+
+.lantern,
+.release {
+  position: absolute;
+  width: 14px;
+  height: 20px;
+  border-radius: 5px;
+  background: #fff399;
+  border: 3px solid #ff9848;
+  box-shadow: 0 0 19px 5px #ffbb4db5;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lantern { top: 100%; animation: floatUp 25s linear infinite; }
+  .release { top: 510px; left: 713px; animation: floatUp 12s linear forwards; }
+}
+
+@keyframes floatUp {
+  to { translate: 22px -770px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lantern { top: 89%; }
+  .release { top: 570px; left: 790px; }
+}
+.badge b {
+  color: var(--moran-world-gold);
+  padding-right: 6px;
+  border-right: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+}
+.badge[data-quest-target] b { color:inherit }
+
+.field[data-lesson] .person { transform:translate(-50%,-100%) scaleY(var(--aspect)) }
+.field[data-lesson] .badge { transform:translate(-50%,-50%) scale(var(--fix)) scaleY(var(--aspect)) }
+.field[data-lesson] .balloon { width:min(94%,880px); gap:12px }
+.field[data-lesson] .speechBody p { font-family:var(--dsw-font-family, sans-serif); font-size:clamp(15px,1.55cqw,18px);line-height:1.65 }
+.field[data-lesson]:has([data-quest-talk]) .tools {display:none}
+.field[data-lesson] .speechBubble {padding:21px 25px;border-radius:var(--dsw-radius-xl) var(--dsw-radius-xl) var(--dsw-radius-xl) var(--dsw-radius-xs)}
+@container (max-width:620px) {
+ .field[data-lesson] .balloon { gap:5px; --portrait-size:60px }
+ .field[data-lesson] .speechBubble {padding:12px 16px}
+ .field[data-lesson] .speechBody p {font-size:13px;line-height:1.55}
+}

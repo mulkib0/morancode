@@ -18,8 +18,8 @@
   en: 7bea567207cd7e00
   zh: ffc050b05f07ba7f
 /deepseek-ai-dsh-system-prompt/use-this-package/configure-the-prompt:
-  en: 87e28893e6cf58d7
-  zh: 06f476b38c4d2038
+  en: d2fc820e277eb30c
+  zh: e88ff7d2e296940f
 /deepseek-ai-dsh-system-prompt/use-this-package/contribute-a-prompt-section:
   en: ef415fcd9e1cf8bb
   zh: 6ad4df288f91bdb1
@@ -48,8 +48,8 @@
   en: 1100ab1dfe961631
   zh: c510275c893951b4
 /deepseek-ai-dsh-system-prompt/further-exploration:
-  en: 108d1b4cca466bc7
-  zh: e1275966f83c14f9
+  en: 7b884c2fe2ed1c4a
+  zh: 937140da64dbfe5b
 /deepseek-ai-dsh-system-prompt/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -59,8 +59,8 @@
 /deepseek-ai-dsh-system-prompt/model-experience/system-prompt/what-the-model-sees:
   en: 622e83de7772dc1f
   zh: 7b3c54f08a317e93
-/deepseek-ai-dsh-system-prompt/model-experience/system-prompt/what-the-model-sees/harness-identity:
-  en: 40effd71cb503319
+/deepseek-ai-dsh-system-prompt/model-experience/system-prompt/what-the-model-sees/morancode-identity:
+  en: 1e977f7e2ae1b159
   zh: 9969356237a4f398
 /deepseek-ai-dsh-system-prompt/model-experience/system-prompt/token-effect:
   en: 29722e212137deaa
@@ -72,8 +72,8 @@
   en: 3039bc5e7a796b21
   zh: 6b7a9eaf69c9ea53
 /deepseek-ai-dsh-system-prompt/model-experience/tool-schemas/what-the-model-sees:
-  en: b3bf090cda036432
-  zh: 9c4cf3742c8cd88f
+  en: 8666a58018bf1e1d
+  zh: ec25ff7fa1bc2d24
 /deepseek-ai-dsh-system-prompt/model-experience/tool-schemas/token-effect:
   en: f3a7d374c55e1720
   zh: 0ee48af678cb875f

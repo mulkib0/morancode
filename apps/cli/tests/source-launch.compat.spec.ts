@@ -22,6 +22,7 @@ describe('dsh SOURCE launcher (node --import tsx/esm)', () => {
       readonly scripts?: Record<string, string>
     }
     expect(rootPackage.scripts?.dsh).toBe('node --import tsx/esm apps/cli/src/bin.ts')
+    expect(rootPackage.scripts?.morancode).toBe(rootPackage.scripts?.dsh)
   })
 
   it('boots the source entry and requires a profile', async () => {

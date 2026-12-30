@@ -36,8 +36,11 @@ export interface PluginConfigViewProps {
  * inline phrase at the card's end, or nothing when the entry has none worth showing.
  */
 export interface PluginItemViewProps {
-  /** `summary` renders the one-liner, `value` the current settings phrase, `page` the form with its save control. */
-  readonly view: 'summary' | 'value' | 'page'
+  /**
+   * `summary` renders the one-liner, `value` the current settings phrase, `page` the form with its save control.
+   * MoRan: `icon` renders the card's and the page's picture; asked only of entries a `plugins.group` claims.
+   */
+  readonly view: 'summary' | 'value' | 'page' | 'icon'
   /** Host-owned configuration values and write actions for this page's entry. */
   readonly form?: ConfigPageForm | undefined
 }
@@ -141,10 +144,20 @@ export interface PluginAddActionsProps {
   readonly onDismiss: () => void
 }
 
+/** Toolbar buttons beside Add plugin, independent of any selected bundle or Session. */
+export interface PluginToolbarActionsProps {
+  /** Class for the entry's `Button`: the toolbar's 32px height, and an icon-only square in a narrow header. */
+  readonly buttonClassName: string
+  /** Class for the span around the Button's text, which a narrow header hides; the Button keeps an `aria-label`. */
+  readonly labelClassName: string
+}
+
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
     /** Additional MenuItemButton rows after installation: 72px high, with a title and a description capped at two lines. */
     'plugins.add.actions': { kind: 'list'; scope: 'root'; owner: PluginAddActionsProps }
+    /** Outline `Button`s before Add plugin on the Installed tab's toolbar, each with an icon and a short text label. */
+    'plugins.toolbar.actions': { kind: 'list'; scope: 'root'; owner: PluginToolbarActionsProps }
     /**
      * Tabs after the page's own Installed tab, such as Discover: `label` names the tab and `order` places it. The
      * page renders the selected entry under its header and tabs; the entry draws its own content and installs and
@@ -164,6 +177,13 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
      * `plugins.bundle.config` or `plugins.row.config` instead.
      */
     'plugins.item': { kind: 'list'; scope: 'root'; owner: PluginItemViewProps }
+    /**
+     * MoRan: a named group of official plugins above the basic group. `label` is the group's heading and `order` its
+     * place; the group lists the `plugins.item` entries whose id starts with `<this id>/`, in their own order, and is
+     * not drawn while it has none. Those entries also draw their own picture (`view: 'icon'`). The entry's component
+     * is not rendered.
+     */
+    'plugins.group': { kind: 'list'; scope: 'root'; owner: Record<string, never> }
     /**
      * A bundle's own configuration, keyed by the bundle's package name and
      * rendered on the bundle's page between its description and its rows

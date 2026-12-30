@@ -5,7 +5,7 @@
 # 합치는 순서: dsh-base → dsh-web-app → <home>/profiles/desktop/cordis.patch.yml
 #   → <home>/cordis.patch.yml → 이 파일 → (DSH_TELEMETRY_DISABLED면) 텔레메트리 행 끄기.
 # 문법: id로 행을 찾아 키를 얕게 덮는다(config는 통째로 바뀐다). insert는 행을 덧붙인다.
-# 이 파일이 config를 덮은 행은 설정 화면의 저장이 실패하므로 config 덮기는 설정 화면에 없는 행(session-title-llm, workspace-controller)에만 쓴다.
+# 이 파일이 config를 덮은 행은 설정 화면의 저장이 실패하므로 config 덮기는 설정 화면에 없는 행(connection, session-title-llm, workspace-controller, sandbox-policy, approval)에만 쓴다.
 # 기본 모델(agent-default-model)은 덮지 않는다. moran-models가 한 번 저장한다.
 
 # ── 모델에 보이는 제품 이름 ────────────────────────────────────────
@@ -77,6 +77,15 @@
 - id: ui-model-selection     # → moran-model-picker (conversation.input.model)
   disabled: true
 
+# ── 로컬 호스트 연결 유지 ─────────────────────────────────────────
+# Desktop 화면은 같은 컴퓨터의 로컬 호스트(127.0.0.1)에 붙으므로 브라우저 offline 신호에 연결을 끊거나 첫 시도를 미루지 않는다.
+# config는 통째로 바뀌므로 web-app(packages/bundle/web-app/cordis.patch.yml)의 trustedHosts를 그대로 옮기고 recovery만 더한다.
+- id: connection
+  config:
+    trustedHosts: !!js ctx.webStartup.trustedHosts
+    recovery:
+      followBrowserNetwork: false
+
 # ── 보조 모델 ─────────────────────────────────────────────────────
 # 제목 생성은 MoRan의 aux 별칭으로 보낸다(가상 id `aux`는 moran-models가 서버의 purpose: aux 별칭으로 바꾼다).
 # config는 통째로 바뀌므로 base(packages/bundle/base/cordis.patch.yml)의 값을 그대로 옮기고 provider·model만 더한다.
@@ -93,11 +102,25 @@
     model: !!js "process.env.MORAN_DESKTOP_LOCAL === '1' ? undefined : 'aux'"
 
 # ── 기본 작업 폴더 ────────────────────────────────────────────────
-# 격리 실행(검수 도구)이 문서 폴더를 MORAN_DOCUMENTS_DIR로 돌린다. 없으면 undefined라 지금처럼 OS 문서 폴더를 쓴다.
+# Desktop이 OS 문서 폴더를, 격리 실행(검수 도구)이 자기 폴더를 MORAN_DOCUMENTS_DIR로 넣는다. 없으면 undefined라 Host가 OS 문서 폴더를 찾는다.
 # base(packages/bundle/web-app/cordis.patch.yml)의 이 행에는 config가 없어 덮어도 잃는 값이 없다. 설정 화면에 없는 행이다.
 - id: workspace-controller
   config:
     documentsDirectory: !!js "process.env.MORAN_DOCUMENTS_DIR || undefined"
+
+# ── 기본 권한 모드 ────────────────────────────────────────────────
+# 새 대화의 기본 권한 모드를 교사·로컬에서는 전체 권한(danger-full-access), 학생 계정(MORAN_ACCOUNT_ROLE=student)에서는
+# 작업 공간 쓰기(workspace-write)로 둔다. 환경 변수 DSH_PERMISSION_MODE가 있으면 그것을 따른다.
+# 학생 계정의 상한(workspace-write)은 Host(desktop-models)가 세션별로도 강제한다.
+# sandbox-policy·approval은 설정 화면에 없는 행이고, permission 행은 덮지 않으므로 설정 › 일반 › 권한에서 바꾼 기본값 저장이 그대로 된다.
+# config는 통째로 바뀌므로 base(packages/bundle/base/cordis.patch.yml)의 값을 그대로 옮기고 기본값만 바꾼다.
+- id: sandbox-policy
+  config:
+    mode: !!js "process.env.DSH_PERMISSION_MODE ?? (process.env.MORAN_ACCOUNT_ROLE === 'student' ? 'workspace-write' : 'danger-full-access')"
+    workspaceRoot: !!js process.cwd()
+- id: approval
+  config:
+    policy: !!js "(process.env.DSH_PERMISSION_MODE ?? (process.env.MORAN_ACCOUNT_ROLE === 'student' ? 'workspace-write' : 'danger-full-access')) === 'danger-full-access' ? 'never' : 'ask'"
 
 # ── MoRan 플러그인 ────────────────────────────────────────────────
 # 패키지는 @deepseek-ai/dsh(apps/cli)의 dependencies에 있어야 Loader가 이름을 푼다.
@@ -121,3 +144,6 @@
     # 반 서비스 제공자(literacyClassroom). 서버 없이 한 컴퓨터에서 돌려 볼 때는 @morancode/literacy-local의 dev.patch.yml을 덧댄다.
     - id: moran-literacy-classroom
       name: '@morancode/literacy-moran-school'
+    # 모란 마을: 가운데 위 전환 줄·분수 광장, 사이드바 첫걸음, 레일 마을 칸. 이 행을 빼면 앱은 마을 없이 그대로 돈다.
+    - id: moran-world
+      name: '@morancode/world'

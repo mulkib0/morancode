@@ -52,3 +52,6 @@ native/system/test/bin/
 
 # Generated company-signed CUA release record.
 /packages/experimental/cua-macos/cua-helper.json
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/

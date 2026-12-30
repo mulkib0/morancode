@@ -17,6 +17,15 @@ export interface OfficialItem {
 }
 
 /**
+ * MoRan: a named group of official plugins (`plugins.group`), listed above the basic group. Its plugins are the
+ * `plugins.item` entries whose id starts with `<group id>/`.
+ */
+export interface OfficialGroup {
+  readonly id: string
+  readonly label: string
+}
+
+/**
  * The plugins carrying configuration: the official plugins in ledger order,
  * the package names of the bundles with a page-level form, and the keys
  * ({@link rowConfigKey}) of the rows with a page.
@@ -25,6 +34,8 @@ export interface ConfigLedger {
   readonly items: readonly OfficialItem[]
   readonly bundles: ReadonlySet<string>
   readonly rows: ReadonlySet<string>
+  /** MoRan: the registered groups in ledger order; absent while none is registered. */
+  readonly groups?: readonly OfficialGroup[]
 }
 
 /**
@@ -37,7 +48,7 @@ export function rowConfigKey(bundle: string, rowId: string): string {
   return `${bundle}#${rowId}`
 }
 
-const SLOTS = ['plugins.item', 'plugins.bundle.config', 'plugins.row.config'] as const
+const SLOTS = ['plugins.item', 'plugins.bundle.config', 'plugins.row.config', 'plugins.group'] as const
 
 /**
  * Project the configuration ledgers as one observable the page binds.
@@ -57,6 +68,11 @@ export function configLedgerSource(ctx: ClientContext): HostObservable<ConfigLed
       if (current !== revision || next.some((version, index) => version !== versions[index])) {
         versions = next
         revision = current
+        const groups = ctx.slots.entries('plugins.group').map(entry => ({
+          /* v8 ignore next -- list-slot registration requires id */
+          id: entry.options.id ?? '',
+          label: resolveSlotLabel(entry.options.label) ?? '',
+        }))
         ledger = {
           items: ctx.slots.entries('plugins.item').map(entry => ({
             /* v8 ignore next -- list-slot registration requires id */
@@ -65,6 +81,7 @@ export function configLedgerSource(ctx: ClientContext): HostObservable<ConfigLed
           })),
           bundles: keysOf('plugins.bundle.config'),
           rows: keysOf('plugins.row.config'),
+          ...groups.length > 0 ? { groups } : {},
         }
       }
       return ledger

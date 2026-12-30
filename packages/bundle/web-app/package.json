@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-web-app",
-  "description": "The dsh browser-surface bundle: the web patch layer over dsh-base plus the runtime glue plugin (frontend dist serving, bash runtime variables, URL line)",
+  "description": "The MoRanCode browser-surface bundle: the web patch layer over dsh-base plus the runtime glue plugin (frontend dist serving, bash runtime variables, URL line)",
   "version": "0.2.2-rc.5",
   "publishConfig": {
     "access": "public"
@@ -229,7 +229,7 @@
     "@deepseek-ai/dsh-tool-testkit": "workspace:*",
     "@deepseek-ai/dsh-tools": "workspace:*",
     "@deepseek-ai/dsh-typert-registry": "workspace:*",
-    "@deepseek-ai/libreoffice-kit": "0.2.3",
+    "@deepseek-ai/libreoffice-kit": "0.2.5",
     "@deepseek-ai/dsh-otel": "workspace:*"
   }
 }

@@ -1,0 +1,31 @@
+/* 프리뷰 `.ux .sample`: 연두 바탕의 작은 칩. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 10px;
+  border: none;
+  border-radius: 7px;
+  background: #f0f6ee;
+  color: #497454;
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .chip:hover {
+    background: #e2f0dd;
+  }
+}
+
+.chip:focus-visible {
+  outline: 2px solid #c0445e;
+  outline-offset: 2px;
+}
+
+.chip img {
+  flex: none;
+  image-rendering: pixelated;
+}

@@ -13,7 +13,7 @@
 - text: 共 1 个 · 1 已停用
 - list:
   - listitem:
-    - text: DSH 提供官方 powered-by-MoRanCode 徽章。
+    - text: 提供官方「made with MoRanCode」徽章技能。
     - code: skill-badge
     - code: "@deepseek-ai/dsh-skill-badge"
     - text: 已关闭

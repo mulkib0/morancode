@@ -26,6 +26,8 @@ export const PRODUCT_PACKAGE_POLICY: Readonly<Record<string, ProductPackagePolic
   'packages/moran/literacy': { category: 'optional', reason: 'MoRanCode Desktop plugin mounted only by the app-owned moran.patch.yml layer.' },
   'packages/moran/literacy-local': { category: 'optional', reason: 'File-backed AI literacy classroom provider selected only by its development overlay.' },
   'packages/moran/literacy-moran-school': { category: 'optional', reason: 'MoRanCode Desktop classroom provider mounted only by the app-owned moran.patch.yml layer.' },
+  'packages/moran/world': { category: 'optional', reason: 'MoRanCode Desktop plugin mounted only by the app-owned moran.patch.yml layer.' },
+  'packages/moran/world-greenhouse': { category: 'optional', reason: 'MoRanCode Desktop village bundle a person switches on from the Plugins page; no shipped profile selects it.' },
   'packages/core/agent-tool-presentation': { category: 'optional', reason: 'Deprecated selector retained for existing executor configurations.' },
   'packages/browser-use/browser-use': { category: 'optional', reason: 'Service definition used by explicitly selected browser providers.' },
   'packages/computer-use/computer-use': { category: 'optional', reason: 'Service definition used by explicitly selected computer providers.' },

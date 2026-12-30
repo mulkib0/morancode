@@ -1,0 +1,524 @@
+/* 마을 대화상자(프리뷰 #popup): 흰 바탕, 둥근 모서리 20px, 제목 20px, 줄마다 픽셀 아이콘 + 굵은 이름 + 작은 설명 + `>`.
+   앱 Modal의 카드 위에 덮으므로 선택자를 두 번 써서 이긴다. */
+.popup.popup {
+  gap: 0;
+  width: min(474px, 93vw);
+  max-height: 90vh;
+  padding: 24px 25px;
+  overflow: auto;
+  border-radius: 20px;
+  background: var(--dsw-alias-bg-base);
+  box-shadow: 0 20px 70px #19182136;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 1.5;
+  animation: rising 0.16s ease-out;
+}
+
+.heading {
+  margin: 0 0 14px;
+  padding-right: 40px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 34px;
+}
+
+.room {
+  flex: none;
+  width: 100%;
+  aspect-ratio: 4;
+  margin-bottom: 12px;
+  border-radius: 9px;
+  object-fit: cover;
+}
+
+@media (max-height: 620px) {
+  .room {
+    display: none;
+  }
+}
+
+.close {
+  position: absolute;
+  top: 24px;
+  right: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 34px;
+  padding: 5px;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  color: #545963;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .close:hover,
+  .action:hover {
+    background: #ebeef2;
+  }
+}
+
+.close:focus-visible,
+.action:focus-visible,
+.solid:focus-visible,
+.outline:focus-visible {
+  outline: 2px solid #c0445e;
+  outline-offset: 2px;
+}
+
+.middle {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.text {
+  margin: 8px 0 14px;
+  line-height: 1.65;
+  word-break: keep-all;
+}
+
+.note {
+  display: block;
+  margin: 9px 0;
+  color: #747981;
+  font-size: 13px;
+  line-height: 1.65;
+  word-break: keep-all;
+}
+
+.action {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 13px;
+  width: 100%;
+  padding: 12px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+  transition: background-color 0.12s;
+}
+
+.seedling {
+  width: 24px;
+  height: 30px;
+  object-fit: contain;
+}
+
+.action svg,
+.seedling {
+  flex: none;
+}
+
+.actionText {
+  flex: 1;
+  min-width: 0;
+}
+
+.actionText strong {
+  display: block;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actionText small {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  color: #717682;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 대화 서재·전시관 목록이 길면 이 안에서만 스크롤한다. */
+.scroll {
+  display: flex;
+  flex-direction: column;
+  max-height: min(52vh, 430px);
+  margin: 0 -4px;
+  padding: 0 4px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+/* 전시 작품 액자(프리뷰 .print-frame). */
+.frame {
+  display: grid;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 26px 20px;
+  border: 1px solid #f1d7ae;
+  border-radius: 14px;
+  background: #fff8e8;
+  color: #233c2e;
+  font: inherit;
+  text-align: center;
+}
+
+.frame strong {
+  font-size: 18px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.frame small {
+  color: #717682;
+  font-size: 13px;
+}
+
+/* 액자 아래 두 단추(프리뷰 .solid, .outline). */
+.frameActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.solid,
+.outline {
+  min-height: 34px;
+  padding: 6px 14px;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.solid {
+  border: none;
+  background: #101217;
+  color: white;
+}
+
+@media (hover: hover) {
+  .solid:hover {
+    background: #363942;
+  }
+}
+
+.outline {
+  border: 1px solid #dfe0e3;
+  background: white;
+  color: #17191e;
+}
+
+@media (hover: hover) {
+  .outline:hover {
+    background: #ebeef2;
+  }
+}
+
+.subheading {
+  margin: 14px 0 4px;
+  color: #747981;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.atlas.atlas {
+  width: min(860px, 94vw);
+  border: 3px solid #382432;
+  background: #fffaed;
+  color: #432e32;
+  box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 4px #d1b78d, 0 18px 50px #29132245;
+}
+
+.pierModal.pierModal {
+  width: min(440px, 94vw);
+  border: 3px solid #382432;
+  background: #fffaed;
+  color: #432e32;
+  box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 4px #d1b78d, 0 18px 50px #29132245;
+}
+
+.atlasLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+  color: #574135;
+}
+
+.atlasLine b {
+  color: #156351;
+  white-space: nowrap;
+}
+
+.atlasGrid {
+  position: relative;
+  display: grid;
+  grid-template-areas: ". north ." "west center east" ". island .";
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 13px 0 18px;
+  padding: 6px;
+  border-radius: 10px;
+  background: radial-gradient(#cdb0844d 0.8px, transparent 0.8px) 50% / 10px 10px;
+  isolation: isolate;
+}
+
+.atlasGrid::before,
+.atlasGrid::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+}
+
+.atlasGrid::before {
+  left: 50%;
+  top: 15%;
+  height: 70%;
+  border-left: 4px dotted #b29674;
+}
+
+.atlasGrid::after {
+  left: 11%;
+  top: 50%;
+  width: 78%;
+  height: 0;
+  border-top: 4px dotted #b29674;
+}
+
+.compass {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #805f4a;
+}
+
+.region {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 78px;
+  height: min(13.5dvh, 120px);
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid #493031;
+  border-radius: 9px;
+  background: #322433;
+  box-shadow: 0 2px 0 #493031;
+  cursor: pointer;
+}
+
+.center { grid-area: center; }
+.north { grid-area: north; }
+.west { grid-area: west; }
+.east { grid-area: east; }
+.island { grid-area: island; }
+
+.region img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.22s ease;
+}
+
+@media (hover: hover) {
+  .region:hover img {
+    transform: scale(1.08);
+  }
+}
+
+.region strong,
+.region small {
+  position: absolute;
+  border-radius: 5px;
+  font-weight: 700;
+}
+
+.region strong {
+  bottom: 7px;
+  left: 50%;
+  padding: 3px 10px;
+  background: #281829ee;
+  color: #fff2c3;
+  font-size: 13px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.region small {
+  top: 5px;
+  right: 5px;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  background: #175847;
+  color: white;
+  font-size: 11px;
+}
+
+.now {
+  outline: 3px solid #298268;
+  outline-offset: 2px;
+}
+
+.region:focus-visible,
+.siteList button:focus-visible,
+.boatOption:focus-visible {
+  outline: 2px solid #c0445e;
+  outline-offset: 2px;
+}
+
+.pickSites {
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.pickSites section {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 6px;
+}
+
+.pickSites b {
+  font-weight: 700;
+  color: #432e32;
+}
+
+.siteList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.siteList button {
+  padding: 3px 8px;
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: #574135;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .siteList button:hover {
+    background: #f2dfb9;
+  }
+}
+
+.boatOptions {
+  display: grid;
+  gap: 8px;
+}
+
+.boatOption {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 0 14px 0 0;
+  overflow: hidden;
+  border: 1px solid #d7c099;
+  border-radius: 9px;
+  background: #f4e7c9;
+  color: #432e32;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .boatOption:hover {
+    background: #f1d694;
+  }
+}
+
+.boatOption img {
+  flex: none;
+  width: 39%;
+  height: 69px;
+  object-fit: cover;
+}
+
+.boatText {
+  flex: 1;
+  min-width: 0;
+}
+
+.boatText strong,
+.boatText small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.boatText strong {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.boatText small {
+  margin-top: 2px;
+  color: #6b5346;
+  font-size: 12px;
+}
+
+.boatOption svg {
+  flex: none;
+  margin-left: auto;
+}
+
+@media (max-width: 600px) {
+  .atlasGrid {
+    gap: 8px;
+  }
+
+  .region {
+    min-height: 82px;
+    height: 12dvh;
+  }
+
+  .region strong {
+    font-size: 12px;
+    padding: 2px 6px;
+  }
+
+  .pickSites section {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+
+  .siteList button {
+    font-size: 12px;
+    padding: 3px 6px;
+  }
+}
+
+@keyframes rising {
+  from { opacity: 0.6; transform: translateY(5px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .popup.popup {
+    animation: none;
+  }
+}

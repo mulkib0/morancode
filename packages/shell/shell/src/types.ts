@@ -92,7 +92,7 @@ export interface ShellExecRequest {
    */
   env?: Record<string, string> | undefined
   /**
-   * Harness-owned `DSH_*` variables for this execution (typed to managed
+   * MoRanCode-owned `DSH_*` variables for this execution (typed to managed
    * keys). Executors discard ambient `DSH_*` entries before merging this
    * snapshot last, so an unavailable current fact cannot inherit a stale
    * value from the harness process and a caller {@link env} entry cannot

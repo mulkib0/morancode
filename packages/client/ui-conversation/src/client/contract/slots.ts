@@ -279,6 +279,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
       scope: 'session'
       owner: ConversationHeaderCornerOwnerProps
     }
+    /** Layers around a claimed Session's main transcript and composer. */
+    'conversation.session.frame': { kind: 'hoc'; scope: 'session' }
     /**
      * Full-width rows below the Session title row and above the View tabs, in ascending order,
      * drawn only while the header shows its Session chrome. They stay fixed above the scrollport;
@@ -302,6 +304,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     'conversation.hero.brand.mark': { kind: 'single'; scope: 'root'; owner: HeroBrandMarkOwnerProps }
     /** Agent-preset control staged for a New Session. */
     'conversation.hero.agentPreset': { kind: 'single'; scope: 'session-maybe'; owner: HeroAgentPresetOwnerProps }
+    /** Optional full-width action above the preset grid, independent of the session's agent. */
+    'conversation.hero.modeBanner': { kind: 'single'; scope: 'root'; owner: { closeMenu: () => void } }
     /** Compact options right-aligned in the New Session row after the workspace and preset controls; rendered only with a Session. */
     'conversation.hero.options': { kind: 'list'; scope: 'session' }
     /**
@@ -320,6 +324,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
      * the document body because the docked composer contains them.
      */
     'conversation.input.overlay': { kind: 'list'; scope: 'session' }
+    /** In-flow rows inside the card above the editor. Empty contributions reserve no space. */
+    'conversation.input.banner': { kind: 'list'; scope: 'session'; owner: InputControlOwnerProps & Pick<ComposerBarOwnerProps, 'variant'> }
     /**
      * Ambient entries below the composer card; fixed overlays must portal to the document body
      * because the docked composer contains them.
@@ -679,7 +685,7 @@ export interface InputActivityOwnerProps extends InputControlOwnerProps {
 export type ComposerBarProps =
   PropsRuntime<'conversation.composer.bar'>
   & PropsRenderSlots<
-    | 'conversation.input.attachments' | 'conversation.input.overlay'
+    | 'conversation.input.attachments' | 'conversation.input.overlay' | 'conversation.input.banner'
     | 'conversation.input.permission'
     | 'conversation.input.left' | 'conversation.input.plan'
     | 'conversation.input.right' | 'conversation.input.model' | 'conversation.input.activity'
@@ -715,7 +721,7 @@ export interface HeroBrandMarkOwnerProps {
 /** Full props of the resident optional-Session Conversation shell. */
 export type ConversationSlotProps =
   PropsRuntime<'main.conversation'>
-  & PropsRenderSlots<'conversation.header'>
+  & PropsRenderSlots<'conversation.header' | 'conversation.session.frame'>
   & PropsRenderFactories
   & InjectFace<ConversationStartInjected>
 

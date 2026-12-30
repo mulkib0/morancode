@@ -146,6 +146,13 @@ export interface ApprovalRequest extends ApprovalRequestEvent {
    * immediately and a late answer from a still-pending answerer is discarded.
    */
   readonly signal?: AbortSignal
+  /**
+   * Ask the interactive answerer chain even when the session's standing
+   * approval policy is `'never'` (used for explicit high-risk guardrails such
+   * as plugin installation under Full Access). Still fails closed with
+   * `'unavailable'` when no interactive answerer is composed.
+   */
+  readonly forceAsk?: boolean
 }
 
 /** Plugin config. All optional — `static Config` supplies the defaults. */
@@ -298,7 +305,7 @@ export class ApprovalService extends Service {
     // ahead of any gate LISTENER, so a listener-shaped gate cannot keep the
     // documented promise that 'never' rejects deterministically regardless
     // of registration order — only the service's own request path can.
-    if (this.effectivePolicy(session) === 'never') return 'rejected'
+    if (req.forceAsk !== true && this.effectivePolicy(session) === 'never') return 'rejected'
     // Enter the promise chain BEFORE dispatching: a listener that throws
     // SYNCHRONOUSLY (before its first await) must land in the same rejection
     // path as an async one — `Promise.resolve(call())` would let it escape

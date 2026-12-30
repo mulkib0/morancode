@@ -16,11 +16,11 @@ const RUNTIME_VERSION_OPTIONS: readonly string[] = ['--dsh-version', '--runtime-
 
 function requireDesktopProfile(dir: string): void {
   if (!existsSync(join(dir, 'package.json'))) {
-    throw new Error(`Open ${productName('DeepSeek Harness Desktop')} once to initialize its profile, then fully quit it before running ${pluginCommand('desktop')}.`)
+    throw new Error(`Open ${productName()} once to initialize its profile, then fully quit it before running ${pluginCommand('desktop')}.`)
   }
 }
 
-/** Parse only DSH-owned commands; all other arguments remain pnpm's responsibility. */
+/** Parse only MoRanCode-owned commands; all other arguments remain pnpm's responsibility. */
 async function versionCommand(profile: string, args: readonly string[]): Promise<number | undefined> {
   const [command, ...rest] = args
   if (command !== 'allow-version' && command !== 'revoke-version' && command !== 'version-exemptions') return undefined
@@ -45,7 +45,7 @@ async function versionCommand(profile: string, args: readonly string[]): Promise
       request = { packageVersion, runtimeVersion }
     }
     if (command === 'allow-version') {
-      process.stderr.write(`${commandName()}: warning: allowing incompatible plugin versions can break the application or corrupt data. Approval applies only to the exact package and ${runtimeName('DSH')} versions.\n`)
+      process.stderr.write(`${commandName()}: warning: allowing incompatible plugin versions can break the application or corrupt data. Approval applies only to the exact package and ${runtimeName()} versions.\n`)
     }
     const dir = resolveProfileDir(profile)
     if (profile !== 'desktop') await mkdir(dir, { recursive: true })
@@ -58,7 +58,7 @@ async function versionCommand(profile: string, args: readonly string[]): Promise
         process.stdout.write(JSON.stringify(exemptions, undefined, 2) + '\n')
       } else {
         await setProfileVersionExemption(dir, request.packageVersion, request.runtimeVersion, command === 'allow-version', acceptRisk)
-        process.stdout.write(`${commandName()}: ${command === 'allow-version' ? 'allowed' : 'revoked'} ${request.packageVersion} for ${runtimeName('DSH')} ${request.runtimeVersion}\n`)
+        process.stdout.write(`${commandName()}: ${command === 'allow-version' ? 'allowed' : 'revoked'} ${request.packageVersion} for ${runtimeName()} ${request.runtimeVersion}\n`)
       }
     }, { waitMs: 120000 })
     return 0
@@ -70,7 +70,7 @@ async function versionCommand(profile: string, args: readonly string[]): Promise
 
 /** Run package management for a profile.
  * @param profile Profile name; Desktop's reserved profile must already be initialized by the application.
- * @param args DSH exemption command or pnpm arguments relative to the invoking directory.
+ * @param args MoRanCode exemption command or pnpm arguments relative to the invoking directory.
  * @param packageManager Installation-owned executable and environment for pnpm operations.
  * @returns Zero on success; nonzero on invalid approval or package-manager failure.
  */

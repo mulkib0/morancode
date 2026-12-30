@@ -655,7 +655,7 @@ function sandboxTools(ctx: Context): Record<string, unknown> {
 }
 
 /**
- * Reject any injected-service return that is a cordis `Context`. Harness
+ * Reject any injected-service return that is a cordis `Context`. MoRanCode
  * services return data, never a context; a value that is one would be a
  * fresh, unguarded handle back into the runtime — the exact escape the façade
  * exists to close — so it fails loud instead of reaching sandbox code.

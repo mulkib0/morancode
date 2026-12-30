@@ -102,7 +102,7 @@ function stopReason(raw: unknown): FinishReason {
   }
 }
 
-/** Translate decoded SSE data into the Harness stream protocol.
+/** Translate decoded SSE data into the MoRanCode stream protocol.
  * @param events - framed, decoded provider events in arrival order.
  * @param model - requested model id stored in durable replay state.
  * @returns blocks, then final usage and a finish chunk on completion. A refusal yields final usage before throwing `CONTENT_REFUSED`.

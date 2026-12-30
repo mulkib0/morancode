@@ -81,7 +81,11 @@ export function lessonAuthoringPreset(authoringPlugin: string): PresetDefinition
         group: true,
         isolate: { compaction: true, toolResultPruner: true },
         config: [
-          { id: 'compaction-basic', name: '@deepseek-ai/dsh-compaction-basic' },
+          {
+            id: 'compaction-basic',
+            name: '@deepseek-ai/dsh-compaction-basic',
+            config: { headroomTokens: 24_576, maxTokens: 16_384 },
+          },
           { id: 'command-compact', name: '@deepseek-ai/dsh-command-compact' },
           { id: 'tool-result-pruner', name: '@deepseek-ai/dsh-compaction-tool-result-pruner' },
         ],
