@@ -228,7 +228,7 @@ jobs:
 
       - name: 7. Set up pnpm (packageManager)
         if: inputs.check_only != true
-        uses: pnpm/action-setup@v5.0.0
+        uses: pnpm/action-setup@v6
         with:
           dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
 
