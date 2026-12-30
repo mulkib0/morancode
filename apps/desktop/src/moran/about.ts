@@ -30,7 +30,7 @@ export function moranNoticePaths(packaged: boolean, resourcesPath: string, appPa
 /**
  * About 본문(macOS 패널의 credits, Windows 대화상자의 detail).
  * @param messages - 셸 문구.
- * @param appVersion - 실행 중인 앱의 semver 버전. 화면용 세 자리로 바꿔 적는다.
+ * @param appVersion - 실행 중인 앱의 semver 버전. 변경 번호로 표시한다.
  * @returns 줄바꿈으로 이은 본문.
  */
 export function moranAboutDetail(messages: MoranShellMessages, appVersion: string): string {

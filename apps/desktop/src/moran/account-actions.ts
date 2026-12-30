@@ -34,7 +34,7 @@ export interface MoranAccountActionsOptions {
   localMode(): boolean
   /** 확인 없이 앱을 다시 시작한다. */
   restart(): void
-  /** 실행 중인 앱의 semver 버전(`resolveMoranAppVersion`). 작업 창에는 화면용 세 자리로 넘긴다. */
+  /** 실행 중인 앱의 semver 버전(`resolveMoranAppVersion`). 작업 창에는 화면용 변경 번호를 넘긴다. */
   readonly appVersion: string
   /** 테스트가 바꿔 끼우는 `credentials.json` 경로. */
   readonly credentialsPath?: () => string

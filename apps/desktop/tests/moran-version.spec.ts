@@ -1,9 +1,15 @@
-/** 앱 버전 = 1.0.<달라진 기능·수정 개수>. 화면에는 마지막 자리를 세 자리로 채워 보인다. */
+/** 앱 버전 = 1.0.<달라진 기능·수정 개수>. 화면에는 변경 번호만 표시한다. */
+import { readFileSync } from 'node:fs'
+import { runInContext } from 'node:vm'
+import { JSDOM } from 'jsdom'
 import { valid } from 'semver'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { resolveDesktopLocale } from '../src/locale.ts'
+import type { MandatoryUpdateApi, MandatoryUpdateView } from '../src/mandatory-update-window.ts'
 import { MORAN_CHANGES } from '../scripts/moran-changes.mjs'
 import { MORAN_APP_VERSION, MORAN_DISPLAY_VERSION, moranDisplayVersion as buildDisplayVersion } from '../scripts/moran-app.mjs'
 import { moranDisplayVersion, resolveMoranAppVersion } from '../src/moran/version.ts'
+import { presentDesktopUpdate } from '../src/update-presentation.ts'
 
 describe('MoRanCode Desktop 앱 버전', () => {
   it('마지막 자리는 달라진 기능·수정 목록의 개수이고 semver로 읽힌다', () => {
@@ -19,20 +25,45 @@ describe('MoRanCode Desktop 앱 버전', () => {
     expect(new Set(MORAN_CHANGES.map(change => change.title)).size).toBe(MORAN_CHANGES.length)
   })
 
-  it('화면용 버전은 마지막 자리를 세 자리로 채운다', () => {
-    expect(moranDisplayVersion('1.0.0')).toBe('1.0.000')
-    expect(moranDisplayVersion('1.0.7')).toBe('1.0.007')
-    expect(moranDisplayVersion('1.0.51')).toBe('1.0.051')
-    expect(moranDisplayVersion('1.0.1234')).toBe('1.0.1234')
-    expect(moranDisplayVersion('1.0.5-rc.1')).toBe('1.0.005-rc.1')
-    expect(moranDisplayVersion('dev')).toBe('dev')
+  it.each([
+    ['1.0.0', 'R0000'], ['1.0.7', 'R0007'], ['1.0.51', 'R0051'],
+    ['1.0.147', 'R0147'], ['1.0.148', 'R0148'], ['1.0.12345', 'R12345'],
+    ['1.0.5-rc.1', '1.0.5-rc.1'], ['1.0.147+build.3', '1.0.147+build.3'], ['dev', 'dev'], ['1.1.0', '1.1.0'],
+  ])('%s의 화면 표기는 %s다', (version, expected) => {
+    expect(moranDisplayVersion(version)).toBe(expected)
+    expect(buildDisplayVersion(version)).toBe(expected)
   })
 
-  it('빌드 쪽과 셸 쪽 규칙이 같다', () => {
-    for (const version of ['1.0.0', '1.0.51', '1.0.1234', '1.0.5-rc.1', 'dev']) {
-      expect(buildDisplayVersion(version)).toBe(moranDisplayVersion(version))
-    }
+  it('빌드가 넣은 변경 번호에는 날짜나 v 접두어가 없다', () => {
+    expect(MORAN_DISPLAY_VERSION).toBe(`R${String(MORAN_CHANGES.length).padStart(4, '0')}`)
     expect(MORAN_DISPLAY_VERSION).toBe(moranDisplayVersion(MORAN_APP_VERSION))
+  })
+
+  it('업데이트 표시는 변경 번호를 쓰고 설치 대상은 내부 버전을 유지한다', () => {
+    for (const phase of ['available', 'downloading', 'verifying', 'ready', 'installing'] as const) {
+      const state = { phase, version: '1.0.147' }
+      expect(presentDesktopUpdate(state)).toEqual({ phase, version: 'R0147' })
+      expect(state.version).toBe('1.0.147')
+    }
+  })
+
+  it('필수 업데이트 창에는 변경 번호를 표시하고 다운로드에는 원래 버전을 보낸다', async () => {
+    const renderer = (ext: string) => readFileSync(new URL(`../renderer/mandatory-update.${ext}`, import.meta.url), 'utf8')
+    const dom = new JSDOM(renderer('html'), { runScripts: 'outside-only' })
+    onTestFinished(() => { dom.window.close() })
+    const version = '1.0.147'
+    const view: MandatoryUpdateView = {
+      locale: resolveDesktopLocale('ko'), deferred: false, policy: { blocking: true, checking: false },
+      update: { phase: 'available', version }, displayVersion: moranDisplayVersion(version),
+    }
+    const action = vi.fn(async () => {})
+    const api: MandatoryUpdateApi = { status: async () => view, action, subscribe: () => () => {} }
+    Object.defineProperty(dom.window, 'dshMandatoryUpdate', { value: api })
+    runInContext(renderer('js'), dom.getInternalVMContext())
+    const { document } = dom.window
+    await expect.poll(() => document.getElementById('version')?.textContent).toBe('새 버전: R0147')
+    document.getElementById('update')?.click()
+    expect(action).toHaveBeenCalledWith('download', version, undefined)
   })
 
   it('개발 실행은 빌드가 넣은 버전을, 패키징 앱은 app.getVersion()을 쓴다', () => {

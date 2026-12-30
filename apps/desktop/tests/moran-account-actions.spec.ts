@@ -97,6 +97,15 @@ describe('로컬 모드(로그인 없이 연 실행)', () => {
     expect(remove.mock.calls.map(([channel]) => channel).sort()).toEqual(Object.values(MORAN_IPC).sort())
   })
 
+  it('사이드바와 설정에 변경 번호만 보낸다', () => {
+    const { options } = setup(undefined, 0, { mode: true })
+    ipc.handle.mockClear()
+    const dispose = installMoranAccountActions({ ...options, appVersion: '1.0.147' })
+    const listener = ipc.handle.mock.calls.find(([channel]) => channel === MORAN_IPC.appVersion)?.[1] as (event: unknown) => unknown
+    expect(listener({})).toBe('R0147')
+    dispose()
+  })
+
   it('저장소 쓰기 채널은 보낸 쪽을 검사한 뒤 그 창 세션의 저장소를 디스크에 쓴다', async () => {
     const { options } = setup(undefined, 0, { mode: true })
     const assertSender = vi.fn()
