@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "隐私保护 (Privacy Shield)",
+    "description": "使用本地 Rust 引擎与 Kestrel 教育 NER 模型，在向外部 AI 发送前检测并脱敏学生个人信息与密钥。"
+  }
+}

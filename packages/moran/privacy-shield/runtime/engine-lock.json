@@ -1,0 +1,121 @@
+{
+  "schema": "moran-privacy-engine-lock/1",
+  "engine_version": "0.1.0",
+  "protocol_version": "moran-privacy/1",
+  "spec_version": "2026-12-30.1",
+  "spec_bundle_sha256": "52acf25a38d72e98438cde4a2b6ec022ac12b4d672790eba29a94265fd34257b",
+  "unicode_version": "15.0.0",
+  "targets": {
+    "darwin-arm64": {
+      "rust_triple": "aarch64-apple-darwin",
+      "ort_version": "1.31.1",
+      "archive": {
+        "filename": "moran-privacy-engine-v0.1.0-darwin-arm64.tar.gz",
+        "sha256": null,
+        "bytes": null
+      },
+      "files": [
+        {
+          "filename": "moran-privacy-engine",
+          "role": "engine",
+          "sha256": null,
+          "bytes": null,
+          "vendor_signed": false
+        },
+        {
+          "filename": "libonnxruntime.1.31.1.dylib",
+          "role": "ort",
+          "version": "1.31.1",
+          "sha256": "17500d6b1e37e70f43a2c57d94233a1bc29fbcb297be0a5f8c7c13184f3307ba",
+          "bytes": 44797256,
+          "vendor_signed": false
+        }
+      ]
+    },
+    "darwin-x64": {
+      "rust_triple": "x86_64-apple-darwin",
+      "ort_version": "1.23.2",
+      "archive": {
+        "filename": "moran-privacy-engine-v0.1.0-darwin-x64.tar.gz",
+        "sha256": null,
+        "bytes": null
+      },
+      "files": [
+        {
+          "filename": "moran-privacy-engine",
+          "role": "engine",
+          "sha256": null,
+          "bytes": null,
+          "vendor_signed": false
+        },
+        {
+          "filename": "libonnxruntime.1.23.2.dylib",
+          "role": "ort",
+          "version": "1.23.2",
+          "sha256": "8c9c78de65ea3786f987c0d980e9c1b13a3a5fbc6b3e2965ba05b450e6e4c054",
+          "bytes": 39742608,
+          "vendor_signed": false
+        }
+      ]
+    },
+    "win32-x64": {
+      "rust_triple": "x86_64-pc-windows-msvc",
+      "ort_version": "1.31.1",
+      "archive": {
+        "filename": "moran-privacy-engine-v0.1.0-win32-x64.zip",
+        "sha256": null,
+        "bytes": null
+      },
+      "files": [
+        {
+          "filename": "moran-privacy-engine.exe",
+          "role": "engine",
+          "sha256": null,
+          "bytes": null,
+          "vendor_signed": false
+        },
+        {
+          "filename": "onnxruntime.dll",
+          "role": "ort",
+          "version": "1.31.1",
+          "sha256": "cb2fa518b18356617f6f9f460c012501da2819ec7e5c1d80bd8f5de20492db0c",
+          "bytes": 17253728,
+          "vendor_signed": true,
+          "signer": "CN=Microsoft Corporation"
+        },
+        {
+          "filename": "msvcp140.dll",
+          "role": "crt",
+          "sha256": null,
+          "bytes": null,
+          "vendor_signed": true,
+          "signer": "CN=Microsoft Corporation"
+        },
+        {
+          "filename": "msvcp140_1.dll",
+          "role": "crt",
+          "sha256": null,
+          "bytes": null,
+          "vendor_signed": true,
+          "signer": "CN=Microsoft Corporation"
+        },
+        {
+          "filename": "vcruntime140.dll",
+          "role": "crt",
+          "sha256": null,
+          "bytes": null,
+          "vendor_signed": true,
+          "signer": "CN=Microsoft Corporation"
+        },
+        {
+          "filename": "vcruntime140_1.dll",
+          "role": "crt",
+          "sha256": null,
+          "bytes": null,
+          "vendor_signed": true,
+          "signer": "CN=Microsoft Corporation"
+        }
+      ]
+    }
+  }
+}

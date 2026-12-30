@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Datenschutz-Schutzschild",
+    "description": "Prüft und maskiert personenbezogene Schülerdaten und Geheimnisse lokal mit der Rust-Engine und Kestrel Edu NER vor dem Versand an externe KI."
+  }
+}

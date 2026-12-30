@@ -1,0 +1,64 @@
+{
+  "schema": "moran-privacy-model-lock/1",
+  "modelName": "kestrel-edu-ner-v1.2-int8",
+  "repo": "mulkzz/kestrel-edu-ner-6l",
+  "revision": "f5073a15ce6143e5e55705f036d4e171faa71d1a",
+  "license": "Apache-2.0",
+  "baseModel": "skt/A.X-Encoder-base@9708f9c",
+  "coreBytes": 70714167,
+  "origins": [
+    "https://dl.moran.school/models/privacy/kestrel-edu-ner-6l/f5073a15ce6143e5e55705f036d4e171faa71d1a",
+    "https://huggingface.co/mulkzz/kestrel-edu-ner-6l/resolve/f5073a15ce6143e5e55705f036d4e171faa71d1a"
+  ],
+  "files": [
+    {
+      "path": "onnx/model_int8.onnx",
+      "bytes": 69617435,
+      "sha256": "b8010203319dca839c5775670686cdd15c45722a439ea07c2458c0f8ef280eda",
+      "role": "model",
+      "requiredOffline": true
+    },
+    {
+      "path": "tokenizer.json",
+      "bytes": 1087185,
+      "sha256": "ef9bebca9c6529bdefa19909059e07dfdfd7c2f8afeefbf4d230a784a3847d64",
+      "role": "tokenizer",
+      "requiredOffline": true
+    },
+    {
+      "path": "config.json",
+      "bytes": 2601,
+      "sha256": "5af5b8f28f04bda3adf3aedbe99ba0079435e8fcbb637b709e72e465973e8962",
+      "role": "config",
+      "requiredOffline": true
+    },
+    {
+      "path": "tokenizer_config.json",
+      "bytes": 6946,
+      "sha256": "0a89e5ad9d547926c7f0170920cfb1ddae0b3b40f0784a5af5288d89a31d8252",
+      "role": "config",
+      "requiredOffline": true
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 6890,
+      "sha256": "29c09c11d6aa07ca7994f95e3dd95780330d0ea3d6f47ec478f78a75fc97718e",
+      "role": "notice",
+      "requiredOffline": false
+    },
+    {
+      "path": "NOTICE",
+      "bytes": 1489,
+      "sha256": "3a81c589031ba0778001b9e36077c2259859707447784a7aac0918c3d55af1dd",
+      "role": "notice",
+      "requiredOffline": false
+    },
+    {
+      "path": "README.md",
+      "bytes": 13344,
+      "sha256": "abc7eafec575502c60bf5226175dc1f6318bd7ee654f8c3817bdc66a77ff1045",
+      "role": "docs",
+      "requiredOffline": false
+    }
+  ]
+}

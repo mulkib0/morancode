@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "개인정보 보호 (가림)",
+    "description": "로컬 Rust 엔진과 Kestrel 교육용 NER 모델로 외부 AI 전송 전 학생 개인정보와 시크릿을 검사하고 가립니다."
+  }
+}
