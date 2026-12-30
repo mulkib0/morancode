@@ -287,6 +287,83 @@ describe('Windows token signing', () => {
     }
   }, 15_000)
 
+  it.each([
+    { fileName: 'addon.node', expectedSuffix: '/raw.node.dll', originalSuffix: '/raw.node', mode: 'signed' },
+    { fileName: 'module.pyd', expectedSuffix: '/raw.pyd.dll', originalSuffix: '/raw.pyd', mode: 'signed' },
+    { fileName: 'addon.node', expectedSuffix: '/raw.node.dll', originalSuffix: '/raw.node', mode: 'reported-error' },
+    { fileName: 'module.pyd', expectedSuffix: '/raw.pyd.dll', originalSuffix: '/raw.pyd', mode: 'process-error' },
+    { fileName: 'library.dll', expectedSuffix: '/raw.dll', originalSuffix: '/raw.dll', mode: 'signed' },
+    { fileName: 'application.exe', expectedSuffix: '/raw.exe', originalSuffix: '/raw.exe', mode: 'signed' },
+  ] as const)('aliases unsupported PE extensions to .dll for CodeSignTool and restores $fileName ($mode)', async ({ fileName, expectedSuffix, originalSuffix, mode }) => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-sign-codesigntool-ext-'))
+    const certificateFile = join(root, 'server.cer')
+    const signTool = join(root, 'signtool.exe')
+    const java = join(root, 'java.exe')
+    const directory = join(root, 'CodeSignTool')
+    const path = join(root, fileName)
+    const stateDirectory = join(root, 'state')
+    await mkdir(join(directory, 'jar'), { recursive: true })
+    await mkdir(join(directory, 'conf'), { recursive: true })
+    await writeFile(join(directory, 'jar', 'code_sign_tool-1.3.2.jar'), 'fixture')
+    await writeFile(join(directory, 'conf', 'code_sign_tool.properties'), 'fixture')
+    for (const file of [signTool, java]) await writeFile(file, 'fixture')
+    await writeFile(certificateFile, 'code-signing-certificate-fixture')
+    await writeFile(path, 'input')
+    const run = createPackagingRun(join(root, 'records'), {})
+    const targets: string[] = []
+    vi.mocked(execFile).mockImplementation((...args: unknown[]) => {
+      const command = args[0] as string
+      const argv = args[1] as string[]
+      const options = args[2] as { env: NodeJS.ProcessEnv }
+      const callback = args.at(-1) as (error: Error | null, stdout?: string, stderr?: string) => void
+      if (command === 'powershell.exe') {
+        const content = readFileSync(options.env.DSH_RUNTIME_VERIFY_FILE!, 'utf8')
+        callback(null, JSON.stringify({ status: content === 'input' ? 'NotSigned' : 'Valid',
+          timestamped: content.endsWith(':timestamp'), thumbprint: content === 'input' ? null : 'A'.repeat(40) }), '')
+      } else {
+        const target = argv.find(argument => argument.startsWith('-input_file_path='))!.slice('-input_file_path='.length)
+        targets.push(target)
+        expect(existsSync(target)).toBe(true)
+        if (expectedSuffix !== originalSuffix) expect(existsSync(target.slice(0, -'.dll'.length))).toBe(false)
+        if (mode === 'reported-error') callback(null, 'Error: temporary failure\n', '')
+        else if (mode === 'process-error') callback(Object.assign(new Error('spawn failed'), { code: 1, stderr: 'boom' }))
+        else {
+          writeFileSync(target, 'signed:input:timestamp')
+          callback(null, `Code signed successfully: ${target}\n`, '')
+        }
+      }
+      return {} as ReturnType<typeof execFile>
+    })
+    try {
+      const sign = createWindowsTokenSigner({ signer: 'esigner-codesigntool', certificateFile, signTool, runDirectory: run.directory, stateDirectory,
+        codeSignTool: { java, directory, username: 'signer@example.com', password: 'account-secret', totpSecret: 'totp-secret=' } })
+      const task = sign({ path, hash: 'sha256', isNest: false })
+      if (mode === 'signed') {
+        await task
+        expect(await readFile(path, 'utf8')).toBe('signed:input:timestamp')
+      } else {
+        const failure = await task.then(() => undefined, (error: unknown) => error instanceof Error ? error : new Error(String(error)))
+        expect(failure?.message).toContain('Windows release signing failed for ')
+        expect(failure?.message).toContain(originalSuffix)
+        expect(failure?.message).not.toContain(expectedSuffix)
+        expect(await readFile(path, 'utf8')).toBe('input')
+        const records = await readFile(join(run.directory, 'events.jsonl'), 'utf8')
+        const evidenceMatch = /"directory":"([^"]+)"/u.exec(records)
+        expect(evidenceMatch).not.toBeNull()
+        const evidenceFiles = join(evidenceMatch![1]!.replaceAll('\\\\', '\\'), 'files')
+        expect(existsSync(join(evidenceFiles, `raw${fileName.slice(fileName.lastIndexOf('.'))}`))).toBe(true)
+        expect(existsSync(join(evidenceFiles, `raw${fileName.slice(fileName.lastIndexOf('.'))}.dll`))).toBe(false)
+      }
+      expect(targets).toHaveLength(1)
+      expect(targets[0]!.replaceAll('\\', '/').endsWith(expectedSuffix)).toBe(true)
+      expect(existsSync(path)).toBe(true)
+      expect(existsSync(`${path}.dll`)).toBe(false)
+    } finally {
+      vi.mocked(execFile).mockReset()
+      await rm(root, { recursive: true, force: true })
+    }
+  }, 15_000)
+
   it('requires a complete CodeSignTool installation and account before any signing', async () => {
     const root = await mkdtemp(join(tmpdir(), 'dsh-sign-codesigntool-settings-'))
     const certificateFile = join(root, 'server.cer')

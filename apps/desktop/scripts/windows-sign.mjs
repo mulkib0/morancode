@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process'
 import { X509Certificate } from 'node:crypto'
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { open } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { open, rename } from 'node:fs/promises'
+import { dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import wineVmModule from 'app-builder-lib/out/vm/WineVm.js'
@@ -85,6 +85,10 @@ export function windowsSignerOptions(environment) {
 
 // MoRan: CodeSignTool 은 실패해도 종료 코드 0 으로 끝나고 표준 출력에 "Error: …" 를 쓴다. 성공은 이 문구로만 안다.
 const CODESIGNTOOL_SUCCESS = 'Code signed successfully'
+// MoRan: SSL.com CodeSignTool 은 PE DLL 인 .node·.pyd 확장자를 거절한다. 임시 사본만 .dll 로 바꿔 서명한 뒤 원래 이름으로 되돌린다.
+const CODESIGNTOOL_SUPPORTED_PE_EXTENSIONS = new Set([
+  '.acm', '.ax', '.cpl', '.dll', '.drv', '.efi', '.exe', '.mui', '.ocx', '.scr', '.sys', '.tsp', '.bin',
+])
 
 function resolveCodeSignTool(input) {
   const requireText = (value, name) => {
@@ -321,11 +325,19 @@ export function createWindowsTokenSigner(options) {
             const attempt = beginWindowsSigningAttempt({ runDirectory,
               stateDirectory: options.stateDirectory, target: path })
             let result
+            let aliasPath
+            let renamed = false
             try {
+              if (codeSignTool !== undefined && !CODESIGNTOOL_SUPPORTED_PE_EXTENSIONS.has(extname(path).toLowerCase())) {
+                aliasPath = `${path}.dll`
+                await rename(path, aliasPath)
+                renamed = true
+              }
+              const targetPath = aliasPath ?? path
               // MoRan: eSigner CKA는 인증서를 현재 사용자 저장소에 올린다. 명령줄에 비밀값이 없어 CMD를 거치지 않는다.
               // CodeSignTool 은 계정 값을 인자로만 받는다. 설정 파일(conf)을 찾도록 도구 폴더에서 띄운다.
               const operation = codeSignTool !== undefined
-                ? execFileAsync(codeSignTool.java, codeSignToolArguments(codeSignTool, path), {
+                ? execFileAsync(codeSignTool.java, codeSignToolArguments(codeSignTool, targetPath), {
                     cwd: codeSignTool.directory,
                     env: { ...scrubWindowsSigningEnvironment(process.env), CODE_SIGN_TOOL_PATH: codeSignTool.directory },
                     windowsHide: true, timeout: ESIGNER_SIGN_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024,
@@ -353,6 +365,10 @@ export function createWindowsTokenSigner(options) {
                   })
               attempt.started(operation.child?.pid ?? null)
               result = await operation
+              if (renamed) {
+                await rename(aliasPath, path)
+                renamed = false
+              }
               if (codeSignTool !== undefined && !String(result.stdout).includes(CODESIGNTOOL_SUCCESS)) {
                 throw Object.assign(new Error('CodeSignTool did not report success'), { code: 'codesigntool', stderr: `${String(result.stdout)}\n${String(result.stderr)}` })
               }
@@ -362,6 +378,14 @@ export function createWindowsTokenSigner(options) {
               }
             }
             catch (error) {
+              if (renamed) {
+                try {
+                  await rename(aliasPath, path)
+                }
+                catch {
+                  // Ignore rename restoration failure so the original signing error stays intact and staging remains for inspection.
+                }
+              }
               const failure = createRedactedWindowsSigningError(error, path, secrets, kind)
               attempt.failure(typeof error.code === 'number' || typeof error.code === 'string' ? error.code : null, failure.message)
               throw failure
