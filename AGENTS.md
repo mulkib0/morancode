@@ -9,6 +9,13 @@ The app version is `1.0.<number of lines in apps/desktop/scripts/moran-changes.m
 When a change is noticeable to users, append one line per feature or fix in the same PR and update `MORAN_APP_VERSION` in `packages/moran/desktop-shell/src/client/app-version.ts`.
 If product code changes with nothing noticeable, put `Version-Unchanged: <reason>` on its own line in a commit message.
 
+## Windows signing
+
+- Sign Windows x64 on `main` via `.github/workflows/moran-windows-signed.yml` (`workflow_dispatch`, SSL.com eSigner CodeSignTool); keep secrets only in GitHub Environment `windows-signing` (`main`-only; public repo).
+- CLI (`apps/desktop/scripts/moran-windows-signing-cli.mjs`): `pnpm run sign:win:status`, `pnpm run sign:win:check` (`check_only=true`, 0 signings), `pnpm run sign:win` (optional `-- --download <dir>`), `pnpm run sign:win:setup`.
+- Signing is metered: `moran-windows-signature-cache` keeps ~3 signings warm vs ~150-165 cold; keep `signing_limit=20` when warm, `200` only when cold (first run, cert renewal, CodeSignTool/runtime update).
+- Signed builds embed `resources/app-update.yml` pinned to cert `CN`/`O`/`C` (`resolveWindowsUpdatePublisher`); verify via `.github/workflows/moran-windows-install-smoke.yml` and build feeds with `apps/desktop/scripts/moran-update-feed-file.mjs`.
+
 ## Verification
 
 - `pnpm run typecheck`
