@@ -57,6 +57,24 @@ describe('turn results', () => {
       { turn: 2, end: null, files: ['two.md'], shellFiles: [] },
     ])
   })
+
+  it('collects outputs from HWP mutation tools and ignores dry-run calls', () => {
+    const turns = turnResults([
+      start(1),
+      call(1, 'd', 'hwp_plan_edit', { input: 'a.hwpx', dryRun: true, steps: [] }),
+      result(1, 'd'),
+      call(1, 'e', 'hwp_plan_edit', { input: 'a.hwpx', output: 'b.hwpx', steps: [] }),
+      result(1, 'e', false, { path: '/work/b.hwpx' }),
+      call(1, 'f', 'hwp_edit', { input: 'b.hwpx', operations: [] }),
+      result(1, 'f'),
+      call(1, 'g', 'hwp_create', { source: 'scaffold', output: 'c.hwpx' }),
+      result(1, 'g', false, { path: '/work/c.hwpx' }),
+      call(1, 'h', 'hwp_convert', { input: 'c.hwpx', operation: 'export_pdf', output: 'c.pdf' }),
+      result(1, 'h', false, { path: '/work/c.pdf' }),
+      end(1, 'completed'),
+    ])
+    expect(turns[0]?.files).toEqual(['/work/b.hwpx', 'b.hwpx', '/work/c.hwpx', '/work/c.pdf'])
+  })
 })
 
 describe('files made by shell commands', () => {

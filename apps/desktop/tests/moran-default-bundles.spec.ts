@@ -20,6 +20,8 @@ import { runtimeFixture } from './runtime-fixture.ts'
 const INSTALL_ANCHOR = fileURLToPath(new URL('../../cli/package.json', import.meta.url))
 const MORAN_PATCH = fileURLToPath(new URL('../../../packages/moran/desktop-models/moran.patch.yml', import.meta.url))
 const INTERVIEW = '@morancode/interview'
+const HWP = '@morancode/hwp'
+const DEFAULT_BUNDLES = [INTERVIEW, HWP]
 
 interface ProfileJson {
   name?: string
@@ -62,7 +64,7 @@ describe('MoRanCode Desktop default optional bundles', () => {
     expect(manifest.dsh?.profile?.bundles).toEqual([
       '@deepseek-ai/dsh-base',
       '@deepseek-ai/dsh-web-app',
-      INTERVIEW,
+      ...DEFAULT_BUNDLES,
     ])
     expect(manifest.moran?.defaultBundlesApplied).toEqual([...MORAN_DEFAULT_OPTIONAL_BUNDLES])
 
@@ -79,6 +81,9 @@ describe('MoRanCode Desktop default optional bundles', () => {
     expect(rows.filter(row => row.id === 'moran-interview')).toEqual([
       { id: 'moran-interview', name: INTERVIEW },
     ])
+    expect(rows.filter(row => row.id === 'moran-hwp')).toEqual([
+      { id: 'moran-hwp', name: HWP },
+    ])
   })
 
   it('seeds fresh profiles via DesktopProjectManager.applyRelease()', async () => {
@@ -89,9 +94,9 @@ describe('MoRanCode Desktop default optional bundles', () => {
     expect(manifest.dsh?.profile?.bundles).toEqual([
       '@deepseek-ai/dsh-base',
       '@deepseek-ai/dsh-web-app',
-      INTERVIEW,
+      ...DEFAULT_BUNDLES,
     ])
-    expect(manifest.moran?.defaultBundlesApplied).toEqual([INTERVIEW])
+    expect(manifest.moran?.defaultBundlesApplied).toEqual(DEFAULT_BUNDLES)
   })
 
   it('migrates pre-existing profiles once while preserving existing bundles and dependencies', async () => {
@@ -112,9 +117,9 @@ describe('MoRanCode Desktop default optional bundles', () => {
       '@deepseek-ai/dsh-base',
       '@deepseek-ai/dsh-web-app',
       'custom-bundle',
-      INTERVIEW,
+      ...DEFAULT_BUNDLES,
     ])
-    expect(manifest.moran?.defaultBundlesApplied).toEqual([INTERVIEW])
+    expect(manifest.moran?.defaultBundlesApplied).toEqual(DEFAULT_BUNDLES)
   })
 
   it('does not duplicate @morancode/interview when a pre-existing profile already enabled it manually', async () => {
@@ -133,9 +138,9 @@ describe('MoRanCode Desktop default optional bundles', () => {
     expect(manifest.dsh?.profile?.bundles).toEqual([
       '@deepseek-ai/dsh-base',
       '@deepseek-ai/dsh-web-app',
-      INTERVIEW,
+      ...DEFAULT_BUNDLES,
     ])
-    expect(manifest.moran?.defaultBundlesApplied).toEqual([INTERVIEW])
+    expect(manifest.moran?.defaultBundlesApplied).toEqual(DEFAULT_BUNDLES)
   })
 
   it('does not re-enable @morancode/interview or rewrite package.json after the user turns it off', async () => {
@@ -162,7 +167,7 @@ describe('MoRanCode Desktop default optional bundles', () => {
 
     expect(readFileSync(manifestPath, 'utf8')).toBe(disabledText)
     expect(readManifest(manager.paths.profile).dsh?.profile?.bundles).not.toContain(INTERVIEW)
-    expect(readManifest(manager.paths.profile).moran?.defaultBundlesApplied).toEqual([INTERVIEW])
+    expect(readManifest(manager.paths.profile).moran?.defaultBundlesApplied).toEqual(DEFAULT_BUNDLES)
   })
 
   it('keeps @morancode/interview disabled after disableAllPlugins() safe-mode recovery', async () => {
@@ -175,7 +180,7 @@ describe('MoRanCode Desktop default optional bundles', () => {
       '@deepseek-ai/dsh-base',
       '@deepseek-ai/dsh-web-app',
     ])
-    expect(afterRecovery.moran?.defaultBundlesApplied).toEqual([INTERVIEW])
+    expect(afterRecovery.moran?.defaultBundlesApplied).toEqual(DEFAULT_BUNDLES)
 
     await manager.applyRelease()
     const afterRelaunch = readManifest(manager.paths.profile)
@@ -183,7 +188,7 @@ describe('MoRanCode Desktop default optional bundles', () => {
       '@deepseek-ai/dsh-base',
       '@deepseek-ai/dsh-web-app',
     ])
-    expect(afterRelaunch.moran?.defaultBundlesApplied).toEqual([INTERVIEW])
+    expect(afterRelaunch.moran?.defaultBundlesApplied).toEqual(DEFAULT_BUNDLES)
   })
 
   it('returns false without modifying invalid JSON or malformed bundle manifests', () => {
