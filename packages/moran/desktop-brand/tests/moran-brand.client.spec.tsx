@@ -49,10 +49,10 @@ describe('설정 버전 줄', () => {
   it('앱 버전 줄은 settings 사전의 현재 버전 문구에 앱 버전을 넣는다', () => {
     const props = {
       t: translator({ 'general.currentVersion': '현재 버전: {version}' }),
-      appVersion: '1.0.051',
+      appVersion: 'R0147',
     } as Partial<MoranAppVersionRowProps> as MoranAppVersionRowProps
     render(<MoranAppVersionRow {...props} />)
-    expect(screen.getByText('현재 버전: 1.0.051')).toBeTruthy()
+    expect(screen.getByText('현재 버전: R0147')).toBeTruthy()
   })
 })
 

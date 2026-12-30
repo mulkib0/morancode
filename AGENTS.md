@@ -5,8 +5,10 @@ MoRanCode packages live under `packages/moran/*` and `apps/desktop/`; upstream t
 
 ## App version
 
-The app version is `1.0.<number of lines in apps/desktop/scripts/moran-changes.mjs>`; merging or releasing never raises it.
-When a change is noticeable to users, append one line per feature or fix in the same PR and update `MORAN_APP_VERSION` in `packages/moran/desktop-shell/src/client/app-version.ts`.
+The internal app version is `1.0.<entry count of apps/desktop/scripts/moran-changes.mjs>`. Merging or releasing never raises it.
+When a change is noticeable to users, append one line per feature or fix in the same PR. Both client bundles read the display version automatically.
+In all MoRanCode app screens, show only `R` and the change number padded to at least four digits (`1.0.147` → `R0147`). Omit dates and the `v` prefix.
+Use `moranDisplayVersion` from `apps/desktop/src/moran/version.ts` or the generated `moran:app-version` value. Keep the internal version for packaging, update comparisons and actions, and the CLI.
 If product code changes with nothing noticeable, put `Version-Unchanged: <reason>` on its own line in a commit message.
 
 ## Verification

@@ -60,7 +60,7 @@ export interface MoranDesktopApi {
   switchAccount(): Promise<MoranAccountActionResult>
   /** After a model call is rejected with 401: confirm, delete this computer's sign-in, and restart to the welcome window. */
   reauthenticate(): Promise<MoranAccountActionResult>
-  /** The Desktop app version for display: `app.getVersion()` with the patch padded to three digits (`1.0.051`). */
+  /** The Desktop revision for display (`R0147`). */
   appVersion(): Promise<string>
   /**
    * Write this window's unwritten storage (localStorage) to disk now, for changes that must survive a forced quit.
