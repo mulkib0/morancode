@@ -604,3 +604,28 @@ export interface GenerateOptions<Purpose extends string = LlmRequestPurpose> {
    */
   purpose?: Purpose
 }
+
+/** Input passed to a registered {@link LlmDispatchGuard} immediately before adapter dispatch. */
+export interface LlmDispatchGuardInput {
+  /** Options received by `LlmRuntime.adapterStream()` before runtime projections. */
+  readonly original: Readonly<GenerateOptions>
+  /** Final options after file/image/tool projections and `forAdapter()` filtering. */
+  readonly projected: Readonly<GenerateOptions>
+  /** Optional cancellation signal belonging to the outbound call. */
+  readonly signal?: AbortSignal
+}
+
+/** Decision returned by an {@link LlmDispatchGuard}. */
+export type LlmDispatchGuardDecision =
+  | { readonly kind: 'allow' }
+  | { readonly kind: 'deny'; readonly failure: LlmFailure }
+
+/**
+ * Last-mile asynchronous guard executed after runtime projections and immediately
+ * before `adapter.stream()` dispatch. Guards inspect only; they never mutate requests.
+ * @param input - original and projected outbound request plus cancellation signal.
+ * @returns allow or deny decision carrying a terminal failure payload.
+ */
+export type LlmDispatchGuard = (
+  input: LlmDispatchGuardInput,
+) => LlmDispatchGuardDecision | Promise<LlmDispatchGuardDecision>

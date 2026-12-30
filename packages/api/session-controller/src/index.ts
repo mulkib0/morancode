@@ -22,6 +22,7 @@ import {
 } from './agent.ts'
 import { SessionCommandController, hasPromptContent } from './commands.ts'
 import type { PromptAdmissionPolicy } from './prompt-admission.ts'
+import type { PromptContentTransform } from './prompt-transform.ts'
 import { SessionControlController } from './control.ts'
 import { HistoryController } from './history/controller.ts'
 import { StateController } from './state/controller.ts'
@@ -72,6 +73,7 @@ export { ApiSessionNotFound } from './agent.ts'
 export { SessionFileReferences } from './file-references.ts'
 export { SessionSkillCatalog } from './skill-catalog.ts'
 export type { PromptAdmissionPolicy, PromptAdmissionRequest, PromptRefusal } from './prompt-admission.ts'
+export type { PromptContentTransform, PromptTransformDecision, PromptTransformRequest } from './prompt-transform.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -326,6 +328,19 @@ export class SessionController extends TypertRemoteService {
   }
 
   /**
+   * Register an asynchronous prompt content transform for the calling plugin. Every later
+   * `session.prompt` (after attachment admission, before inbox insertion and receipt binding)
+   * and `session.updateQueue` `edit` passes through registered transforms in order.
+   * Returning `{ kind: 'refuse', ... }` fails with `session/prompt-refused` without recording
+   * inbox events or consuming staged file uploads.
+   * @param transform - async content transformer or refusal gate.
+   * @returns the effect disposer; unloading the calling plugin also removes the transform.
+   */
+  registerPromptTransform(transform: PromptContentTransform): () => Promise<void> {
+    return this.ctx.effect(() => this.commands.transforms.add(transform), 'session-controller: prompt transform')
+  }
+
+  /**
    * Select one Session-local model after explicitly resuming the Session; save the default in the background.
    * @param request - Session identity and requested model selection.
    * @returns the normalized selection installed for the Session, without waiting for default persistence.
@@ -505,7 +520,7 @@ export class SessionController extends TypertRemoteService {
       ...(clientTimeZone === undefined ? {} : { clientTimeZone }),
       ...(principal === undefined ? {} : { principal }),
     }
-    return this.commands.prompt(request, source)
+    return this.commands.prompt(request, source, signal)
   }
 
   /**
