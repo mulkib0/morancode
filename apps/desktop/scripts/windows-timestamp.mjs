@@ -53,6 +53,23 @@ export async function completeWindowsSignature(path, options) {
     options.record({ type: 'signature-staging', path, stagedPath: raw })
     await options.sign(raw)
     const frozen = await digest(raw)
+    // MoRan: 서명과 타임스탬프를 한 번에 붙이는 서명기(SSL.com CodeSignTool). 다시 타임스탬프하지 않고 그 결과를 확인해 내놓는다.
+    if (options.complete) {
+      const signature = await options.inspect(raw)
+      if (signature.status !== 'Valid' || !signature.timestamped || signature.thumbprint?.toUpperCase() !== options.thumbprint.toUpperCase()) {
+        throw new Error('Windows timestamp: completed signature verification failed')
+      }
+      if (await digest(raw) !== frozen || await digest(path) !== original) throw new Error('Windows timestamp: input changed before publication')
+      publication = await mkdtemp(toNamespacedPath(join(dirname(path), '.complete-signature-')))
+      const ready = join(publication, `ready${extension}`)
+      await copyFile(raw, ready)
+      if (await digest(ready) !== frozen || await digest(path) !== original) throw new Error('Windows timestamp: input changed before publication')
+      await rename(ready, path)
+      if (await digest(path) !== frozen) throw new Error('Windows timestamp: committed bytes changed')
+      options.record({ type: 'timestamp-success', path, attempt: 0, signer: 'complete' })
+      completed = true
+      return
+    }
     await copyFile(raw, normalized)
     await options.normalize(normalized)
     const baseline = await digest(normalized)

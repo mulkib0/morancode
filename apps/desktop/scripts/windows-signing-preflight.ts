@@ -5,7 +5,7 @@ import { access, lstat, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
-import { createWindowsTokenSigner, scrubWindowsSigningEnvironment } from './windows-sign.mjs'
+import { createWindowsTokenSigner, resolveWindowsSignerKind, scrubWindowsSigningEnvironment, windowsSignerOptions } from './windows-sign.mjs'
 import { inspectWindowsRuntimeSignature, type WindowsRuntimeSignature } from './windows-runtime-signature.mjs'
 import { failPackagingRun, recordPackagingEvent } from './packaging-run.mjs'
 import { inspectWindowsTokenIdentity, windowsTokenIdentityFailure } from './windows-token-identity.ts'
@@ -37,11 +37,9 @@ async function compileProbe(compiler: string, source: string, output: string, en
 export async function preflightWindowsSigning(options: SigningPreflightOptions): Promise<void> {
   const { environment, runDirectory } = options
   const record = (event: object): void => { recordPackagingEvent(runDirectory, event) }
+  const kind = resolveWindowsSignerKind(environment.DSH_DESKTOP_WINDOWS_SIGNER)
   const signer = createWindowsTokenSigner({
-    certificateFile: environment.DSH_DESKTOP_WINDOWS_CER_FILE,
-    signTool: environment.DSH_DESKTOP_WINDOWS_SIGNTOOL,
-    keyContainer: environment.DSH_DESKTOP_WINDOWS_KEY_CONTAINER,
-    tokenPin: environment.DSH_DESKTOP_WINDOWS_TOKEN_PIN,
+    ...windowsSignerOptions(environment),
     runDirectory,
     stateDirectory: options.stateDirectory,
   })
@@ -73,12 +71,21 @@ export async function preflightWindowsSigning(options: SigningPreflightOptions):
     compilerSha256: createHash('sha256').update(await readFile(compiler)).digest('hex'),
     signToolSha256: createHash('sha256').update(await readFile(environment.DSH_DESKTOP_WINDOWS_SIGNTOOL!)).digest('hex'),
     certificateSha256: createHash('sha256').update(certificate).digest('hex') })
-  const identity = await (options.inspectIdentity ?? inspectWindowsTokenIdentity)({
-    certificate, container: environment.DSH_DESKTOP_WINDOWS_KEY_CONTAINER!.trim(),
-    environment: scrubWindowsSigningEnvironment(environment),
-  })
-  record({ type: 'signing-preflight-public-identity', result: identity, pinSupplied: false })
-  if (identity !== 'matched') throw new Error(windowsTokenIdentityFailure(identity))
+  // MoRan: eSigner 키는 SSL.com 에 있어 견줄 토큰 컨테이너가 없고, 서명마다 요금이 붙는다. 탐침은 실행마다 새로 컴파일돼
+  // 캐시에 맞을 수 없으므로 서명하지 않는다. 계정 값이 틀리면 첫 실제 서명에서 멈추고, 거절된 서명에는 요금이 없다.
+  if (kind !== 'token') {
+    record({ type: 'signing-preflight-public-identity', result: 'not-applicable', signer: kind, pinSupplied: false })
+    record({ type: 'signing-preflight-skipped', signer: kind, reason: 'metered-signing' })
+    return
+  }
+  else {
+    const identity = await (options.inspectIdentity ?? inspectWindowsTokenIdentity)({
+      certificate, container: environment.DSH_DESKTOP_WINDOWS_KEY_CONTAINER!.trim(),
+      environment: scrubWindowsSigningEnvironment(environment),
+    })
+    record({ type: 'signing-preflight-public-identity', result: identity, pinSupplied: false })
+    if (identity !== 'matched') throw new Error(windowsTokenIdentityFailure(identity))
+  }
   await (options.compile ?? compileProbe)(compiler, source, output, environment)
   const inspect = options.inspect ?? inspectWindowsRuntimeSignature
   if ((await inspect(output)).status !== 'NotSigned') throw new Error('Windows signing preflight requires a new unsigned probe')

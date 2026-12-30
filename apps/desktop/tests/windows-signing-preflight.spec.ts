@@ -73,6 +73,30 @@ async function fixture() {
   return { root, compiler, sequence, runDirectory: run.directory, environment, stateDirectory: join(root, 'state'), compile, sign, inspect, inspectIdentity }
 }
 
+// MoRan: eSigner 에는 견줄 토큰 컨테이너가 없고 서명마다 요금이 붙는다. 탐침을 만들지도 서명하지도 않는다.
+it.each(['esigner-cka', 'esigner-codesigntool'])('skips the token public-key comparison and the paid probe signature for %s', async (kind) => {
+  const options = await fixture()
+  const { DSH_DESKTOP_WINDOWS_KEY_CONTAINER: _container, DSH_DESKTOP_WINDOWS_TOKEN_PIN: _pin, ...signing } = options.environment
+  const tool = join(options.root, 'CodeSignTool')
+  await mkdir(join(tool, 'jar'), { recursive: true })
+  await mkdir(join(tool, 'conf'), { recursive: true })
+  await writeFile(join(tool, 'jar', 'code_sign_tool-1.3.2.jar'), 'inert jar')
+  await writeFile(join(tool, 'conf', 'code_sign_tool.properties'), 'inert settings')
+  await writeFile(join(options.root, 'java.exe'), 'inert java')
+  const account = kind === 'esigner-codesigntool'
+    ? { DSH_DESKTOP_WINDOWS_CODESIGNTOOL_JAVA: join(options.root, 'java.exe'), DSH_DESKTOP_WINDOWS_CODESIGNTOOL_DIR: tool,
+      DSH_DESKTOP_WINDOWS_ESIGNER_USERNAME: 'signer@example.com', DSH_DESKTOP_WINDOWS_ESIGNER_PASSWORD: 'fixture-password',
+      DSH_DESKTOP_WINDOWS_ESIGNER_TOTP_SECRET: 'fixture-totp' }
+    : {}
+  await preflightWindowsSigning({ ...options, environment: { ...signing, ...account, DSH_DESKTOP_WINDOWS_SIGNER: kind } })
+  expect(options.inspectIdentity).not.toHaveBeenCalled()
+  expect(options.sequence).toEqual([])
+  const events = await readFile(join(options.runDirectory, 'events.jsonl'), 'utf8')
+  expect(events).toContain(`"result":"not-applicable","signer":"${kind}"`)
+  expect(events).toContain(`"type":"signing-preflight-skipped","signer":"${kind}"`)
+  expect(events).not.toContain('signing-preflight-success')
+})
+
 it.each(['provider-unavailable', 'container-unavailable', 'certificate-mismatch', 'unknown'] as const)
 ('stops before compilation and signing on public identity result %s', async (result) => {
   const options = await fixture()

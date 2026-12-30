@@ -175,6 +175,8 @@ export async function signWindowsCode(root, options) {
     if (failure !== undefined) throw failure.error
     await verifySigned(unsigned.filter(path => restored.has(path)))
   }
+  // MoRan: 캐시에서 못 찾아 새로 서명할 파일 수를 키를 쓰기 전에 알린다. 거절하면 서명은 한 번도 일어나지 않는다.
+  await options.authorize?.(unsigned.length - restored.size)
   for (const path of unsigned) {
     if (restored.has(path)) continue
     await options.sign({ path, hash: 'sha256', isNest: false })

@@ -1,12 +1,11 @@
 /** Sign Windows runtime code before executing it, retaining vendor signatures and fail-stop hardware protection. */
 import { X509Certificate } from 'node:crypto'
-import { readFile, realpath } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { createWindowsTokenSigner } from './windows-sign.mjs'
-import { inspectWindowsRuntimeSignature, signWindowsCode, type WindowsCodeSigningOptions } from './windows-runtime-signature.mjs'
-import { createCachedSigner, signatureCacheIdentity } from './windows-signature-cache.mjs'
+import { createWindowsTokenSigner, windowsSignerOptions } from './windows-sign.mjs'
+import { signWindowsCode, type WindowsCodeSigningOptions } from './windows-runtime-signature.mjs'
+import { openWindowsSignatureCache } from './windows-build-signer.mjs'
 import { resolveWindowsPackageSettings } from './windows-package-settings.mjs'
-import { prepareWindowsSignatureCacheDirectory, resolveWindowsSignatureCacheDirectory } from './windows-signature-cache-directory.mjs'
 import { withWindowsSigningStage } from './windows-signing-stage.mjs'
 import { failPackagingRun, recordPackagingEvent } from './packaging-run.mjs'
 import { resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
@@ -45,9 +44,24 @@ export async function signWindowsDesktopRuntime(root: string, version: string,
   await verifyDesktopRuntime(root, version)
 }
 
+/**
+ * MoRan: 새로 서명할 파일이 상한을 넘으면 키를 쓰기 전에 멈춘다. eSigner 는 서명마다 요금이 붙는다.
+ * @param pending 캐시에서 못 찾아 새로 서명해야 하는 파일 수.
+ * @param limit `DSH_DESKTOP_WINDOWS_SIGNING_LIMIT`. 없으면 제한하지 않는다.
+ * @param record 감사 기록.
+ */
+export function authorizeNewSignatures(pending: number, limit: number | undefined, record: (event: object) => void): void {
+  record({ type: 'signing-limit', pending, limit: limit ?? null, allowed: limit === undefined || pending <= limit })
+  if (limit !== undefined && pending > limit) {
+    throw new Error(`Windows signing refused before any signature: this stage needs ${pending} new signatures but `
+      + `DSH_DESKTOP_WINDOWS_SIGNING_LIMIT allows ${limit}. The signature cache is missing or no longer matches `
+      + '(new certificate, CodeSignTool or runtime files). Raise the limit to accept the signing cost.')
+  }
+}
+
 async function main(): Promise<void> {
   if (process.platform !== 'win32' || resolveDesktopBuildTarget() !== 'win-x64') throw new Error('primary runtime signing requires Windows x64')
-  const { signatureCacheConcurrency } = resolveWindowsPackageSettings(process.env)
+  const { signatureCacheConcurrency, signingLimit } = resolveWindowsPackageSettings(process.env)
   const runDirectory = process.env.DSH_DESKTOP_PACKAGING_RUN_DIR
   if (!runDirectory) throw new Error('primary runtime signing requires a supervised packaging run')
   await readFile(join(runDirectory, 'run.json'))
@@ -58,20 +72,12 @@ async function main(): Promise<void> {
   try {
     await withWindowsSigningStage({ stage: process.argv.includes('--dsh') ? 'dsh-runtime' : 'primary-runtime', record }, async () => {
       const paths = resolveDesktopTargetBuildPaths()
-      const sign = createWindowsTokenSigner({ certificateFile, signTool: process.env.DSH_DESKTOP_WINDOWS_SIGNTOOL,
-        keyContainer: process.env.DSH_DESKTOP_WINDOWS_KEY_CONTAINER, tokenPin: process.env.DSH_DESKTOP_WINDOWS_TOKEN_PIN })
-      const identity = await signatureCacheIdentity([
-        await realpath(certificateFile), await realpath(process.env.DSH_DESKTOP_WINDOWS_SIGNTOOL!),
-        join(import.meta.dirname, 'windows-sign.cmd'), join(import.meta.dirname, 'windows-sign.mjs'),
-        join(import.meta.dirname, 'windows-timestamp.mjs'),
-      ])
-      const cacheRoot = resolveWindowsSignatureCacheDirectory(process.env)
-      await prepareWindowsSignatureCacheDirectory(cacheRoot)
-      const cachedSign = createCachedSigner({ root: cacheRoot, identity, thumbprint,
-        sign, inspect: inspectWindowsRuntimeSignature, record })
+      // MoRan: 캐시 신원과 폴더는 빌더와 같은 함수로 연다(scripts/windows-build-signer.mjs). 둘이 같은 캐시를 쓴다.
+      const cachedSign = await openWindowsSignatureCache({ environment: process.env,
+        sign: createWindowsTokenSigner(windowsSignerOptions(process.env)), record })
       const options = { thumbprint, sign: cachedSign, record,
-        cache: { restore: cachedSign.restore, concurrency: signatureCacheConcurrency } }
-      record({ type: 'signature-cache-open', root: cachedSign.summary().root, identity })
+        cache: { restore: cachedSign.restore, concurrency: signatureCacheConcurrency },
+        authorize: (pending: number): void => authorizeNewSignatures(pending, signingLimit, record) }
       try {
         if (process.argv.includes('--dsh')) {
           const version = JSON.parse(await readFile(join(paths.dsh, 'package.json'), 'utf8')).version as string

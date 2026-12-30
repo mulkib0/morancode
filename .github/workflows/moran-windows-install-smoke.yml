@@ -1,11 +1,13 @@
 # 초안(2026-12-08, t2-smoke). 오케스트레이터가 브랜치 ci/moran-windows-package 의
 # .github/workflows/moran-windows-install-smoke.yml 로 올려 푸시로 돌린다.
 #
-# 이미 만든 MoRanCode Desktop Windows x64 unsigned 설치 파일(같은 저장소의 다른 실행이 남긴 artifact)을
+# 이미 만든 MoRanCode Desktop Windows x64 설치 파일(같은 저장소의 다른 실행이 남긴 artifact)을
 # GitHub 호스팅 windows-2025 에서 실제로 깔고, 띄우고, 지워 본다. 다시 빌드하지 않는다.
+# unsigned 판(moran-windows-package.yml)과 서명 판(moran-windows-signed.yml)을 둘 다 받는다. 서명 판이면 이 러너
+# (서명에 쓴 러너와 다른, 아무것도 더 믿게 하지 않은 Windows)에서 설치 파일의 서명이 Valid 인지도 본다.
 #
 # 도는 때:
-# - push: 브랜치 ci/moran-windows-package 에 이 파일이 바뀐 커밋이 오면. inputs 가 비므로 원본 실행 47991950145 를 쓴다.
+# - push: 브랜치 ci/moran-windows-package·ci/moran-windows-esigner 에 이 파일이 바뀐 커밋이 오면. inputs 가 비므로 원본 실행 47991950145 를 쓴다.
 #   같은 커밋을 다시 돌릴 때는 gh run rerun.
 # - workflow_dispatch: 이 파일이 기본 브랜치(main)에 들어간 뒤에만 쓸 수 있다.
 #
@@ -20,12 +22,12 @@ name: MoRan Desktop · Windows x64 · install smoke
 
 on:
   push:
-    branches: [ci/moran-windows-package]
+    branches: [ci/moran-windows-package, ci/moran-windows-esigner]
     paths: [.github/workflows/moran-windows-install-smoke.yml]
   workflow_dispatch:
     inputs:
       run_id:
-        description: '설치 파일 artifact(moran-windows-x64-unsigned-*)를 남긴 같은 저장소의 실행 번호'
+        description: '설치 파일 artifact(moran-windows-x64-unsigned-* 또는 moran-windows-x64-signed-*)를 남긴 같은 저장소의 실행 번호'
         type: string
         default: '47991950145'
         required: true
@@ -39,7 +41,7 @@ concurrency:
 
 jobs:
   smoke:
-    name: Install, launch and uninstall the unsigned Windows installer
+    name: Install, launch and uninstall the Windows installer
     runs-on: windows-2025
     timeout-minutes: 30
     defaults:
@@ -220,7 +222,8 @@ jobs:
         id: download
         uses: actions/download-artifact@v8.0.1
         with:
-          pattern: moran-windows-x64-unsigned-*
+          # unsigned-* 와 signed-* 를 둘 다 잡는다. 예행 artifact(signing-rehearsal-do-not-distribute-*)는 잡지 않는다.
+          pattern: moran-windows-x64-*signed-*
           merge-multiple: true
           path: ${{ runner.temp }}/moran-installer
           github-token: ${{ github.token }}
@@ -233,10 +236,10 @@ jobs:
           . $env:SMOKE_LIB
           $files = @(Get-ChildItem -LiteralPath $env:INSTALLER_DIR -File)
           $files | Format-Table Name, Length -AutoSize | Out-String -Width 300 | Write-Output
-          $candidates = @($files | Where-Object { $_.Name -match '^morancode-desktop-\d+\.\d+\.\d+-win-x64-unsigned\.exe$' })
+          $candidates = @($files | Where-Object { $_.Name -match '^morancode-desktop-\d+\.\d+\.\d+-win-x64(-unsigned)?\.exe$' })
           if ($candidates.Count -ne 1) {
             Write-Detail 'verify' "artifact 안의 설치 파일이 $($candidates.Count)개(하나여야 함)"
-            throw "Expected one morancode-desktop-<version>-win-x64-unsigned.exe, found $($candidates.Count)"
+            throw "Expected one morancode-desktop-<version>-win-x64[-unsigned].exe, found $($candidates.Count)"
           }
           $installer = $candidates[0]
           $version = [regex]::Match($installer.Name, '^morancode-desktop-(\d+\.\d+\.\d+)-').Groups[1].Value
@@ -251,7 +254,16 @@ jobs:
           $expected = ((Get-Content -LiteralPath $sumFile -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
           $sumsFile = Join-Path $env:INSTALLER_DIR 'SHA256SUMS'
           $public = if (Test-Path -LiteralPath $sumsFile) { ((Get-Content -LiteralPath $sumsFile -Raw).Trim() -split '\s+')[0].ToLowerInvariant() } else { '' }
-          $signature = (Get-AuthenticodeSignature -LiteralPath $installer.FullName).Status.ToString()
+          $authenticode = Get-AuthenticodeSignature -LiteralPath $installer.FullName
+          $signature = $authenticode.Status.ToString()
+          # 서명 판(이름에 -unsigned 가 없다)은 이 러너에서 Valid 이고 타임스탬프가 있어야 한다. 서명에 쓴 러너 밖에서 보는 첫 확인이다.
+          if ($installer.Name -notmatch '-unsigned\.exe$') {
+            Write-Output "signer=$($authenticode.SignerCertificate.Subject) thumbprint=$($authenticode.SignerCertificate.Thumbprint) timestamper=$($authenticode.TimeStamperCertificate.Subject)"
+            if ($signature -ne 'Valid' -or $null -eq $authenticode.TimeStamperCertificate) {
+              Write-Detail 'verify' "서명 판인데 서명 상태가 $signature (타임스탬프 $($null -ne $authenticode.TimeStamperCertificate))"
+              throw "Signed installer is not Valid and timestamped on this runner (status $signature)"
+            }
+          }
           $zone = 'unknown'
           try { $zone = @(Get-Item -LiteralPath $installer.FullName -Stream * | Where-Object Stream -eq 'Zone.Identifier').Count -gt 0 } catch { Write-Output "stream check: $($_.Exception.Message)" }
           Save-State 'artifact' ([ordered]@{
@@ -682,7 +694,7 @@ jobs:
             if (Test-Path -LiteralPath $detailFile) {
               $detail = "$(Get-Content -LiteralPath $detailFile -Raw)".Trim()
             } elseif ($key -eq 'download' -and $outcome -eq 'success') {
-              $detail = "실행 $env:SOURCE_RUN_ID 의 moran-windows-x64-unsigned-*"
+              $detail = "실행 $env:SOURCE_RUN_ID 의 moran-windows-x64-*signed-*"
             } elseif ($outcome -eq 'skipped') {
               $detail = '앞 검사가 실패해 돌지 않음'
             }

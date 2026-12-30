@@ -21,17 +21,60 @@ export function buildWindowsSigningEnvironment(environment: NodeJS.ProcessEnv, i
  */
 export function resolveWindowsUpdatePublisher(certificateFile: string | undefined): string
 
+/** MoRan: 서명 키가 있는 곳. SafeNet USB 토큰, SSL.com eSigner CKA, SSL.com CodeSignTool. */
+export type WindowsSignerKind = 'token' | 'esigner-cka' | 'esigner-codesigntool'
+
+/** MoRan: CodeSignTool(Java) 위치와 SSL.com 계정 값. */
+export interface WindowsCodeSignToolOptions {
+  java?: string | undefined
+  directory?: string | undefined
+  username?: string | undefined
+  password?: string | undefined
+  totpSecret?: string | undefined
+  credentialId?: string | undefined
+}
+
+/** MoRan: 서명기를 만드는 선택지. */
+export interface WindowsSignerOptions {
+  /** `token`(기본), `esigner-cka`, `esigner-codesigntool`. */
+  signer?: string | undefined
+  certificateFile?: string | undefined
+  signTool?: string | undefined
+  tokenPin?: string | undefined
+  keyContainer?: string | undefined
+  codeSignTool?: WindowsCodeSignToolOptions | undefined
+}
+
+/**
+ * MoRan: 서명 키가 있는 곳을 고른다. 비면 업스트림의 SafeNet USB 토큰이다.
+ * @param value `DSH_DESKTOP_WINDOWS_SIGNER` 값.
+ * @returns 검증한 서명 방식.
+ */
+export function resolveWindowsSignerKind(value: string | undefined): WindowsSignerKind
+
+/**
+ * MoRan: 파일에서 읽은 설정을 서명기 선택지로 옮긴다.
+ * @param environment `DSH_DESKTOP_WINDOWS_*` 설정이 든 환경.
+ * @returns 서명기 선택지.
+ */
+export function windowsSignerOptions(environment: NodeJS.ProcessEnv): Required<WindowsSignerOptions>
+
+export { codeSignToolArguments } from './windows-codesigntool-arguments.mjs'
+
+/**
+ * MoRan: 서명 캐시 신원에 인증서와 함께 넣을 파일. CodeSignTool 방식은 jar·설정 파일·인자 모듈, 그 밖은 signtool 과 서명 스크립트.
+ * @param environment `DSH_DESKTOP_WINDOWS_*` 설정이 든 환경.
+ * @returns 순서가 고정된 파일 경로.
+ */
+export function windowsSignaturePolicyFiles(environment: NodeJS.ProcessEnv): string[]
+
 /**
  * Serialize hardware-token signing and stop all queued tasks after the first failure.
  *
  * @param options Release signing configuration.
  * @returns The signing hook.
  */
-export function createWindowsTokenSigner(options: {
-  certificateFile?: string | undefined
-  signTool?: string | undefined
-  tokenPin?: string | undefined
-  keyContainer?: string | undefined
+export function createWindowsTokenSigner(options: WindowsSignerOptions & {
   commandInterpreter?: string | undefined
   runDirectory?: string | undefined
   stateDirectory?: string | undefined
@@ -58,12 +101,14 @@ export function scrubWindowsSigningEnvironment(environment: NodeJS.ProcessEnv): 
  * @param error SignTool process failure.
  * @param path Artifact that failed signing.
  * @param secrets Values that must not appear in the diagnostic.
+ * @param kind Signer whose recovery steps the diagnostic names.
  * @returns Sanitized signing failure without the original error as its cause.
  */
 export function createRedactedWindowsSigningError(
   error: unknown,
   path: string,
   secrets: readonly string[],
+  kind?: WindowsSignerKind,
 ): Error
 
 /**

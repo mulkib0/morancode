@@ -4,7 +4,7 @@
  * Validate worker limits and compression without accessing signing hardware.
  * File-owned compression takes precedence over the existing electron-builder environment override.
  * @param {NodeJS.ProcessEnv} environment Loaded packaging settings and inherited build environment.
- * @returns {{signatureCacheConcurrency: number, packConcurrency: number, compressionLevel: number}} Worker limits defaulting to four and archive compression defaulting to three.
+ * @returns {{signatureCacheConcurrency: number, packConcurrency: number, compressionLevel: number, signingLimit: number | undefined}} Worker limits defaulting to four, archive compression defaulting to three, and the MoRan per-stage limit on new signatures (unset means unlimited).
  */
 export function resolveWindowsPackageSettings(environment) {
   const value = environment.DSH_DESKTOP_WINDOWS_SIGNATURE_CACHE_CONCURRENCY ?? '4'
@@ -19,5 +19,11 @@ export function resolveWindowsPackageSettings(environment) {
   if (!/^[0-9]$/u.test(compression)) {
     throw new Error('desktop package: DSH_DESKTOP_WINDOWS_COMPRESSION_LEVEL must be an integer from 0 to 9')
   }
-  return { signatureCacheConcurrency: Number(value), packConcurrency: Number(pack), compressionLevel: Number(compression) }
+  // MoRan: eSigner 는 서명마다 요금이 붙는다. 캐시에 없어 새로 서명할 파일이 이 수를 넘는 단계는 키를 쓰기 전에 멈춘다.
+  const limit = environment.DSH_DESKTOP_WINDOWS_SIGNING_LIMIT
+  if (limit !== undefined && (!/^\d+$/u.test(limit) || !Number.isSafeInteger(Number(limit)))) {
+    throw new Error('desktop package: DSH_DESKTOP_WINDOWS_SIGNING_LIMIT must be a non-negative integer')
+  }
+  return { signatureCacheConcurrency: Number(value), packConcurrency: Number(pack), compressionLevel: Number(compression),
+    signingLimit: limit === undefined ? undefined : Number(limit) }
 }
