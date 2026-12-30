@@ -83,7 +83,7 @@ jobs:
           reg add "HKLM\SYSTEM\CurrentControlSet\Control\FileSystem" /t REG_DWORD /f /v "LongPathsEnabled" /d "1"
 
       - name: 3. Check out source
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@v7
         id: checkout
         with:
           persist-credentials: false
