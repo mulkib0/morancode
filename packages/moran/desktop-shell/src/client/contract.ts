@@ -67,7 +67,7 @@ export type MoranShellInjected = {
     connectionState: ObservableSnapshot<ConnectionState | undefined>
     /** The run's sign-in state; `unknown` in browsers and until the Desktop bridge answers. */
     account: ObservableSnapshot<MoranAccountState>
-    /** Display app version (`1.0.051`): the Desktop shell's answer once the bridge responds, else the build-time copy. */
+    /** Display app version (`R0147`): the Desktop shell's answer once the bridge responds, else the build-time copy. */
     appVersion: ObservableSnapshot<string>
   }
 }

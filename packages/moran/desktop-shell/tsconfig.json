@@ -5,7 +5,8 @@
     "outDir": "lib/types"
   },
   "include": [
-    "src"
+    "src",
+    "../desktop-brand/src/client/app-version.d.ts"
   ],
   "references": [
     {

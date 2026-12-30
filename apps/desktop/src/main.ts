@@ -761,7 +761,7 @@ async function main(): Promise<void> {
       const active = await host.updateTasks('inspect')
       const parent = currentDialogWindow()
       if (parent === undefined || !await prepareDesktopUpdateWindow(parent, locale.messages.updateFullscreenTimeout)) return false
-      const ready = desktopUpdateReadyConfirmation(locale.messages, updates.state.version ?? '', process.platform)
+      const ready = desktopUpdateReadyConfirmation(locale.messages, moranDisplayVersion(updates.state.version ?? ''), process.platform)
       const confirmation: Electron.MessageBoxOptions = {
         type: active ? 'warning' : 'info', title: locale.messages.updateTitle,
         message: active ? locale.messages.updateActiveTasks : ready.message,
@@ -1115,7 +1115,7 @@ async function main(): Promise<void> {
         if (state.phase === 'idle') {
           await ordinaryMessageBox({ type: 'info', title: locale.messages.updateCheckTitle,
             message: locale.messages.updateCurrent,
-            detail: formatDesktopMessage(locale.messages.updateCurrentDetail, { version: app.getVersion() }) })
+            detail: formatDesktopMessage(locale.messages.updateCurrentDetail, { version: moranDisplayVersion(moranAppVersion) }) })
           return
         }
         if (state.phase === 'ready' || (state.phase === 'error' && state.failedOperation === 'install')) {
@@ -1128,7 +1128,7 @@ async function main(): Promise<void> {
         if (state.phase !== 'available' && !(state.phase === 'error' && state.failedOperation === 'download')) return
         if (manual) {
           const result = await ordinaryMessageBox({ title: locale.messages.updateCheckTitle,
-            message: formatDesktopMessage(locale.messages.updateAvailable, { version: state.version ?? '' }),
+            message: formatDesktopMessage(locale.messages.updateAvailable, { version: moranDisplayVersion(state.version ?? '') }),
             detail: locale.messages.updateDetail,
             buttons: [locale.messages.updateDownload], cancelId: 1 })
           if (result.response !== 0) return
@@ -1219,7 +1219,7 @@ async function main(): Promise<void> {
   app.setAboutPanelOptions({
     // MoRan: 제품 이름.
     applicationName: MORAN_APPLICATION_NAME,
-    // MoRan: 버전은 화면용 세 자리(1.0.051)로 보인다.
+    // MoRan: 사이드바와 같은 변경 번호를 표시한다.
     applicationVersion: moranDisplayVersion(moranAppVersion),
     // The release has no separate build number; omit Electron's bundle version.
     version: '',

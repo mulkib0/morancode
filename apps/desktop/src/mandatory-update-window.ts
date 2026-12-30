@@ -7,6 +7,7 @@ import { desktopPolicyPage, type DesktopPolicyState } from './mandatory-update-p
 import { MANDATORY_IPC } from './mandatory-update-ipc.ts'
 import type { DesktopUpdateOverlay, DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopUpdateAttention } from './update-attention.ts'
+import { moranDisplayVersion } from './moran/version.ts'
 
 /** A renderer action never carries a URL or authorizes a different version. */
 export type MandatoryUpdateAction = 'refresh' | 'download' | 'install' | 'later' | 'page' | 'copy'
@@ -16,6 +17,8 @@ export interface MandatoryUpdateView {
   readonly locale: DesktopLocale
   readonly policy: DesktopPolicyState
   readonly update: DesktopUpdateState
+  /** Display only. Actions must use the original update.version. */
+  readonly displayVersion?: string
   readonly error?: string
   readonly confirmation?: { readonly version: string; readonly active: boolean; readonly revision: number }
   readonly deferred: boolean
@@ -278,7 +281,7 @@ export class DesktopMandatoryUpdateWindow {
       const actions: readonly ('page' | 'quit')[] = destination === undefined ? ['quit'] : ['page', 'quit']
       const labels = { page: messages.mandatoryViewDownload, quit: messages.quit }
       const detail = [policy.detail ?? messages.mandatoryDetail,
-        ...('version' in update ? [messages.mandatoryVersion.replace('{version}', update.version)] : []),
+        ...('version' in update ? [messages.mandatoryVersion.replace('{version}', moranDisplayVersion(update.version))] : []),
         ...(this.navigation?.page === 'failed' ? [messages.mandatoryViewPageFailed] : [])].join('\n\n')
       void dialog.showMessageBox(parent, { type: 'error', title: messages.mandatoryTitle,
         message: policy.title ?? messages.mandatoryTitle, detail,
@@ -346,7 +349,9 @@ export class DesktopMandatoryUpdateWindow {
       ? { ...this.options.locale, messages: { ...this.options.locale.messages,
         mandatoryReadyDetail: this.options.locale.messages.updateDownloadedDetailWindows } }
       : this.options.locale
-    return { locale, policy: this.options.policy(), update: this.options.update(),
+    const update = this.options.update()
+    return { locale, policy: this.options.policy(), update,
+      ...(update.version === undefined ? {} : { displayVersion: moranDisplayVersion(update.version) }),
       deferred: this.deferred,
       ...(this.confirmation === undefined ? {}
         : { confirmation: { version: this.confirmation.version, active: this.confirmation.active, revision: this.confirmation.revision } }),

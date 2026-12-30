@@ -6,6 +6,7 @@
  * 런타임 설명서의 dsh 버전을 보고, 앱 버전은 빌더 `extraMetadata.version`으로만 앱에 들어간다.
  */
 
+import { moranDisplayVersion } from '../src/moran/version.ts'
 import { MORAN_CHANGES } from './moran-changes.mjs'
 
 /**
@@ -14,20 +15,9 @@ import { MORAN_CHANGES } from './moran-changes.mjs'
  */
 export const MORAN_APP_VERSION = `1.0.${String(MORAN_CHANGES.length)}`
 
-/**
- * 화면에 보이는 버전: 마지막 자리를 세 자리로 채운다(`1.0.51` → `1.0.051`). semver 꼴이 아니면 그대로 돌려준다.
- * `apps/desktop/src/moran/version.ts`의 `moranDisplayVersion`과 같은 규칙이다(`tests/moran-version.spec.ts`가 맞춰 본다).
- * @param {string} version - semver 앱 버전.
- * @returns {string} 화면용 버전.
- */
-export function moranDisplayVersion(version) {
-  const match = /^(\d+\.\d+\.)(\d+)(.*)$/.exec(version)
-  if (match === null) return version
-  const [, head = '', patch = '', rest = ''] = match
-  return `${head}${patch.padStart(3, '0')}${rest}`
-}
+export { moranDisplayVersion }
 
-/** 사이드바·설정·About에 보이는 버전(`v`는 붙이지 않는다). */
+/** 앱에 표시할 변경 번호(`R0147` 형식). */
 export const MORAN_DISPLAY_VERSION = moranDisplayVersion(MORAN_APP_VERSION)
 
 /** .app·.exe 이름, NSIS 표시 이름, 바로가기 이름의 바탕. */

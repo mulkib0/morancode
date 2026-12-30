@@ -1,14 +1,9 @@
 /** 패키징된 앱의 `app.getVersion()`과 산출물 이름: `1.0.<달라진 기능·수정 개수>`(semver, 앞자리 0 없음). */
 export const MORAN_APP_VERSION: string
 
-/**
- * 화면에 보이는 버전: 마지막 자리를 세 자리로 채운다(`1.0.51` → `1.0.051`). semver 꼴이 아니면 그대로.
- * @param version - semver 앱 버전.
- * @returns 화면용 버전.
- */
-export function moranDisplayVersion(version: string): string
+export { moranDisplayVersion } from '../src/moran/version.ts'
 
-/** 사이드바·설정·About에 보이는 버전(`v`는 붙이지 않는다). */
+/** 앱에 표시할 변경 번호(`R0147` 형식). */
 export const MORAN_DISPLAY_VERSION: string
 
 /** .app·.exe 이름, NSIS 표시 이름, 바로가기 이름의 바탕. */

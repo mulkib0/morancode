@@ -237,7 +237,7 @@ function StatusRow({ useConnectionState, useAppVersion, reconnect, renderSlot, t
         // Before the first outcome the row reads as connected: the frame only renders after boot connected once.
         : <span className={css.status} data-tone={tone} role="status">{status}</span>}
       <span className={css.footerActions}>{renderSlot('sidebar.footer.action', { wide: true })}</span>
-      <span className={css.version}>{t('version.label', { version })}</span>
+      <span className={css.version}>{version}</span>
     </div>
   )
 }

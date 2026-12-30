@@ -77,7 +77,7 @@ function setup(options: Options = {}) {
     useShortcuts: <R,>(select: (rows: NonNullable<Options['shortcuts']>) => R) => select(options.shortcuts ?? []),
     useConnectionState: <R,>(select: (value: Options['connection']) => R) => select('connection' in options ? options.connection : 'connected'),
     useAccount: <R,>(select: (value: MoranAccountState) => R) => select(options.account ?? { kind: 'account', account: ACCOUNT }),
-    useAppVersion: <R,>(select: (value: string) => R) => select('1.0.051'),
+    useAppVersion: <R,>(select: (value: string) => R) => select('R0147'),
     usePanelInfo: <R,>(select: (info: { activePanelId: MainPanelId | null }) => R) =>
       select({ activePanelId: options.activePanelId ?? null }),
     useRemoteAccess: () => options.canStart ?? true,
@@ -318,7 +318,7 @@ describe('MoranSidebar status and account', () => {
     const status = screen.getByRole('status')
     expect(status.textContent).toBe('MoRanCode')
     expect(within(status).getByRole('img', { name: '연결됨' })).toBeTruthy()
-    expect(screen.getByText('v1.0.051')).toBeTruthy()
+    expect(screen.getByText('R0147')).toBeTruthy()
   })
 
   it('offers a reconnect while disconnected', () => {

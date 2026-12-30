@@ -1,6 +1,7 @@
 /** Semantic content for the Web-localized optional Desktop status indicator. */
 import type { DesktopUpdateFailureKind, DesktopUpdatePresentation, DesktopUpdateState } from './ipc.ts'
 import type { DesktopMessages } from './locale.ts'
+import { moranDisplayVersion } from './moran/version.ts'
 
 const NETWORK_FAILURE = /\b(?:ERR_CONNECTION_CLOSED|ERR_CONNECTION_RESET|ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ETIMEDOUT)\b/u
 
@@ -51,7 +52,7 @@ export function desktopUpdateErrorSummary(state: DesktopUpdateState, messages: D
 export function presentDesktopUpdate(state: DesktopUpdateState): DesktopUpdatePresentation {
   return {
     phase: state.phase,
-    ...(state.version === undefined ? {} : { version: state.version }),
+    ...(state.version === undefined ? {} : { version: moranDisplayVersion(state.version) }),
     ...(state.percent === undefined ? {} : { percent: Math.floor(state.percent) }),
     ...(state.phase === 'error' ? { failure: desktopUpdateFailureKind(state) } : {}),
   }

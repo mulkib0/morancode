@@ -8,7 +8,7 @@ describe('MoRanCode About', () => {
     const messages = moranMessages(locale).shell
     const detail = moranAboutDetail(messages, '1.0.53')
     expect(detail.split('\n')).toEqual([
-      messages.aboutVersion.replace('{version}', '1.0.053'), messages.aboutPublisher, messages.aboutCopyright,
+      messages.aboutVersion.replace('{version}', 'R0053'), messages.aboutPublisher, messages.aboutCopyright,
     ])
     expect(`${detail}\n${moranAboutCredits(messages)}`).not.toMatch(/DeepSeek|Harness/u)
   })

@@ -14,18 +14,20 @@ describe('newerMoranVersion', () => {
     expect(newerMoranVersion('1.0.51', '1.0.51-rc.1')).toBe('1.0.51')
     expect(newerMoranVersion('<html>not found</html>', '1.0.51')).toBeUndefined()
     expect(newerMoranVersion('1.0.52', 'dev')).toBeUndefined()
-    // VERSION 파일은 화면용 세 자리(1.0.052)가 아니라 semver로 적는다.
+    // VERSION 파일은 계속 내부 버전을 쓴다.
+    expect(newerMoranVersion('R0052', '1.0.51')).toBeUndefined()
     expect(newerMoranVersion('1.0.052', '1.0.51')).toBeUndefined()
   })
 })
 
-function harness(replies: Array<string | number | Error>, automatic = true) {
+function harness(replies: Array<string | number | Response | Error>, automatic = true) {
   let time = 0
   const show = vi.fn((_options: { message?: string; buttons?: string[] }) => Promise.resolve({ response: 0, checkboxChecked: false }))
   const openExternal = vi.fn(() => Promise.resolve())
   const fetchImpl = vi.fn(() => {
     const next = replies.shift()
     if (next === undefined || next instanceof Error) return Promise.reject(next ?? new Error('offline'))
+    if (next instanceof Response) return Promise.resolve(next)
     return Promise.resolve(typeof next === 'number' ? new Response('', { status: next }) : new Response(next))
   })
   const notice = createMoranUpdateNotice({ currentVersion: '1.0.51', show, messages: () => moranMessages('ko').shell,
@@ -39,7 +41,7 @@ describe('MoRan update notice', () => {
     await h.notice.check()
     expect(h.fetchImpl).toHaveBeenCalledWith('https://dl.moran.school/releases/desktop/latest/VERSION', expect.anything())
     expect(h.show).toHaveBeenCalledTimes(1)
-    expect(h.show.mock.calls[0]?.[0]).toMatchObject({ message: '새 버전이 나왔어요: 1.0.052', buttons: ['다운로드 페이지 열기', '나중에'] })
+    expect(h.show.mock.calls[0]?.[0]).toMatchObject({ message: '새 버전이 나왔어요: R0052', buttons: ['다운로드 페이지 열기', '나중에'] })
     expect(h.openExternal).toHaveBeenCalledWith('https://dl.moran.school/releases/desktop/latest/')
     await h.notice.check()
     expect(h.fetchImpl).toHaveBeenCalledTimes(1)
@@ -50,6 +52,12 @@ describe('MoRan update notice', () => {
     h.advance(MORAN_UPDATE_CHECK_INTERVAL_MS)
     await h.notice.check()
     expect(h.show).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows only the revision even when VERSION has a publication date', async () => {
+    const h = harness([new Response('1.0.147', { headers: { 'Last-Modified': 'Fri, 25 Dec 2026 15:00:00 GMT' } })])
+    await h.notice.prompt()
+    expect(h.show.mock.calls[0]?.[0]).toMatchObject({ message: '새 버전이 나왔어요: R0147' })
   })
 
   it('stays silent on automatic failures and when automatic checks are off', async () => {
@@ -64,13 +72,13 @@ describe('MoRan update notice', () => {
   it('answers the menu check with current, failed or available', async () => {
     const current = harness(['1.0.51'])
     await current.notice.prompt()
-    expect(current.show.mock.calls[0]?.[0]).toMatchObject({ message: '최신 버전을 쓰고 있어요.', detail: '현재 버전: 1.0.051' })
+    expect(current.show.mock.calls[0]?.[0]).toMatchObject({ message: '최신 버전을 쓰고 있어요.', detail: '현재 버전: R0051' })
     const failed = harness([new Error('offline')])
     await failed.notice.prompt()
     expect(failed.show.mock.calls[0]?.[0]).toMatchObject({ message: '업데이트를 확인하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도하세요.' })
     const available = harness(['1.0.52'], false)
     await available.notice.prompt()
-    expect(available.show.mock.calls[0]?.[0]).toMatchObject({ message: '새 버전이 나왔어요: 1.0.052' })
+    expect(available.show.mock.calls[0]?.[0]).toMatchObject({ message: '새 버전이 나왔어요: R0052' })
   })
 })
 

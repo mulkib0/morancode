@@ -19,7 +19,7 @@ export interface MoranDesktopApi {
   reauthenticate(): Promise<MoranAccountActionResult>
   /** 로컬 모드에서만: 확인 대화상자 → 로그인 없이 시작하기 표시 삭제 → 재시작(환영 창). 계정 모드에서는 `cancelled`. */
   signIn(): Promise<MoranAccountActionResult>
-  /** 화면용 앱 버전(main의 `app.getVersion()`, 마지막 자리 세 자리: `1.0.051`). */
+  /** 화면용 앱 버전(`R0147` 형식). */
   appVersion(): Promise<string>
   /** 이 창의 localStorage 등 아직 디스크에 안 쓴 저장소를 지금 쓴다(강제 종료에도 남아야 하는 변경 뒤에 부른다). */
   flushStorage(): Promise<void>

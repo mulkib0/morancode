@@ -1,17 +1,11 @@
 /**
- * 화면에 보이는 앱 버전. 앱은 semver(`1.0.51`)로 버전을 들고 비교하고, 사람에게는 마지막 자리를 세 자리로 채워(`1.0.051`) 보인다.
- * 규칙은 `apps/desktop/scripts/moran-app.mjs`의 `moranDisplayVersion`과 같다(`tests/moran-version.spec.ts`가 맞춰 본다).
- */
-
-/**
- * @param version - `app.getVersion()` 같은 semver 앱 버전.
- * @returns 마지막 자리를 세 자리로 채운 버전. semver 꼴이 아니면 그대로.
+ * @param version - MoRanCode의 내부 앱 버전(`1.0.<변경 개수>`).
+ * @returns 화면에 표시할 변경 번호(`1.0.147` → `R0147`). 다른 버전 체계는 그대로 둔다.
  */
 export function moranDisplayVersion(version: string): string {
-  const match = /^(\d+\.\d+\.)(\d+)(.*)$/.exec(version)
-  if (match === null) return version
-  const [, head = '', patch = '', rest = ''] = match
-  return `${head}${patch.padStart(3, '0')}${rest}`
+  // 시험판의 식별자가 정식 버전과 같아지지 않도록 변경 목록으로 매긴 버전만 바꾼다.
+  const revision = /^1\.0\.(\d+)$/u.exec(version)?.[1]
+  return revision === undefined ? version : `R${revision.padStart(4, '0')}`
 }
 
 /**
