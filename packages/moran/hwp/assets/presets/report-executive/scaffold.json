@@ -1,0 +1,62 @@
+{
+  "version": "1",
+  "title": "보고서(개요·요약)",
+  "blocks": [
+    {
+      "type": "heading",
+      "level": 1,
+      "text": "과학 체험 프로그램 운영 보고"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "추진 배경"
+    },
+    {
+      "type": "paragraph",
+      "text": "학년별 참여 현황을 분석해 다음 학기 탐구 교실을 편성한다."
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "핵심 요약"
+    },
+    {
+      "type": "paragraph",
+      "text": "참여 학생 120명 · 4개 프로그램 운영"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "세부 현황 (단위: 명)"
+    },
+    {
+      "type": "table",
+      "rows": [
+        [
+          "활동",
+          "빛",
+          "소리",
+          "지구",
+          "우주"
+        ],
+        [
+          "인원",
+          "20",
+          "28",
+          "32",
+          "40"
+        ]
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "향후 계획"
+    },
+    {
+      "type": "paragraph",
+      "text": "참여 희망자가 많은 우주 탐구 교실부터 운영 횟수를 늘린다."
+    }
+  ]
+}

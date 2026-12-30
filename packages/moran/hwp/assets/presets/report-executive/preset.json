@@ -1,0 +1,40 @@
+{
+  "id": "report-executive",
+  "name": "보고서(개요·요약)",
+  "category": "업무·일반",
+  "description": "추진 배경, 핵심 요약, 세부 현황 표, 향후 계획을 담는 보고서 scaffold 서식입니다.",
+  "scope": "builtin",
+  "kind": "scaffold",
+  "pageCount": 1,
+  "tableCount": 1,
+  "checkboxCount": 0,
+  "fonts": [
+    "함초롬바탕"
+  ],
+  "fields": [
+    {
+      "name": "제목",
+      "occurrence": 0,
+      "defaultValue": "과학 체험 프로그램 운영 보고"
+    },
+    {
+      "name": "추진 배경",
+      "occurrence": 1,
+      "defaultValue": "학년별 참여 현황을 분석해 다음 학기 탐구 교실을 편성한다."
+    },
+    {
+      "name": "핵심 요약",
+      "occurrence": 2,
+      "defaultValue": "참여 학생 120명 · 4개 프로그램 운영"
+    },
+    {
+      "name": "향후 계획",
+      "occurrence": 3,
+      "defaultValue": "참여 희망자가 많은 우주 탐구 교실부터 운영 횟수를 늘린다."
+    }
+  ],
+  "templateFile": "template.hwpx",
+  "scaffoldFile": "scaffold.json",
+  "thumbnailFile": "thumb.svg",
+  "createdAt": "2026-12-29T00:00:00.000Z"
+}

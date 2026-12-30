@@ -1,0 +1,59 @@
+{
+  "id": "school-newsletter",
+  "name": "가정통신문",
+  "category": "학교·교육",
+  "description": "학교명, 호수, 인사말, 안내 표, 참가 희망서 체크박스·서명란과 2·3쪽 체험 안내·활동지를 포함한 3쪽 가정통신문 서식입니다.",
+  "scope": "builtin",
+  "kind": "hwpx",
+  "pageCount": 3,
+  "tableCount": 3,
+  "checkboxCount": 2,
+  "fonts": [
+    "함초롬바탕"
+  ],
+  "fields": [
+    {
+      "name": "학교명",
+      "occurrence": 0,
+      "defaultValue": "새봄초등학교"
+    },
+    {
+      "name": "호수",
+      "occurrence": 1,
+      "defaultValue": "제2026-18호 · 과학환경부"
+    },
+    {
+      "name": "제목",
+      "occurrence": 2,
+      "defaultValue": "과학의 날 체험 행사 안내"
+    },
+    {
+      "name": "인사말",
+      "occurrence": 3,
+      "defaultValue": "학부모님, 안녕하십니까? 과학의 날을 맞아 학생들이 직접 관찰하고 실험하는 체험 행사를 마련했습니다."
+    },
+    {
+      "name": "일시",
+      "occurrence": 4,
+      "defaultValue": "2026년 4월 21일(화) 10:00~12:00"
+    },
+    {
+      "name": "장소",
+      "occurrence": 5,
+      "defaultValue": "과학실"
+    },
+    {
+      "name": "대상",
+      "occurrence": 6,
+      "defaultValue": "5·6학년 학생"
+    },
+    {
+      "name": "준비물",
+      "occurrence": 7,
+      "defaultValue": "필기도구, 개인 물병"
+    }
+  ],
+  "templateFile": "template.hwpx",
+  "thumbnailFile": "thumb.svg",
+  "createdAt": "2026-12-29T00:00:00.000Z"
+}

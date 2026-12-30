@@ -1,0 +1,29 @@
+{
+  "id": "school-lesson-plan",
+  "name": "수업 지도안·학습지",
+  "category": "학교·교육",
+  "description": "단원, 학습목표, 도입·전개·정리 교수·학습 활동 표와 탐구 활동지를 담은 수업 지도안 서식입니다.",
+  "scope": "builtin",
+  "kind": "hwpx",
+  "pageCount": 1,
+  "tableCount": 2,
+  "checkboxCount": 0,
+  "fonts": [
+    "함초롬바탕"
+  ],
+  "fields": [
+    {
+      "name": "단원",
+      "occurrence": 0,
+      "defaultValue": "6학년 과학 · 빛과 렌즈 (40분)"
+    },
+    {
+      "name": "학습목표",
+      "occurrence": 1,
+      "defaultValue": "거울에 반사되는 빛의 경로를 관찰하고 입사각과 반사각의 관계를 설명할 수 있다."
+    }
+  ],
+  "templateFile": "template.hwpx",
+  "thumbnailFile": "thumb.svg",
+  "createdAt": "2026-12-29T00:00:00.000Z"
+}

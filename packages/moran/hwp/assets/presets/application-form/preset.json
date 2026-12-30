@@ -1,0 +1,39 @@
+{
+  "id": "application-form",
+  "name": "신청서·동의서",
+  "category": "서식·일반",
+  "description": "신청인 인적사항 표, 희망 프로그램 체크박스, 개인정보 수집·이용 동의 체크박스와 서명란을 갖춘 서식입니다.",
+  "scope": "builtin",
+  "kind": "hwpx",
+  "pageCount": 1,
+  "tableCount": 1,
+  "checkboxCount": 5,
+  "fonts": [
+    "함초롬바탕"
+  ],
+  "fields": [
+    {
+      "name": "신청인",
+      "occurrence": 0,
+      "defaultValue": "홍길동"
+    },
+    {
+      "name": "소속",
+      "occurrence": 1,
+      "defaultValue": "5학년 1반"
+    },
+    {
+      "name": "연락처",
+      "occurrence": 2,
+      "defaultValue": "010-0000-0000"
+    },
+    {
+      "name": "날짜",
+      "occurrence": 3,
+      "defaultValue": "2026년 4월 13일"
+    }
+  ],
+  "templateFile": "template.hwpx",
+  "thumbnailFile": "thumb.svg",
+  "createdAt": "2026-12-29T00:00:00.000Z"
+}
