@@ -50,6 +50,14 @@ function mutationPath(name: string, raw: string): string | null {
     const command = args.command
     return command === 'create' || command === 'str_replace' || command === 'insert' ? pathText(args.path) : null
   }
+  if (name === 'hwp_plan_edit' || name === 'hwp_edit') {
+    if (args.dryRun === true) return null
+    return pathText(args.output) ?? pathText(args.input)
+  }
+  if (name === 'hwp_create' || name === 'hwp_convert') {
+    if (args.dryRun === true) return null
+    return pathText(args.output)
+  }
   return null
 }
 

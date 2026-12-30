@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "HWP 文档 (rhwp)",
+    "description": "使用本地 rhwp 引擎读取、基于模板创建、原子编辑、校验、转换和预览 HWP、HWPX 和 HML 文档。"
+  }
+}

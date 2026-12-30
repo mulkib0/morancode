@@ -1,0 +1,39 @@
+{
+  "id": "meeting-minutes",
+  "name": "회의록",
+  "category": "업무·일반",
+  "description": "일시, 장소, 참석자, 안건과 논의 결과·후속 조치 표를 정리하는 회의록 서식입니다.",
+  "scope": "builtin",
+  "kind": "hwpx",
+  "pageCount": 1,
+  "tableCount": 2,
+  "checkboxCount": 0,
+  "fonts": [
+    "함초롬바탕"
+  ],
+  "fields": [
+    {
+      "name": "일시",
+      "occurrence": 0,
+      "defaultValue": "2026년 4월 10일 금요일 15:00"
+    },
+    {
+      "name": "장소",
+      "occurrence": 1,
+      "defaultValue": "본관 2층 회의실"
+    },
+    {
+      "name": "참석자",
+      "occurrence": 2,
+      "defaultValue": "과학환경부 교사 4명"
+    },
+    {
+      "name": "안건",
+      "occurrence": 3,
+      "defaultValue": "과학의 날 체험 행사 프로그램 구성과 운영 역할 분담"
+    }
+  ],
+  "templateFile": "template.hwpx",
+  "thumbnailFile": "thumb.svg",
+  "createdAt": "2026-12-29T00:00:00.000Z"
+}

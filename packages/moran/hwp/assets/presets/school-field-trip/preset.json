@@ -1,0 +1,35 @@
+{
+  "id": "school-field-trip",
+  "name": "체험학습·행사 계획서",
+  "category": "학교·교육",
+  "description": "행사명, 목적, 운영 일정표, 소요 예산 표, 안전 대책을 빠르게 생성하는 scaffold 기반 계획서 서식입니다.",
+  "scope": "builtin",
+  "kind": "scaffold",
+  "pageCount": 1,
+  "tableCount": 2,
+  "checkboxCount": 0,
+  "fonts": [
+    "함초롬바탕"
+  ],
+  "fields": [
+    {
+      "name": "행사명",
+      "occurrence": 0,
+      "defaultValue": "과학관 체험학습 운영 계획"
+    },
+    {
+      "name": "목적",
+      "occurrence": 1,
+      "defaultValue": "학교에서 배운 과학 원리를 전시물과 체험 활동을 통해 이해한다."
+    },
+    {
+      "name": "안전 대책",
+      "occurrence": 2,
+      "defaultValue": "이동 전에 모둠별 인원을 확인하고 비상 연락망을 공유한다."
+    }
+  ],
+  "templateFile": "template.hwpx",
+  "scaffoldFile": "scaffold.json",
+  "thumbnailFile": "thumb.svg",
+  "createdAt": "2026-12-29T00:00:00.000Z"
+}
