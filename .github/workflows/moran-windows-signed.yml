@@ -25,13 +25,15 @@
 #   캐시에 넣지 않는다. 러너의 MSVC 가 바뀐 판에는 설치 UI dll 이 다시 컴파일돼 1회가 더 든다.
 # - 사전 점검의 탐침 서명과 NSIS 부트스트랩 서명은 요금이 붙는 방식에서 하지 않는다. 계정 값이 틀리면 첫 실제 서명에서 멈춘다.
 # - signing_limit: 캐시에 없어 새로 서명할 파일이 이보다 많은 단계는 서명 전에 멈춘다(DSH_DESKTOP_WINDOWS_SIGNING_LIMIT).
-#   캐시가 비는 때(첫 실행, 인증서 갱신, CodeSignTool 교체, 런타임 교체)에만 150 으로 올려 돌린다.
+#   캐시가 비는 때(첫 실행, 인증서 갱신, CodeSignTool 교체, 런타임 교체)에만 200 으로 올려 돌린다.
 #
 # 올리지 않는 것: CodeSignTool 의 logs/ 와 .env.windows. 패키징 실행 기록은 계정 값이 들어 있지 않은지 확인한 뒤에만 올린다.
 #
 # 서명 경로의 설정 검사가 DeepSeek 배포용 값(DSH_DESKTOP_AUTO_UPDATE_ENV·DOWNLOAD_TEST_*)을 요구한다. 로컬 기록
-# (win-x64-release.json)에만 쓰이고 앱에 실리지 않으므로 자리 값을 준다. 앱의 업데이트 피드는 MORAN_DESKTOP_UPDATE_FEED_URL 이
-# 있을 때만 실리고, 이 워크플로는 주지 않는다.
+# (win-x64-release.json)에만 쓰이고 앱에 실리지 않으므로 자리 값을 준다.
+# 자동 업데이트 피드(apps/desktop/scripts/moran-update-feed.mjs): 서명된 Windows 빌드는 자동으로
+# https://dl.moran.school/releases/desktop/feeds/win-x64/ 를 resources/app-update.yml 에 싣고, publisherName 은
+# 서명 인증서의 CN·O·C 로 고정된다.
 
 name: MoRan Desktop · Windows x64 · signed
 
@@ -44,7 +46,7 @@ on:
         default: main
         required: true
       signing_limit:
-        description: '한 단계에서 새로 서명할 파일 수의 상한. 서명 캐시가 비는 때(첫 실행·인증서 갱신)에만 150'
+        description: '한 단계에서 새로 서명할 파일 수의 상한. 서명 캐시가 비는 때(첫 실행·인증서 갱신)에만 200'
         type: string
         default: '20'
         required: true
@@ -60,6 +62,11 @@ on:
         options: [windows-2025, windows-2022]
         default: windows-2025
         required: true
+      check_only:
+        description: 'true면 빌드·서명 없이 eSigner 계정·비밀값·인증서(CN·O·C·만료)만 확인(서명 0회 소비, 약 30초)'
+        type: boolean
+        default: false
+        required: false
   schedule:
     - cron: '23 4 3 * *'
 
@@ -100,23 +107,26 @@ jobs:
       PACKAGE_COMPRESSION: ${{ inputs.compression_level }}
       SIGNING_LIMIT: ${{ inputs.signing_limit }}
       # Java 를 뺀 배포본(31 MB). 러너에 깔린 Java 로 돌린다. 운영 끝점은 배포본의 conf/code_sign_tool.properties 그대로다.
-      # 이 파일을 바꾸면 jar 가 달라져 서명 캐시가 전부 무효가 된다(그 실행은 signing_limit 150).
+      # 이 파일을 바꾸면 jar 가 달라져 서명 캐시가 전부 무효가 된다(그 실행은 signing_limit 200).
       CODESIGNTOOL_URL: https://github.com/SSLcom/CodeSignTool/releases/download/v1.3.2/CodeSignTool-v1.3.2.zip
       CODESIGNTOOL_SHA256: f14b1e1ef14bfa1fd00279c363aab0debbf5dcfba0e4bcdce5d22bb771de0e3a
     steps:
       - name: 1. Record trigger, source and settings
         run: |
           if ($env:SIGNING_LIMIT -notmatch '^\d{1,4}$') { throw "signing_limit must be a number, got '$env:SIGNING_LIMIT'" }
-          "### MoRan Desktop Windows x64 · 서명 판`n`n| | |`n|---|---|`n| 트리거 | $env:GITHUB_EVENT_NAME ($env:GITHUB_REF_NAME) |`n| 소스 | ``$env:SOURCE_REF`` |`n| 러너 | $env:RUNNER_LABEL ($env:ImageOS $env:ImageVersion) |`n| 압축 | $env:PACKAGE_COMPRESSION |`n| 새 서명 상한(단계마다) | $env:SIGNING_LIMIT |`n" >> $env:GITHUB_STEP_SUMMARY
-          Write-Output "event=$env:GITHUB_EVENT_NAME ref=$env:GITHUB_REF_NAME source=$env:SOURCE_REF runner=$env:RUNNER_LABEL image=$env:ImageOS/$env:ImageVersion compression=$env:PACKAGE_COMPRESSION limit=$env:SIGNING_LIMIT"
+          $mode = if ('${{ inputs.check_only }}' -eq 'true') { '사전 점검 전용(서명 0회)' } else { '전체 서명 빌드' }
+          "### MoRan Desktop Windows x64 · 서명 판`n`n| | |`n|---|---|`n| 모드 | $mode |`n| 트리거 | $env:GITHUB_EVENT_NAME ($env:GITHUB_REF_NAME) |`n| 소스 | ``$env:SOURCE_REF`` |`n| 러너 | $env:RUNNER_LABEL ($env:ImageOS $env:ImageVersion) |`n| 압축 | $env:PACKAGE_COMPRESSION |`n| 새 서명 상한(단계마다) | $env:SIGNING_LIMIT |`n" >> $env:GITHUB_STEP_SUMMARY
+          Write-Output "mode=$mode event=$env:GITHUB_EVENT_NAME ref=$env:GITHUB_REF_NAME source=$env:SOURCE_REF runner=$env:RUNNER_LABEL image=$env:ImageOS/$env:ImageVersion compression=$env:PACKAGE_COMPRESSION limit=$env:SIGNING_LIMIT"
 
       - name: 2. Enable long paths and Developer Mode (symlinks)
+        if: inputs.check_only != true
         run: |
           git config --system core.longpaths true
           reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" /t REG_DWORD /f /v "AllowDevelopmentWithoutDevLicense" /d "1"
           reg add "HKLM\SYSTEM\CurrentControlSet\Control\FileSystem" /t REG_DWORD /f /v "LongPathsEnabled" /d "1"
 
       - name: 3. Check out source
+        if: inputs.check_only != true
         uses: actions/checkout@v7.0.1
         id: checkout
         with:
@@ -157,9 +167,14 @@ jobs:
         env:
           ES_USERNAME: ${{ secrets.ESIGNER_USERNAME }}
           ES_PASSWORD: ${{ secrets.ESIGNER_PASSWORD }}
+          ES_TOTP_SECRET: ${{ secrets.ESIGNER_TOTP_SECRET }}
           ES_CREDENTIAL_ID: ${{ secrets.ESIGNER_CREDENTIAL_ID }}
         run: |
-          if (-not $env:ES_USERNAME -or -not $env:ES_PASSWORD) { throw 'Environment windows-signing has no ESIGNER_USERNAME / ESIGNER_PASSWORD secrets' }
+          if (-not $env:ES_USERNAME -or -not $env:ES_PASSWORD -or -not $env:ES_TOTP_SECRET) { throw 'Environment windows-signing must have ESIGNER_USERNAME, ESIGNER_PASSWORD and ESIGNER_TOTP_SECRET secrets' }
+          # dotenv 에서 작은따옴표 안은 글자 그대로다. 작은따옴표나 줄바꿈이 든 값은 쓸 수 없다.
+          foreach ($name in 'ES_USERNAME', 'ES_PASSWORD', 'ES_TOTP_SECRET') {
+            if ((Get-Item "env:$name").Value -match "['\r\n]") { throw "$name contains a single quote or a line break, which the settings file cannot carry; change the value at SSL.com" }
+          }
           Set-Location -LiteralPath $env:CODESIGNTOOL_DIR
           $env:CODE_SIGN_TOOL_PATH = $env:CODESIGNTOOL_DIR
           $credential = $env:ES_CREDENTIAL_ID
@@ -192,7 +207,14 @@ jobs:
           "SIGNING_THUMBPRINT=$($certificate.thumbprint)" >> $env:GITHUB_ENV
           "credential=$credential" >> $env:GITHUB_OUTPUT
 
+      - name: 5b. Confirm check-only preflight
+        if: inputs.check_only == true
+        run: |
+          "**사전 점검 통과**: windows-signing 비밀값, eSigner 인증, 인증서(CN·O·C·유효기간) 확인 완료. 서명 0회 소비." >> $env:GITHUB_STEP_SUMMARY
+          Write-Output "check_only preflight passed (0 signings used)"
+
       - name: 6. Report disk, memory and toolchain before build
+        if: inputs.check_only != true
         run: |
           Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}, @{n='UsedGB';e={[math]::Round($_.Used/1GB,1)}}
           $drive = (Split-Path -Qualifier $env:GITHUB_WORKSPACE).TrimEnd(':')
@@ -205,16 +227,19 @@ jobs:
           git --version
 
       - name: 7. Set up pnpm (packageManager)
+        if: inputs.check_only != true
         uses: pnpm/action-setup@v5.0.0
         with:
           dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: 8. Set up Node 24
+        if: inputs.check_only != true
         uses: actions/setup-node@v7.0.0
         with:
           node-version: '24'
 
       - name: 9. Install locked dependencies
+        if: inputs.check_only != true
         # pnpm 저장소를 작업 폴더와 같은 드라이브에 둬서 하드링크로 깔리게 한다(다른 드라이브면 복사돼 디스크를 두 배로 쓴다).
         # 계정 값을 설정 파일에 쓰기 전에 깐다(의존성의 설치 스크립트가 도는 동안 계정 값은 디스크에 없다).
         run: |
@@ -230,6 +255,7 @@ jobs:
           exit $LASTEXITCODE
 
       - name: 10. Restore the signature cache from the latest run on main
+        if: inputs.check_only != true
         id: cache
         env:
           GH_TOKEN: ${{ github.token }}
@@ -237,6 +263,7 @@ jobs:
           & (Join-Path $env:GITHUB_WORKSPACE 'apps/desktop/scripts/moran-restore-signature-cache.ps1') -Repository $env:GITHUB_REPOSITORY -Branch main -ArtifactName $env:SIGNATURE_CACHE_ARTIFACT -CachePath $env:SIGNATURE_CACHE_DIR
 
       - name: 11. Write MoRan packaging settings with the eSigner account (.env.windows)
+        if: inputs.check_only != true
         # package-target.ts 의 Windows 경로는 apps/desktop/.env.windows 를 읽는다(desktop-package-environment.mjs).
         # 패키징은 DSH_DESKTOP_WINDOWS_* 값을 빌드·준비 단계의 하위 프로세스에는 주지 않고 서명 단계에만 준다.
         env:
@@ -274,6 +301,7 @@ jobs:
           Write-Output "wrote $($lines.Count) settings (values not shown)"
 
       - name: 12. Resolve MoRan app version and installer names
+        if: inputs.check_only != true
         id: moran
         run: |
           # 서명 빌드의 이름은 꼬리표가 없다(morancode-desktop-<앱 버전>-win-x64.exe). 공개 이름과 같다.
@@ -281,11 +309,13 @@ jobs:
           exit $LASTEXITCODE
 
       - name: 13. Check packaging configuration and toolchain (--check)
+        if: inputs.check_only != true
         run: |
           pnpm run package:desktop:win:x64 --check
           exit $LASTEXITCODE
 
       - name: 14. Build, sign and verify installer
+        if: inputs.check_only != true
         id: package
         run: |
           pnpm run package:desktop:win:x64
@@ -314,7 +344,7 @@ jobs:
 
       - name: 17. Report signing counts and signatures
         # 이 실행에 서명이 몇 번 들었는지(eSigner 요금 단위)와 캐시 적중, 설치 파일·앱 안 PE 의 서명 상태를 남긴다.
-        if: always() && steps.checkout.outcome == 'success'
+        if: always() && inputs.check_only != true && steps.checkout.outcome == 'success'
         continue-on-error: true
         env:
           INSTALLER: ${{ steps.moran.outputs.file }}
@@ -354,12 +384,21 @@ jobs:
             $states | Where-Object Status -ne 'Valid' | Format-Table Status, Path -AutoSize | Out-String -Width 240
             $summary += @('### 앱 안 PE(.exe·.dll·.node·.pyd)', '', '| | |', '|---|---|', "| 전체 | $(@($states).Count) |", "| 이 인증서로 서명 | $(@($states | Where-Object Ours).Count) |",
               "| 원래 서명돼 있던 것 | $(@($states | Where-Object { $_.Status -eq 'Valid' -and -not $_.Ours }).Count) |", "| Valid 아님 | $(@($states | Where-Object Status -ne 'Valid').Count) |", '')
+            $updateConfig = Join-Path $unpacked 'resources\app-update.yml'
+            if (Test-Path -LiteralPath $updateConfig) {
+              $updateText = Get-Content -LiteralPath $updateConfig -Raw
+              $updateUrl = if ($updateText -match '(?m)^url:\s*(.+)$') { $Matches[1].Trim() } else { '(없음)' }
+              $hasPublisher = $updateText -match '(?m)^publisherName:'
+              $summary += @('### 자동 업데이트 설정(resources/app-update.yml)', '', '| | |', '|---|---|', '| 포함 | 예 |', "| 피드 주소 | ``$updateUrl`` |", "| publisherName 고정 | $hasPublisher |", '')
+            } else {
+              $summary += @('### 자동 업데이트 설정(resources/app-update.yml)', '', '| | |', '|---|---|', '| 포함 | 아니오 |', '')
+            }
           }
           $summary -join "`n" >> $env:GITHUB_STEP_SUMMARY
 
       - name: 18. Show packaging failure record
         # 실패 원인을 로그만으로 좁힌다: 가장 최근 패키징 실행의 실패한 단계와 stderr 끝부분. 계정 값은 GitHub 가 로그에서 가린다.
-        if: failure() && steps.checkout.outcome == 'success'
+        if: failure() && inputs.check_only != true && steps.checkout.outcome == 'success'
         run: |
           if (-not (Test-Path -LiteralPath $env:PACKAGING_RUNS_DIR)) { Write-Output "No packaging run record (failed before package-target.ts started)"; exit 0 }
           $latest = Get-ChildItem -LiteralPath $env:PACKAGING_RUNS_DIR -Directory | Sort-Object LastWriteTime | Select-Object -Last 1
@@ -381,7 +420,7 @@ jobs:
         # 저장소가 공개라 artifact 는 누구나 받는다. 올리는 것은 글로 된 기록(.json·.jsonl·.log)뿐이고,
         # 그 안에 계정 값이 하나라도 들어 있으면 올리지 않는다.
         id: records
-        if: always() && steps.checkout.outcome == 'success'
+        if: always() && inputs.check_only != true && steps.checkout.outcome == 'success'
         env:
           ES_USERNAME: ${{ secrets.ESIGNER_USERNAME }}
           ES_PASSWORD: ${{ secrets.ESIGNER_PASSWORD }}
@@ -425,6 +464,7 @@ jobs:
           retention-days: 14
 
       - name: 21. Hash installer and write step summary
+        if: inputs.check_only != true
         id: hash
         env:
           INSTALLER: ${{ steps.moran.outputs.file }}
@@ -458,6 +498,7 @@ jobs:
           Write-Output "$env:INSTALLER $mib MiB sha256=$hash"
 
       - name: 22. Upload installer artifact (exe, .sha256, SHA256SUMS, blockmap)
+        if: inputs.check_only != true
         uses: actions/upload-artifact@v7.0.1
         with:
           # 이미 압축된 설치기라 다시 압축하지 않는다. 한 artifact 에 설치 파일과 해시 파일을 같이 둬 gh run download -n 한 번으로 받는다.
