@@ -158,4 +158,5 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'feature', title: '대화에서 /swarm 명령으로 에이전트 팀 협업을 켜고 오른쪽 패널 열기' },
   { kind: 'feature', title: '앱 화면의 버전 표기를 변경 번호(R 네 자리) 형식으로 통일하고 클라이언트 번들에 자동 반영' },
   { kind: 'feature', title: '로컬 rhwp 기반 한글 문서(@morancode/hwp) 플러그인(편집·생성·변환·검증·서식 프리셋·미리보기·직접 편집·일괄 생성) 추가' },
+  { kind: 'fix', title: 'Windows 설치기·제거기 영어·한국어 지원, 제거 시 morancode:// 프로토콜 정리 및 Windows 패키지의 다른 OS용 .node 제외' },
 ])

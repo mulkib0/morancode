@@ -9,6 +9,49 @@ Function un.RemoveData
   System::Call '$PLUGINSDIR\window-frame.dll::UninstallRemoveData(w "$UnTarget", w "$INSTDIR", w "$UnHome") ?c'
 FunctionEnd
 
+; MoRan: remove HKCU\Software\Classes\morancode (registered by app.setAsDefaultProtocolClient(MORAN_URL_SCHEME))
+; only when it still points to this uninstalled executable.
+Function un.CleanProtocol
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  ClearErrors
+  ReadRegStr $0 HKCU "Software\Classes\morancode\shell\open\command" ""
+  ${IfNot} ${Errors}
+  ${AndIf} $0 != ""
+    StrCpy $4 "$INSTDIR"
+    StrCpy $3 $4 1 -1
+    ${If} $3 == "\"
+      StrCpy $4 $4 -1
+    ${EndIf}
+    StrCpy $1 '"$4\${APP_EXECUTABLE_FILENAME}"'
+    StrLen $2 $1
+    StrCpy $3 $0 $2
+    ${If} $3 == $1
+      DeleteRegKey HKCU "Software\Classes\morancode"
+    ${Else}
+      StrCpy $1 "$4\${APP_EXECUTABLE_FILENAME}"
+      StrLen $2 $1
+      StrCpy $3 $0 $2
+      ${If} $3 == $1
+        StrCpy $3 $0 1 $2
+        ${If} $3 == ""
+        ${OrIf} $3 == " "
+          DeleteRegKey HKCU "Software\Classes\morancode"
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+  ClearErrors
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
+
 Function un.CleanData
   ${If} ${isUpdated}
     Return
@@ -33,4 +76,5 @@ Function un.CleanData
   !endif
   StrCpy $UnTarget "$LOCALAPPDATA\${DSH_UPDATER_CACHE_NAME}"
   Call un.RemoveData
+  Call un.CleanProtocol
 FunctionEnd

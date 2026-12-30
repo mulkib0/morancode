@@ -616,6 +616,16 @@ jobs:
           }
           # 앱이 돌고 있으면 제거기가 조용히 끝나 버린다(installer.nsh customCheckAppRunning, 종료 코드 2).
           Get-AppProcesses $installDir | Stop-Process -Force -ErrorAction SilentlyContinue
+          # 7단계는 환영 창에서 멈추므로 main()이 등록하는 morancode:// 키가 아직 없다. Electron 형식 그대로 심어 제거를 검증한다.
+          $protocolKey = 'HKCU:\Software\Classes\morancode'
+          $protocolCommandKey = "$protocolKey\shell\open\command"
+          if (-not (Test-Path -LiteralPath $protocolKey)) {
+            $executable = if ($state) { $state.executable } else { Join-Path $installDir "$env:EXPECTED_PRODUCT.exe" }
+            New-Item -Path $protocolCommandKey -Force | Out-Null
+            Set-ItemProperty -LiteralPath $protocolKey -Name '(default)' -Value 'URL:morancode'
+            New-ItemProperty -LiteralPath $protocolKey -Name 'URL Protocol' -Value '' -PropertyType String -Force | Out-Null
+            Set-ItemProperty -LiteralPath $protocolCommandKey -Name '(default)' -Value "`"$executable`" `"%1`""
+          }
           $watch = [Diagnostics.Stopwatch]::StartNew()
           $arguments = if ($match.Groups[2].Value.Trim()) { $match.Groups[2].Value.Trim() } else { '/S' }
           $process = Start-Process -FilePath $match.Groups[1].Value -ArgumentList $arguments -PassThru -WindowStyle Hidden
@@ -636,21 +646,23 @@ jobs:
           $installKeyGone = -not (Test-Path -LiteralPath "HKCU:\Software\$key")
           $shortcutsLeft = @(Get-AppShortcuts)
           $userDataGone = -not (Test-Path -LiteralPath (Join-Path $env:APPDATA $env:EXPECTED_PRODUCT))
+          $protocolKeyGone = -not (Test-Path -LiteralPath $protocolKey)
           $remaining = if ($dirGone) { '' } else { (@(Get-ChildItem -LiteralPath $installDir -Recurse -Force -ErrorAction SilentlyContinue | Select-Object -First 20 | ForEach-Object FullName) -join ', ') }
           Save-State 'uninstall' ([ordered]@{
             command = $entry.QuietUninstallString; launcherExitCode = $launcherExit; seconds = $seconds
             installDirRemoved = $dirGone; uninstallEntryRemoved = $entryGone; installKeyRemoved = $installKeyGone
-            shortcutsLeft = $shortcutsLeft; userDataRemoved = $userDataGone; remaining = $remaining
+            shortcutsLeft = $shortcutsLeft; userDataRemoved = $userDataGone; protocolKeyRemoved = $protocolKeyGone; remaining = $remaining
           })
-          Write-Output "launcherExit=$launcherExit seconds=$seconds dirGone=$dirGone entryGone=$entryGone installKeyGone=$installKeyGone shortcutsLeft=$($shortcutsLeft.Count) userDataGone=$userDataGone"
+          Write-Output "launcherExit=$launcherExit seconds=$seconds dirGone=$dirGone entryGone=$entryGone installKeyGone=$installKeyGone shortcutsLeft=$($shortcutsLeft.Count) userDataGone=$userDataGone protocolKeyGone=$protocolKeyGone"
           Write-Section '7-uninstall' ("### 조용한 제거`n`n| | |`n|---|---|`n| 명령 | ``$($entry.QuietUninstallString)`` |`n| 첫 프로세스 종료 코드 | $launcherExit |`n| 걸린 시간 | $seconds 초 |`n" +
             "| 설치 폴더 지워짐 | $dirGone |`n| 제거 항목 지워짐 | $entryGone |`n| HKCU\Software\<GUID> 지워짐 | $installKeyGone |`n| 남은 바로가기 | $($shortcutsLeft.Count) |`n" +
-            "| %APPDATA%\$env:EXPECTED_PRODUCT 지워짐 | $userDataGone |`n| 남은 파일(앞 20개) | $remaining |`n")
+            "| %APPDATA%\$env:EXPECTED_PRODUCT 지워짐 | $userDataGone |`n| HKCU\Software\Classes\morancode 지워짐 | $protocolKeyGone |`n| 남은 파일(앞 20개) | $remaining |`n")
           $problems = [System.Collections.Generic.List[string]]::new()
           if ($launcherExit -ne 0) { $problems.Add("제거기 종료 코드 $launcherExit") }
           if (-not $dirGone) { $problems.Add('설치 폴더가 남음') }
           if (-not $entryGone) { $problems.Add('제거 항목이 남음') }
           if ($shortcutsLeft.Count -gt 0) { $problems.Add("바로가기 $($shortcutsLeft.Count)개가 남음") }
+          if (-not $protocolKeyGone) { $problems.Add('morancode:// 프로토콜 키가 남음') }
           if ($problems.Count -gt 0) {
             Write-Detail 'uninstall' ($problems -join '; ')
             throw "Silent uninstall failed: $($problems -join '; ')"

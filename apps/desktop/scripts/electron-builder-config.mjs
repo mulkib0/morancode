@@ -302,8 +302,8 @@ export function createElectronBuilderConfig(
       perMachine: false,
       allowElevation: false,
       allowToChangeInstallationDirectory: false,
-      // MoRan: 설치기는 한국어 하나로 낸다(문구는 installer/locales/ko_KR.json).
-      installerLanguages: ['ko_KR'],
+      // MoRan: 설치기·제거기는 영어·한국어를 함께 낸다(한국어 Windows는 한국어, 영문 심사 VM 및 그 밖의 Windows는 영어).
+      installerLanguages: ['en_US', 'ko_KR'],
       differentialPackage: true,
     },
     detectUpdateChannel: false,

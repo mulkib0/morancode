@@ -1,14 +1,17 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AppInfo, Packager } from 'app-builder-lib'
 import { describe, expect, it } from 'vitest'
 import { createElectronBuilderConfig } from '../scripts/electron-builder-config.mjs'
 import { localMacOSPackageEnvironment, validateDesktopPackageEnvironment } from '../scripts/desktop-package-environment.mjs'
+import { readInstallerLocales, renderInstallerStrings } from '../scripts/installer-locales.mjs'
 import {
   MORAN_APP_ID, MORAN_APP_VERSION, MORAN_DESCRIPTION, MORAN_PACKAGE_NAME, MORAN_PRODUCT_NAME, moranArtifactName,
 } from '../scripts/moran-app.mjs'
 import { moranPackages } from '../scripts/moran-packages.ts'
+import { desktopRuntimeFileExclusion } from '../scripts/runtime-file-policy.ts'
 
 const desktopManifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
 const rootManifest = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as { version: string }
@@ -69,6 +72,78 @@ describe('MoRanCode Desktop 빌더 설정', () => {
     }
     expect(config.mac.extendInfo.CFBundleLocalizations).toContain('ko')
     expect(config.mac.extendInfo.NSMicrophoneUsageDescription).toContain(MORAN_PRODUCT_NAME)
+  })
+
+  it('Windows 설치기·제거기는 영어 기본 fallback과 한국어를 함께 싣는다', () => {
+    const config = unsignedConfig('win32')
+    expect(config.nsis.installerLanguages).toEqual(['en_US', 'ko_KR'])
+    const require = createRequire(import.meta.url)
+    const { LangConfigurator, createAddLangsMacro } = require('app-builder-lib/out/targets/nsis/nsisLang.js') as {
+      LangConfigurator: new (options: { installerLanguages: readonly string[] }) => object
+      createAddLangsMacro: (generator: { macro: (name: string, lines: string[]) => void }, languages: object) => void
+    }
+    let emitted: string[] = []
+    createAddLangsMacro({ macro: (_name, lines) => { emitted = lines } },
+      new LangConfigurator({ installerLanguages: config.nsis.installerLanguages }))
+    expect(emitted).toEqual(['!insertmacro MUI_LANGUAGE "English"', '!insertmacro MUI_LANGUAGE "Korean"'])
+    const strings = renderInstallerStrings(readInstallerLocales())
+    expect(strings).toContain('!ifdef LANG_ENGLISH\n')
+    expect(strings).toContain('!ifdef LANG_KOREAN\n')
+  })
+
+  it('대상 플랫폼 밖의 libreoffice-kit frame-forwarding prebuild를 런타임에서 뺀다', () => {
+    const win = { platform: 'win32' as const, arch: 'x64' }
+    const mac = { platform: 'darwin' as const, arch: 'arm64' }
+    expect(desktopRuntimeFileExclusion(
+      '@deepseek-ai/libreoffice-kit/frame-forwarding/prebuilds/darwin-arm64/frame-forwarding.node', win, 'win32-x64',
+    )).toBeDefined()
+    expect(desktopRuntimeFileExclusion(
+      '@deepseek-ai/libreoffice-kit/frame-forwarding/prebuilds/darwin-x64/frame-forwarding.node', win, 'win32-x64',
+    )).toBeDefined()
+    expect(desktopRuntimeFileExclusion(
+      '@deepseek-ai/libreoffice-kit/frame-forwarding/prebuilds/win32-arm64/frame-forwarding.node', win, 'win32-x64',
+    )).toBeDefined()
+    expect(desktopRuntimeFileExclusion(
+      '@deepseek-ai/libreoffice-kit/frame-forwarding/prebuilds/darwin-arm64', win, 'win32-x64',
+    )).toBeDefined()
+    expect(desktopRuntimeFileExclusion(
+      'outer\\node_modules\\@deepseek-ai\\libreoffice-kit\\frame-forwarding\\prebuilds\\darwin-x64\\frame-forwarding.node', win, 'win32-x64',
+    )).toBeDefined()
+    expect(desktopRuntimeFileExclusion(
+      '@deepseek-ai/libreoffice-kit/frame-forwarding/prebuilds', win, 'win32-x64',
+    )).toBeUndefined()
+    expect(desktopRuntimeFileExclusion(
+      '@deepseek-ai/libreoffice-kit/frame-forwarding/prebuilds/win32-x64/frame-forwarding.node', win, 'win32-x64',
+    )).toBeUndefined()
+    expect(desktopRuntimeFileExclusion(
+      '@deepseek-ai/libreoffice-kit/frame-forwarding/index.mjs', win, 'win32-x64',
+    )).toBeUndefined()
+    expect(desktopRuntimeFileExclusion(
+      '@deepseek-ai/libreoffice-kit/frame-forwarding/prebuilds/darwin-arm64/frame-forwarding.node', mac, 'darwin-arm64',
+    )).toBeUndefined()
+    expect(desktopRuntimeFileExclusion(
+      '@deepseek-ai/libreoffice-kit/frame-forwarding/prebuilds/win32-x64/frame-forwarding.node', mac, 'darwin-arm64',
+    )).toBeDefined()
+    expect(desktopRuntimeFileExclusion(
+      '@deepseek-ai/libreoffice-kit/frame-forwarding/prebuilds/darwin-x64/frame-forwarding.node', mac, 'darwin-arm64',
+    )).toBeDefined()
+  })
+
+  it('Windows 제거 스크립트가 업데이트 가드 뒤에서 소유권이 맞는 morancode:// 프로토콜 키만 지운다', () => {
+    const script = readFileSync(new URL('../installer/uninstall.nsh', import.meta.url), 'utf8')
+    expect(script).toContain('Function un.CleanProtocol')
+    expect(script).toContain('ReadRegStr $0 HKCU "Software\\Classes\\morancode\\shell\\open\\command" ""')
+    expect(script).toContain('${APP_EXECUTABLE_FILENAME}')
+    expect(script).toContain('DeleteRegKey HKCU "Software\\Classes\\morancode"')
+    const cleanDataStart = script.indexOf('Function un.CleanData')
+    const cleanData = script.slice(cleanDataStart)
+    const updatedGuard = cleanData.indexOf('${If} ${isUpdated}')
+    const keepDataGuard = cleanData.indexOf('"/KEEP_APP_DATA"')
+    const protocolCall = cleanData.indexOf('Call un.CleanProtocol')
+    expect(cleanDataStart).toBeGreaterThan(-1)
+    expect(updatedGuard).toBeGreaterThan(-1)
+    expect(keepDataGuard).toBeGreaterThan(updatedGuard)
+    expect(protocolCall).toBeGreaterThan(keepDataGuard)
   })
 })
 
