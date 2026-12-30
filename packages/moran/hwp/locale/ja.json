@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "HWP 文書 (rhwp)",
+    "description": "ローカル rhwp エンジンで HWP・HWPX・HML 文書を読み取り、テンプレートから作成し、安全に編集・検証・変換・プレビューします。"
+  }
+}
