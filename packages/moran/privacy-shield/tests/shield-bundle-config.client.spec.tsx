@@ -84,6 +84,9 @@ describe('ShieldBundleConfig', () => {
       follow: vi.fn(async function* () {
         yield initial
       }),
+      followInteractive: vi.fn<PrivacyShieldClientApi['followInteractive']>(),
+      previewDraft: vi.fn<PrivacyShieldClientApi['previewDraft']>(),
+      resolveReview: vi.fn<PrivacyShieldClientApi['resolveReview']>(),
       updateSettings: vi.fn(async (patch: PrivacySettingsPatch) => ({
         ok: true as const,
         value: makeSnapshot({

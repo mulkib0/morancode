@@ -1,19 +1,27 @@
 /**
  * Browser plugin entry for `@morancode/privacy-shield`.
  * Registers 9-language locale dictionaries, mounts the generated `privacyShield` Remote,
- * and renders {@link ShieldBundleConfig} inside `plugins.bundle.config`.
+ * and shares one interactive subscription across settings and conversation slots.
  * @module @morancode/privacy-shield/client
  */
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import type {} from '@deepseek-ai/dsh-api-session-controller/client'
+import type { ComposerChainProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots'
 import remote from '@morancode/privacy-shield/remote'
 import { de, en, es, fr, ja, ko, NS, pt, ru, zh, type PrivacyShieldLocaleKey } from './locales/index.ts'
-import type { PrivacyShieldClientApi, PrivacyShieldClientBridge } from './remote-face.ts'
+import type { PrivacyShieldClientApi } from './remote-face.ts'
+import { DraftBanner } from './DraftBanner.tsx'
+import { PendingPrivacyReview } from './pending-review.ts'
+import { ReviewComposer } from './ReviewComposer.tsx'
+import { ShieldStatusPill } from './ShieldStatusPill.tsx'
+import { createPrivacyShieldClientStore } from './store.ts'
 import { ShieldBundleConfig } from './ShieldBundleConfig.tsx'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -26,7 +34,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 const BUNDLE_ID = '@morancode/privacy-shield'
 
 /** Required browser services for `@morancode/privacy-shield/client`. */
-export const inject = ['slots', 'locale', 'remote'] as const
+export const inject = ['slots', 'locale', 'remote', 'uiSession'] as const
 
 /**
  * Mount the `@morancode/privacy-shield` browser plugin onto the Cordis client context.
@@ -55,12 +63,19 @@ export function apply(ctx: ClientContext): void {
     }, 'moran-privacy-shield: remote')
   })
 
-  let api: PrivacyShieldClientApi | undefined
+  const publish = ctx.uiSession.registerPendingInteraction<PendingPrivacyReview>(() => 3)
+  const store = createPrivacyShieldClientStore(publish)
+  ctx.inject(['conversation'], (scope) => {
+    scope.effect(() => scope.conversation.refusals.claim('privacy-shield/edit-requested'), 'privacy-shield: draft edit')
+  })
   ctx.inject(['remote', 'remote.privacyShield'], (scope) => {
     const raw = scope.remote.privacyShield
-    api = {
+    const api: PrivacyShieldClientApi = {
       getStatus: async () => await raw.getStatus(),
       follow: signal => raw.follow(signal),
+      followInteractive: signal => typeof raw.followInteractive === 'function' ? raw.followInteractive(signal) : raw.follow(signal),
+      previewDraft: async (request, signal) => await raw.previewDraft(request, signal),
+      resolveReview: async request => await raw.resolveReview(request),
       updateSettings: async patch => await raw.updateSettings(patch),
       startModelDownload: async () => await raw.startModelDownload(),
       cancelModelDownload: async () => await raw.cancelModelDownload(),
@@ -68,17 +83,36 @@ export function apply(ctx: ClientContext): void {
       importOfflineModel: async (folderPath, signal) => await raw.importOfflineModel(folderPath, signal),
       runDiagnostics: async signal => await raw.runDiagnostics(signal),
     }
-    scope.effect(() => () => { api = undefined }, 'moran-privacy-shield: clear remote handle')
+    scope.effect(() => store.connect(api), 'moran-privacy-shield: interactive status')
   })
 
-  const bridge: PrivacyShieldClientBridge = {
-    getApi: () => api,
-  }
-
+  const bindings = { store }
   ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
     name: 'plugins.bundle.config',
     key: BUNDLE_ID,
     locale: NS,
-    inject: () => ({ bridge }),
+    inject: () => ({ bridge: store, store }),
   }, ShieldBundleConfig))
+  ctx.slots.inject('conversation.input.right', () => ctx.slots.register({
+    name: 'conversation.input.right',
+    id: 'moran-privacy-shield-status',
+    order: 220,
+    locale: NS,
+    inject: () => bindings,
+  }, ShieldStatusPill))
+  ctx.slots.inject('conversation.input.banner', () => ctx.slots.register({
+    name: 'conversation.input.banner',
+    id: 'moran-privacy-shield-draft',
+    order: 80,
+    locale: NS,
+    inject: () => bindings,
+  }, DraftBanner))
+  ctx.slots.inject('conversation.composer', () => ctx.slots.register({
+    name: 'conversation.composer',
+    priority: -2,
+    select: ({ pendingInteraction }: ComposerChainProps): PendingPrivacyReview | null =>
+      pendingInteraction instanceof PendingPrivacyReview ? pendingInteraction : null,
+    locale: NS,
+    inject: () => bindings,
+  }, ReviewComposer))
 }

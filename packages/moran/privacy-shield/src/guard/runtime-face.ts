@@ -18,6 +18,7 @@ export interface PrivacyGuardRuntime {
   readonly ledger: InspectionLedger
   readonly reviews: ReviewLedger
   readonly interactiveReview: boolean
+  readonly interactiveReviewForced?: boolean
   readonly requireNer: boolean
   getSettings(): PrivacySettings
   getPolicyDigest(): string

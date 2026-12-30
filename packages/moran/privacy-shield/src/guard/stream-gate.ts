@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto'
 import type { RequestErrorAction } from '@deepseek-ai/dsh-agent'
 import type { GenerateOptions, LlmDispatchGuardDecision, LlmFailure, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { extractOutboundSegments, singleImageDigest } from './content.ts'
-import { HIGH_RISK_RAW_BLOCK_TYPES } from './ledger.ts'
+import { HIGH_RISK_RAW_BLOCK_TYPES, containsHighRiskCategory } from './ledger.ts'
 import type { PrivacyGuardRuntime } from './runtime-face.ts'
 
 /** Canonical non-retryable failure code emitted on fail-closed egress blocks. */
@@ -79,7 +79,8 @@ export class OutboundStreamGate {
     }
 
     const unverified = extraction.segments.filter(
-      seg => !runtime.ledger.isVerified(sessionKey, policyDigest, seg.text),
+      seg => !runtime.ledger.isSanitized(sessionKey, policyDigest, seg.text)
+        && !runtime.ledger.isApprovedRawForAnyScope(sessionKey, policyDigest, seg.text, seg.approvalScopeIds),
     )
     if (unverified.length === 0) {
       if (stage === 'pre-projection') {
@@ -113,18 +114,32 @@ export class OutboundStreamGate {
       return denyDecision('개인정보 차단 정책에 따라 외부 전송을 차단했습니다.')
     }
 
-    const sanitizedById = new Map(response.segments.map(seg => [seg.id, seg.text]))
+    const sanitizedById = new Map<string, string>()
+    for (const seg of response.segments) {
+      if (typeof seg.id === 'string' && typeof seg.text === 'string') {
+        sanitizedById.set(seg.id, seg.text)
+      }
+    }
+    const responseSignalsHighRisk = response.raw_send_blocked
+      || containsHighRiskCategory(response.findings_summary, response.findings)
+      || response.findings?.some(item => item.action === 'block') === true
     for (const seg of unverified) {
-      const sanitized = sanitizedById.get(seg.id) ?? seg.text
+      const sanitized = sanitizedById.get(seg.id)
+      if (sanitized === undefined) {
+        return denyDecision('개인정보 보호 엔진 응답이 불완전하여 외부 전송을 차단했습니다(fail-closed).')
+      }
+      const segFindings = (response.findings ?? []).filter(item => item.segment_id === seg.id)
       if (seg.isSystemOrContext) {
-        const segFindings = (response.findings ?? []).filter(item => item.segment_id === seg.id)
         const hasBlockedSystemType = segFindings.some(item => SYSTEM_BLOCK_TYPES.has(item.entity_type))
         if (hasBlockedSystemType) {
           return denyDecision('시스템·런타임 문맥에서 고위험 개인정보 또는 연락처가 감지되어 전송을 차단했습니다.')
         }
       } else {
         const original = segsById.get(seg.id)?.text ?? seg.text
-        if (sanitized !== original) {
+        const hasBlockingFinding = responseSignalsHighRisk || segFindings.some(
+          item => item.action === 'block' || HIGH_RISK_RAW_BLOCK_TYPES.has(item.entity_type),
+        )
+        if (sanitized !== original || hasBlockingFinding) {
           return denyDecision('가려지지 않은 개인정보 또는 비밀값이 요청에 남아 있어 전송을 차단했습니다.')
         }
       }

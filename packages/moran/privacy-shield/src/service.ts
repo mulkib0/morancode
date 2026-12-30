@@ -7,6 +7,7 @@
  * @module @morancode/privacy-shield/service
  */
 
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { Service, type Context } from '@deepseek-ai/cordis'
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
@@ -17,15 +18,19 @@ import { PrivacyShieldError } from './errors.ts'
 import { attachProtectionHooks } from './guard/attach.ts'
 import {
   DEFAULT_REVIEW_TTL_MS,
+  HIGH_RISK_RAW_BLOCK_TYPES,
   InspectionLedger,
   ReviewLedger,
   computePolicyDigest,
+  containsHighRiskCategory,
   loadOrCreateLedgerKey,
 } from './guard/ledger.ts'
 import { ModelInstaller, type ModelInstallerOptions } from './model/installer.ts'
 import { loadPrivacySettings, mergePrivacySettings, savePrivacySettings } from './settings.ts'
 import type {
   PrivacyDiagnosticResult,
+  PrivacyDraftPreviewRequest,
+  PrivacyDraftPreviewResult,
   PrivacyInspectParams,
   PrivacyInspectResponse,
   PrivacyOfflineImportResult,
@@ -55,7 +60,7 @@ export interface PrivacyShieldConfig {
   readonly modelOptions?: Partial<ModelInstallerOptions>
   /** Override sidecar supervisor options (tests / custom binaries). */
   readonly supervisorOptions?: EngineSupervisorOptions
-  /** Wait for interactive `resolveReview()` approval when PII is detected (default `false` in PR M2 before PR M3 UI). */
+  /** Force review on or off. By default only connected review clients can prompt users. */
   readonly interactiveReview?: boolean
   /** Pending review TTL in milliseconds (default 2 minutes). */
   readonly reviewTtlMs?: number
@@ -103,7 +108,8 @@ export class PrivacyShieldService extends TypertRemoteService {
   readonly reviews: ReviewLedger
 
   private readonly settingsPath: string
-  private readonly interactiveReview: boolean
+  private readonly interactiveReviewOverride: boolean | undefined
+  private interactiveSubscribers = 0
   private readonly requireNer: boolean
   private readonly defaultSpecSha: string
   private settings: PrivacySettings
@@ -119,7 +125,7 @@ export class PrivacyShieldService extends TypertRemoteService {
     const stateRoot = config.stateRoot ?? dshHomePath('privacy-shield')
     this.settingsPath = join(stateRoot, 'settings.json')
     this.settings = loadPrivacySettings(this.settingsPath)
-    this.interactiveReview = config.interactiveReview === true
+    this.interactiveReviewOverride = config.interactiveReview
     this.requireNer = config.requireNer !== false
     this.defaultSpecSha = config.supervisorOptions?.engineLock?.spec_bundle_sha256 ?? loadEngineLock().spec_bundle_sha256
 
@@ -158,11 +164,13 @@ export class PrivacyShieldService extends TypertRemoteService {
     await this.modelInstaller.inspect().catch(() => {
       // Initial disk inspection failure leaves status in not_installed/failed without crashing Host boot.
     })
+    const isInteractiveReviewActive = () => this.isInteractiveReviewActive()
     const detachHooks = attachProtectionHooks(this.ctx, {
       ctx: this.ctx,
       ledger: this.ledger,
       reviews: this.reviews,
-      interactiveReview: this.interactiveReview,
+      get interactiveReview() { return isInteractiveReviewActive() },
+      interactiveReviewForced: this.interactiveReviewOverride === true,
       requireNer: this.requireNer,
       getSettings: () => this.settings,
       getPolicyDigest: () => computePolicyDigest(this.settings, this.supervisor.snapshot().specBundleSha256 ?? this.defaultSpecSha),
@@ -181,6 +189,10 @@ export class PrivacyShieldService extends TypertRemoteService {
     for (const listener of this.listeners) listener()
   }
 
+  private isInteractiveReviewActive(): boolean {
+    return this.interactiveReviewOverride ?? (this.interactiveSubscribers > 0)
+  }
+
   /**
    * Build the latest immutable status snapshot.
    * @returns complete {@link PrivacyShieldSnapshot}.
@@ -192,6 +204,7 @@ export class PrivacyShieldService extends TypertRemoteService {
       engine: this.supervisor.snapshot(),
       phase1Notice: PHASE1_SCOPE_NOTICE,
       pendingReviews: this.reviews.listSummaries(),
+      interactiveReviewActive: this.isInteractiveReviewActive(),
       updatedAt: Date.now(),
     }
   }
@@ -204,6 +217,16 @@ export class PrivacyShieldService extends TypertRemoteService {
   @Remote
   resolveReview(request: PrivacyResolveReviewRequest): PrivacyResolveReviewResult {
     try {
+      const excluded = request.decision.kind === 'mask' ? request.decision.excludeFindingIndices : undefined
+      if (excluded !== undefined && excluded.length > 0) {
+        const review = this.reviews.listSummaries().find(item => item.reviewId === request.reviewId)
+        if (this.settings.preset === 'strict' || !this.settings.allowRawSendLowRisk || excluded.some((index) => {
+          const finding = review?.findings[index]
+          return finding === undefined || finding.action === 'block' || HIGH_RISK_RAW_BLOCK_TYPES.has(finding.entity_type)
+        })) {
+          throw new PrivacyShieldError('PRIVACY_BLOCKED', '필수 가림 항목은 제외할 수 없습니다.')
+        }
+      }
       const decision = this.reviews.resolve(request.reviewId, request.decision)
       return {
         resolved: true,
@@ -231,7 +254,6 @@ export class PrivacyShieldService extends TypertRemoteService {
    */
   @Remote({ mode: 'stream' })
   async *follow(signal: AbortSignal): AsyncIterable<PrivacyShieldSnapshot> {
-    yield this.snapshot()
     if (signal.aborted) return
 
     let notifyNext: ((stopped: boolean) => void) | undefined
@@ -244,6 +266,7 @@ export class PrivacyShieldService extends TypertRemoteService {
     }
     this.listeners.add(wake)
     const onAbort = (): void => {
+      this.listeners.delete(wake)
       const fn = notifyNext
       notifyNext = undefined
       fn?.(true)
@@ -252,6 +275,7 @@ export class PrivacyShieldService extends TypertRemoteService {
 
     const isAborted = (): boolean => signal.aborted
     try {
+      yield this.snapshot()
       while (!isAborted()) {
         if (!state.dirty) {
           const stopped = await new Promise<boolean>((resolve) => { notifyNext = resolve })
@@ -263,6 +287,115 @@ export class PrivacyShieldService extends TypertRemoteService {
     } finally {
       this.listeners.delete(wake)
       signal.removeEventListener('abort', onAbort)
+    }
+  }
+
+  /**
+   * Stream status while the client can present interactive reviews.
+   * @param signal - lifetime of the review UI connection.
+   * @returns initial and subsequent status snapshots.
+   */
+  @Remote({ mode: 'stream' })
+  async *followInteractive(signal: AbortSignal): AsyncIterable<PrivacyShieldSnapshot> {
+    if (signal.aborted) return
+    this.interactiveSubscribers += 1
+    let connected = true
+    // A consumer can disconnect while the generator is suspended at a yield.
+    const disconnect = (): void => {
+      if (!connected) return
+      connected = false
+      this.interactiveSubscribers = Math.max(0, this.interactiveSubscribers - 1)
+      if (this.interactiveSubscribers === 0 && this.interactiveReviewOverride === undefined) {
+        this.reviews.dispose()
+      }
+      this.emitChange()
+    }
+    signal.addEventListener('abort', disconnect, { once: true })
+    try {
+      this.emitChange()
+      yield* this.follow(signal)
+    } finally {
+      signal.removeEventListener('abort', disconnect)
+      disconnect()
+    }
+  }
+
+  /**
+   * Inspect a draft without recording a send approval or opening a review.
+   * @param request - conversation scope and unsent text.
+   * @param signal - cancelled when the draft changes or the editor closes.
+   * @returns local findings, an optional masked replacement, or a preview status.
+   */
+  @Remote
+  async previewDraft(request: PrivacyDraftPreviewRequest, signal: AbortSignal): Promise<PrivacyDraftPreviewResult> {
+    const started = performance.now()
+    const empty = {
+      active: this.settings.enabled,
+      nerReady: false,
+      findings: [],
+      findingsSummary: {},
+      warnTypes: [],
+      rawSendBlocked: false,
+      elapsedMs: 0,
+    }
+    try {
+      signal.throwIfAborted()
+      if (!this.settings.enabled) return { ...empty, status: 'disabled' }
+      const model = this.modelInstaller.snapshot()
+      const modelReady = model.phase === 'ready' && model.modelDir !== undefined
+      if (request.text.trim() === '') {
+        return { ...empty, status: 'ok', nerReady: modelReady || !this.requireNer }
+      }
+      // Each code point occupies at most two UTF-16 units. Bound the array allocation.
+      if (request.text.length > 40_000 || (request.text.length > 20_000 && Array.from(request.text).length > 20_000)) {
+        return { ...empty, status: 'too_large', rawSendBlocked: true }
+      }
+      if (this.requireNer && !modelReady) {
+        const inspected = await this.modelInstaller.inspect(signal)
+        signal.throwIfAborted()
+        if (inspected.phase !== 'ready' || inspected.modelDir === undefined) {
+          return { ...empty, status: 'model_not_installed', rawSendBlocked: true }
+        }
+      }
+      const res = await this.inspectText({
+        request_id: `draft-${randomUUID()}`,
+        profile: 'moran-desktop',
+        direction: 'input',
+        mode: 'server_only',
+        scope: { tenant_id: 'local', user_id: 'owner', session_id: request.sessionId },
+        segments: [{ id: 'd0', role: 'user', text: request.text }],
+        offset_unit: 'utf16',
+        include_findings: true,
+        require_ner: this.requireNer,
+      }, { priority: 'draft', signal })
+      signal.throwIfAborted()
+      const findings = res.findings ?? []
+      const hasHighRisk = containsHighRiskCategory(res.findings_summary, findings)
+        || findings.some(finding => finding.action === 'block')
+      const sanitized = res.segments.find(segment => segment.id === 'd0')?.text
+      return {
+        active: true,
+        nerReady: this.supervisor.snapshot().modelLoaded,
+        status: 'ok',
+        findings,
+        findingsSummary: res.findings_summary,
+        warnTypes: res.warn_types,
+        rawSendBlocked: res.raw_send_blocked || res.decision === 'block' || hasHighRisk,
+        ...(sanitized !== undefined && sanitized !== request.text && res.decision !== 'block'
+          ? { maskedDraft: sanitized }
+          : {}),
+        elapsedMs: Math.round(performance.now() - started),
+      }
+    } catch (error) {
+      if (signal.aborted || (error instanceof PrivacyShieldError && error.code === 'ENGINE_CANCELLED')) {
+        throw toRemoteError(new PrivacyShieldError('ENGINE_CANCELLED', '초안 검사가 취소되었습니다.'))
+      }
+      return {
+        ...empty,
+        status: 'engine_unavailable',
+        rawSendBlocked: true,
+        elapsedMs: Math.round(performance.now() - started),
+      }
     }
   }
 
