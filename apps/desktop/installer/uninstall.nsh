@@ -10,7 +10,27 @@ Function un.RemoveData
 FunctionEnd
 
 ; MoRan: remove HKCU\Software\Classes\morancode (registered by app.setAsDefaultProtocolClient(MORAN_URL_SCHEME))
-; only when it still points to this uninstalled executable.
+; only when it still points to this uninstalled executable (or legacy <=1.0.150 executable).
+!macro un.DeleteProtocolIfMatches Executable
+  StrCpy $1 '"$4\${Executable}"'
+  StrLen $2 $1
+  StrCpy $3 $0 $2
+  ${If} $3 == $1
+    DeleteRegKey HKCU "Software\Classes\morancode"
+  ${Else}
+    StrCpy $1 "$4\${Executable}"
+    StrLen $2 $1
+    StrCpy $3 $0 $2
+    ${If} $3 == $1
+      StrCpy $3 $0 1 $2
+      ${If} $3 == ""
+      ${OrIf} $3 == " "
+        DeleteRegKey HKCU "Software\Classes\morancode"
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 Function un.CleanProtocol
   Push $0
   Push $1
@@ -26,23 +46,12 @@ Function un.CleanProtocol
     ${If} $3 == "\"
       StrCpy $4 $4 -1
     ${EndIf}
-    StrCpy $1 '"$4\${APP_EXECUTABLE_FILENAME}"'
-    StrLen $2 $1
-    StrCpy $3 $0 $2
-    ${If} $3 == $1
-      DeleteRegKey HKCU "Software\Classes\morancode"
-    ${Else}
-      StrCpy $1 "$4\${APP_EXECUTABLE_FILENAME}"
-      StrLen $2 $1
-      StrCpy $3 $0 $2
-      ${If} $3 == $1
-        StrCpy $3 $0 1 $2
-        ${If} $3 == ""
-        ${OrIf} $3 == " "
-          DeleteRegKey HKCU "Software\Classes\morancode"
-        ${EndIf}
-      ${EndIf}
-    ${EndIf}
+    !insertmacro un.DeleteProtocolIfMatches "${APP_EXECUTABLE_FILENAME}"
+    !ifdef APP_EXECUTABLE_FILENAME
+      !if "${APP_EXECUTABLE_FILENAME}" == "MoRanCode.exe"
+        !insertmacro un.DeleteProtocolIfMatches "MoRanCode Desktop.exe"
+      !endif
+    !endif
   ${EndIf}
   ClearErrors
   Pop $4
@@ -76,5 +85,16 @@ Function un.CleanData
   !endif
   StrCpy $UnTarget "$LOCALAPPDATA\${DSH_UPDATER_CACHE_NAME}"
   Call un.RemoveData
+  !ifdef PRODUCT_FILENAME
+    !if "${PRODUCT_FILENAME}" == "MoRanCode"
+      ; MoRan: remove legacy Electron userData and updater cache from versions before 1.0.151.
+      StrCpy $UnTarget "$APPDATA\MoRanCode Desktop"
+      Call un.RemoveData
+      StrCpy $UnTarget "$APPDATA\morancode-desktop"
+      Call un.RemoveData
+      StrCpy $UnTarget "$LOCALAPPDATA\morancode-desktop-updater"
+      Call un.RemoveData
+    !endif
+  !endif
   Call un.CleanProtocol
 FunctionEnd
