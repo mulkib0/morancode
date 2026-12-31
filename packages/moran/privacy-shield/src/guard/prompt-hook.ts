@@ -17,8 +17,9 @@ import {
   extractInspectSegmentsFromBlocks,
   rewriteContentBlocks,
   singleImageDigest,
+  validateSegmentFindingsCoverage,
 } from './content.ts'
-import { containsHighRiskCategory, hmacDigest } from './ledger.ts'
+import { HIGH_RISK_RAW_BLOCK_TYPES, containsHighRiskCategory, hmacDigest } from './ledger.ts'
 import { notifyLiteracyWithheld } from './literacy-bridge.ts'
 import type { PrivacyGuardRuntime } from './runtime-face.ts'
 
@@ -68,9 +69,87 @@ function ownerIdOfSource(source: MessageSource): string {
 function mapSegmentTexts(segments: readonly PrivacySegment[]): Map<string, string> {
   const map = new Map<string, string>()
   for (const seg of segments) {
-    map.set(seg.id, seg.text)
+    if (typeof seg.id === 'string' && typeof seg.text === 'string') {
+      map.set(seg.id, seg.text)
+    }
   }
   return map
+}
+
+function findingRiskRank(finding: PrivacyWireFinding): number {
+  if (finding.action === 'block') return 5
+  if (HIGH_RISK_RAW_BLOCK_TYPES.has(finding.entity_type)) return 4
+  if (finding.action === 'redact') return 3
+  if (finding.action === 'allow') return 1
+  return 2
+}
+
+/**
+ * Project every per-block finding (`p.b*`) and joined finding (`p.joined`) onto
+ * canonical `rawJoined` UTF-16 coordinates and merge overlapping spans, keeping
+ * the highest-risk entity/action whenever spans overlap.
+ */
+function mergeMultiBlockFindings(
+  blocks: readonly ContentBlock[],
+  rawJoinedLength: number,
+  findings: readonly PrivacyWireFinding[],
+): PrivacyWireFinding[] {
+  const blockStartBySegId = new Map<string, number>()
+  let offset = 0
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i]
+    if (block?.type === 'text' && block.text !== '') {
+      blockStartBySegId.set(`p.b${String(i)}`, offset)
+      offset += block.text.length
+    }
+  }
+
+  const projected: PrivacyWireFinding[] = []
+  for (const item of findings) {
+    let base = 0
+    if (item.segment_id === 'p.joined') {
+      base = 0
+    } else {
+      const startOffset = blockStartBySegId.get(item.segment_id)
+      if (startOffset === undefined) continue
+      base = startOffset
+    }
+    const start = Math.max(0, Math.min(base + item.start, rawJoinedLength))
+    const end = Math.max(start, Math.min(base + item.end, rawJoinedLength))
+    if (end <= start) continue
+    projected.push({
+      ...item,
+      segment_id: 'p.joined',
+      start,
+      end,
+    })
+  }
+
+  projected.sort((a, b) =>
+    a.start - b.start
+    || b.end - a.end
+    || findingRiskRank(b) - findingRiskRank(a),
+  )
+
+  const merged: PrivacyWireFinding[] = []
+  for (const item of projected) {
+    const prev = merged.at(-1)
+    if (prev === undefined || item.start >= prev.end) {
+      merged.push(item)
+      continue
+    }
+    const prevRank = findingRiskRank(prev)
+    const itemRank = findingRiskRank(item)
+    const winner = itemRank > prevRank ? item : prev
+    merged[merged.length - 1] = {
+      ...winner,
+      segment_id: 'p.joined',
+      start: prev.start,
+      end: Math.max(prev.end, item.end),
+      confidence: Math.max(prev.confidence, item.confidence),
+    }
+  }
+  return merged
 }
 
 function recordImageApprovals(
@@ -226,14 +305,44 @@ export async function protectPromptContent(
   }
 
   const hasJoinedSegment = originalById.has('p.joined')
+  const perBlockContent = perBlockChanged
+    ? rewriteContentBlocks(input.content, perBlockText)
+    : [...input.content]
+  const useJoinedOverride = hasJoinedSegment && (perBlockChanged || joinedChanged)
   const mergedSummary: Record<string, number> = { ...response.findings_summary }
   let mergedWarnTypes: readonly string[] = response.warn_types
   let mergedRawBlocked = response.raw_send_blocked
-  let useJoinedOverride = hasJoinedSegment && joinedChanged && !perBlockChanged
+  let mergedFindings: readonly PrivacyWireFinding[] = response.findings ?? []
 
-  if (hasJoinedSegment && perBlockChanged) {
-    const perBlockContent = rewriteContentBlocks(input.content, perBlockText)
-    const reconstructedJoined = rawJoinedText(perBlockContent)
+  // For multi-block prompts, project every per-block and joined span onto rawJoined UTF-16
+  // coordinates and take their risk-prioritized interval union, then verify fail-closed.
+  if (useJoinedOverride) {
+    const rawFindings = response.findings ?? []
+    const checkIds = [
+      ...(joinedChanged ? ['p.joined'] : []),
+      ...[...perBlockText.keys()].map(idx => `p.b${String(idx)}`),
+    ]
+    const incompleteCoverage = checkIds.some((segId) => {
+      const segOrig = originalById.get(segId)
+      const segSan = sanitizedById.get(segId)
+      if (segOrig === undefined || segSan === undefined) return true
+      const segF = rawFindings.filter(item => item.segment_id === segId)
+      return !validateSegmentFindingsCoverage(segOrig, segSan, segF)
+    })
+    if (incompleteCoverage) {
+      notifyLiteracyWithheld(runtime.ctx, input.session, rawJoined, '')
+      return {
+        kind: 'refuse',
+        reason: 'privacy-shield/engine-unavailable',
+        message: '다중 블록 탐지 위치 정보가 불완전하여 전송이 차단되었습니다(fail-closed).',
+      }
+    }
+    const unionFindings = mergeMultiBlockFindings(input.content, rawJoined.length, rawFindings)
+    const engineJoined = sanitizedById.get('p.joined') ?? rawJoined
+    const unionMasked = unionFindings.length > 0
+      ? applySelectiveMask(rawJoined, unionFindings, new Set(), engineJoined)
+      : engineJoined
+
     let verifyPass
     try {
       verifyPass = await runtime.inspectText({
@@ -246,7 +355,7 @@ export async function protectPromptContent(
           user_id: ownerIdOfSource(input.source),
           session_id: sessionId,
         },
-        segments: [{ id: 'p.joined', role: input.role, text: reconstructedJoined }],
+        segments: [{ id: 'p.joined', role: input.role, text: unionMasked }],
         offset_unit: 'utf16',
         include_findings: true,
         require_ner: runtime.requireNer,
@@ -284,23 +393,41 @@ export async function protectPromptContent(
     }
     mergedWarnTypes = [...new Set([...mergedWarnTypes, ...verifyPass.warn_types])]
     mergedRawBlocked = mergedRawBlocked || verifyPass.raw_send_blocked
-    if (verifySeg.text !== reconstructedJoined) {
-      useJoinedOverride = true
+    if (verifySeg.text !== unionMasked) {
+      // Unexpected residual hit survived union masking: adopt verified masked text and fail-closed on raw/exclusions.
       sanitizedJoined = verifySeg.text
+      sanitizedById.set('p.joined', verifySeg.text)
       mergedRawBlocked = true
+      mergedFindings = []
+    } else {
+      sanitizedJoined = unionMasked
+      sanitizedById.set('p.joined', unionMasked)
+      mergedFindings = unionFindings
     }
   }
 
-  const rewrittenContent = (perBlockChanged || useJoinedOverride)
-    ? rewriteContentBlocks(input.content, perBlockText, useJoinedOverride ? sanitizedJoined : undefined)
-    : [...input.content]
+  const rewrittenContent = useJoinedOverride
+    ? rewriteContentBlocks(input.content, perBlockText, sanitizedJoined)
+    : perBlockContent
 
   if (perBlockChanged || useJoinedOverride) {
     sanitizedJoined = rawJoinedText(rewrittenContent)
   }
 
   const changed = perBlockChanged || useJoinedOverride
+  const hasHighRisk = containsHighRiskCategory(mergedSummary, mergedFindings)
+    || containsHighRiskCategory(response.findings_summary, response.findings)
+    || mergedFindings.some(finding => finding.action === 'block')
+    || response.findings?.some(finding => finding.action === 'block') === true
   if (!changed) {
+    if (hasHighRisk || mergedRawBlocked) {
+      notifyLiteracyWithheld(runtime.ctx, input.session, rawJoined, '')
+      return {
+        kind: 'refuse',
+        reason: 'privacy-shield/blocked',
+        message: '고위험 항목이 감지되었으나 가림 처리가 완료되지 않아 전송이 차단되었습니다(fail-closed).',
+      }
+    }
     for (const seg of segments) {
       runtime.ledger.recordSanitized(sessionId, postPolicyDigest, seg.text)
     }
@@ -308,13 +435,20 @@ export async function protectPromptContent(
     return { kind: 'allow', content: input.content }
   }
 
-  const hasHighRisk = containsHighRiskCategory(mergedSummary, response.findings)
+
   const allowRawSend = settings.preset !== 'strict'
     && settings.allowRawSendLowRisk
     && !mergedRawBlocked
     && !hasHighRisk
 
-  if (runtime.interactiveReview) {
+  const isSubagentSession = input.session.header.origin === 'subagent'
+  const isUserInteractiveSource = !isSubagentSession
+    && (input.source.kind === 'user' || input.source.kind === 'retry')
+  const reviewFindings = useJoinedOverride
+    ? mergedFindings.filter(finding => finding.segment_id === 'p.joined')
+    : mergedFindings
+
+  if (runtime.interactiveReview && (runtime.interactiveReviewForced === true || isUserInteractiveSource)) {
     const attachmentDigest = attachmentDigestOfBlocks(runtime.ledger.secretKey, input.content)
     const { wait } = runtime.reviews.create({
       sessionId,
@@ -330,7 +464,7 @@ export async function protectPromptContent(
       rawSendBlocked: mergedRawBlocked || hasHighRisk,
       allowRawSend,
       sanitizedSegments: response.segments,
-      findings: response.findings ?? [],
+      findings: reviewFindings,
     })
     const resolution = await wait(input.signal)
     if (resolution.kind === 'edit') {
@@ -361,8 +495,16 @@ export async function protectPromptContent(
       return { kind: 'allow', content: input.content }
     }
     if (resolution.excludeFindingIndices.length > 0) {
+      if (settings.preset === 'strict' || !settings.allowRawSendLowRisk) {
+        notifyLiteracyWithheld(runtime.ctx, input.session, rawJoined, '')
+        return {
+          kind: 'refuse',
+          reason: 'privacy-shield/blocked',
+          message: '현재 보호 정책에서는 개별 항목 가림 제외가 허용되지 않습니다.',
+        }
+      }
       const globalExcluded = new Set(resolution.excludeFindingIndices)
-      const allFindings = response.findings ?? []
+      const allFindings = resolution.review.findings
       const recheckSegments: PrivacySegment[] = []
       const selectivePerBlock = new Map<number, string>()
       let selectiveJoined: string | undefined
@@ -373,6 +515,7 @@ export async function protectPromptContent(
 
       for (const segId of targetIds) {
         const segOriginal = originalById.get(segId) ?? ''
+        const segSanitized = sanitizedById.get(segId)
         const segFindings: PrivacyWireFinding[] = []
         const localExcluded = new Set<number>()
         for (let globalIdx = 0; globalIdx < allFindings.length; globalIdx++) {
@@ -383,7 +526,7 @@ export async function protectPromptContent(
           }
           segFindings.push(item)
         }
-        const masked = applySelectiveMask(segOriginal, segFindings, localExcluded)
+        const masked = applySelectiveMask(segOriginal, segFindings, localExcluded, segSanitized)
         recheckSegments.push({ id: segId, role: input.role, text: masked })
         if (segId === 'p.joined') {
           selectiveJoined = masked
@@ -421,7 +564,19 @@ export async function protectPromptContent(
           message: '선택적 가림 재검사에 실패해 전송이 차단되었습니다(fail-closed).',
         }
       }
-      if (recheck.decision === 'block' || containsHighRiskCategory(recheck.findings_summary, recheck.findings)) {
+      const recheckById = mapSegmentTexts(recheck.segments)
+      for (const seg of recheckSegments) {
+        if (!recheckById.has(seg.id)) {
+          notifyLiteracyWithheld(runtime.ctx, input.session, rawJoined, '')
+          return {
+            kind: 'refuse',
+            reason: 'privacy-shield/engine-unavailable',
+            message: '선택적 가림 재검사 응답이 불완전하여 전송이 차단되었습니다(fail-closed).',
+          }
+        }
+      }
+      if (recheck.decision === 'block' || containsHighRiskCategory(recheck.findings_summary, recheck.findings)
+        || recheck.findings?.some(finding => finding.action === 'block')) {
         notifyLiteracyWithheld(runtime.ctx, input.session, rawJoined, '')
         return {
           kind: 'refuse',

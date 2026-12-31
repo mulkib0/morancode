@@ -4,7 +4,7 @@
  * @module @morancode/privacy-shield/guard/ledger
  */
 
-import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { PrivacyShieldError } from '../errors.ts'
@@ -393,6 +393,8 @@ export interface PendingReviewRecord {
   readonly allowRawSend: boolean
   readonly sanitizedSegments: readonly PrivacySegment[]
   readonly findings: readonly PrivacyWireFinding[]
+  readonly draftCheckNonce: string
+  readonly draftCheckHash: string
 }
 
 interface InternalReviewEntry {
@@ -449,6 +451,12 @@ export class ReviewLedger {
     const now = Date.now()
     const expiresAt = now + this.ttlMs
     const reviewId = `rev-${randomUUID()}`
+    const draftCheckNonce = randomBytes(16).toString('hex')
+    const draftCheckHash = createHash('sha256')
+      .update(draftCheckNonce)
+      .update('\0')
+      .update(input.originalText)
+      .digest('hex')
     const effectiveAllowRawSend = input.allowRawSend
       && !input.rawSendBlocked
       && !containsHighRiskCategory(input.findingsSummary, input.findings)
@@ -470,6 +478,8 @@ export class ReviewLedger {
       allowRawSend: effectiveAllowRawSend,
       sanitizedSegments: input.sanitizedSegments.map(seg => ({ ...seg })),
       findings: input.findings.map(item => ({ ...item })),
+      draftCheckNonce,
+      draftCheckHash,
     }
 
     let resolveWait!: (resolution: ReviewResolution) => void
@@ -498,6 +508,8 @@ export class ReviewLedger {
       allowRawSend: record.allowRawSend,
       sanitizedPreview: input.sanitizedText,
       findings: record.findings,
+      draftCheckNonce: record.draftCheckNonce,
+      draftCheckHash: record.draftCheckHash,
       createdAt: record.createdAt,
       expiresAt: record.expiresAt,
     }
@@ -608,6 +620,8 @@ export class ReviewLedger {
         allowRawSend: entry.record.allowRawSend,
         sanitizedPreview: entry.sanitizedText,
         findings: entry.record.findings,
+        draftCheckNonce: entry.record.draftCheckNonce,
+        draftCheckHash: entry.record.draftCheckHash,
         createdAt: entry.record.createdAt,
         expiresAt: entry.record.expiresAt,
       })

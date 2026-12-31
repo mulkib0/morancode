@@ -14,11 +14,14 @@ import type {
   PrivacyShieldSnapshot,
 } from '../types.ts'
 import type { PrivacyShieldClientBridge } from './remote-face.ts'
+import { type ShieldStore, useShieldSnapshot } from './store.ts'
 import css from './ShieldStyles.module.css'
 
 /** Additional runtime bridge injected into {@link ShieldBundleConfig}. */
 export interface ShieldBundleConfigInjected {
   readonly bridge: PrivacyShieldClientBridge
+  /** Shared interactive observation when mounted by the plugin. */
+  readonly store?: ShieldStore
 }
 
 /** Composed props for the `@morancode/privacy-shield` bundle config page. */
@@ -36,9 +39,11 @@ function formatMegabytes(bytes: number): string {
  * @param props - plugin-config slot props, locale binder, and Remote bridge.
  * @returns tabbed settings panel.
  */
-export function ShieldBundleConfig({ bridge, t }: ShieldBundleConfigProps): ReactNode {
+export function ShieldBundleConfig({ bridge, store, t }: ShieldBundleConfigProps): ReactNode {
   const [tab, setTab] = useState<'setup' | 'policy' | 'scope'>('setup')
-  const [snapshot, setSnapshot] = useState<PrivacyShieldSnapshot>()
+  const [local, setSnapshot] = useState<PrivacyShieldSnapshot>()
+  const shared = useShieldSnapshot(store)
+  const snapshot = store ? shared : local
   const [offlinePath, setOfflinePath] = useState('')
   const [importing, setImporting] = useState(false)
   const [diagnosing, setDiagnosing] = useState(false)
@@ -55,19 +60,18 @@ export function ShieldBundleConfig({ bridge, t }: ShieldBundleConfigProps): Reac
   }, [snapshot?.settings.customBinaryPath, snapshot?.settings.customOrtPath, snapshot?.settings.customModelDir])
 
   useEffect(() => {
+    if (store) return
     const api = bridge.getApi()
     if (api === undefined) return
     const controller = new AbortController()
-    let active = true
+    let ignore = false
 
     const applySnapshot = (next: PrivacyShieldSnapshot): void => {
-      if (!active) return
-      setSnapshot(next)
+      if (!ignore) setSnapshot(next)
     }
-
     void api.getStatus().then((res) => {
       if (res.ok) applySnapshot(res.value)
-    })
+    }, () => { /* The following stream also supplies the initial status. */ })
 
     void (async () => {
       try {
@@ -80,10 +84,10 @@ export function ShieldBundleConfig({ bridge, t }: ShieldBundleConfigProps): Reac
     })()
 
     return () => {
-      active = false
+      ignore = true
       controller.abort()
     }
-  }, [bridge])
+  }, [bridge, store])
 
   const patchSettings = async (patch: PrivacySettingsPatch): Promise<void> => {
     const api = bridge.getApi()

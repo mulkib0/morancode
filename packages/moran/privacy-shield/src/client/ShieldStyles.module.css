@@ -33,12 +33,12 @@
 .tabBtnActive {
   background: var(--dsw-alias-brand-primary);
   border-color: var(--dsw-alias-brand-primary);
-  color: #ffffff;
+  color: var(--dsw-alias-label-on-color);
 }
 
 .tabBtnActive:hover {
   background: var(--dsw-alias-brand-primary);
-  color: #ffffff;
+  color: var(--dsw-alias-label-on-color);
 }
 
 .card {
@@ -144,7 +144,7 @@
 .btnPrimary {
   background: var(--dsw-alias-brand-primary);
   border-color: var(--dsw-alias-brand-primary);
-  color: #ffffff;
+  color: var(--dsw-alias-label-on-color);
 }
 
 .btnPrimary:hover:not(:disabled) {
@@ -241,7 +241,7 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #ffffff;
+  background: var(--dsw-alias-switch-thumb);
   transition: transform 0.15s ease;
 }
 
@@ -262,4 +262,179 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 10px;
+}
+
+:global(::highlight(moran-privacy-shield-high)) {
+  background-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 19%, transparent);
+  text-decoration: underline wavy var(--dsw-alias-state-error-primary);
+}
+
+:global(::highlight(moran-privacy-shield-pii)) {
+  background-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 16%, transparent);
+  text-decoration: underline var(--dsw-alias-state-warn-primary);
+}
+
+.pill,
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border: none;
+  border-radius: var(--dsw-radius-md);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pill:not(.chipOk, .chipWarn, .chipErr),
+.iconBtn {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.iconBtn {
+  font-size: 18px;
+  width: 28px;
+  height: 28px;
+}
+
+.pill:hover,
+.pill[aria-expanded='true'],
+.iconBtn:hover,
+.choice:has(input:enabled):hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.popover,
+.review {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  box-shadow: 0 8px 36px color-mix(in srgb, var(--dsw-alias-label-primary) 14%, transparent);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.popover {
+  position: fixed;
+  z-index: 1100;
+  width: min(320px, 100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+}
+
+.popover .select {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.draft {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-primary);
+  border-radius: var(--dsw-radius-md);
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 8%, var(--dsw-alias-bg-layer-1));
+}
+
+.draft .grow {
+  flex-basis: 180px;
+}
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 1110;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 22%, transparent);
+}
+
+.review {
+  width: min(740px, 100vw - 24px);
+  max-height: calc(100dvh - 32px);
+  padding: 18px;
+  gap: 14px;
+}
+
+.review header strong {
+  font-size: 16px;
+}
+
+.reviewBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.review footer {
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  padding-top: 14px;
+}
+
+.review .btn {
+  white-space: normal;
+}
+
+.choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+}
+
+.choice input {
+  accent-color: var(--dsw-alias-brand-primary);
+  margin: 0;
+}
+
+.comparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 10px;
+}
+
+.comparison > * {
+  min-width: 0;
+  padding: 10px;
+  background-color: var(--dsw-alias-bg-layer-1);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-md);
+}
+
+.preview {
+  margin-top: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.folded,
+.mark {
+  color: inherit;
+  border-radius: var(--dsw-radius-sm);
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 18%, transparent);
+}
+
+.folded {
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 16%, transparent);
 }

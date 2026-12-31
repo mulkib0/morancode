@@ -843,4 +843,388 @@ describe('PR M2 Host protection hooks', () => {
     },
     30_000,
   )
+
+  it('closes multi-block split-SECRET leaks, single-use send-raw reuse, allowRawSendLowRisk=false exclusions, and preserves engine alias tokens', async () => {
+    const { ctx, controller, shield, adapter } = await setupFullHost({
+      interactiveReview: true,
+      reviewTtlMs: 5_000,
+    })
+    const agent = await ctx.agentLoop.create(SessionId('m3-audit-host'), { provider: 'mock', model: 'mock' })
+
+    // 1. CRITICAL: Block 0 has PERSON and joined (Block 0 + Block 1) has split SECRET.
+    const splitTask = controller.prompt({
+      sessionId: agent.id,
+      requestId: 'req-split-secret' as SessionRequestId,
+      content: [
+        { type: 'text', text: '김가람 키 sk-or-v1-' },
+        { type: 'text', text: 'abababababababababab' },
+      ],
+      mode: 'queue',
+    }, new AbortController().signal)
+    const splitRevId = await waitForPendingReview(shield)
+    const splitSummary = shield.reviews.listSummaries()[0]
+    expect(splitSummary?.allowRawSend).toBe(false)
+    expect(splitSummary?.sanitizedPreview).not.toContain('sk-or-v1-')
+    expect(splitSummary?.sanitizedPreview).not.toContain('abababababababababab')
+    expect(splitSummary?.sanitizedPreview).toContain('[REDACTED_SECRET]')
+    expect(splitSummary?.sanitizedPreview).toContain('[ALIAS_PERSON_TEST01]')
+    shield.resolveReview({ reviewId: splitRevId, decision: { kind: 'mask' } })
+    await expect(splitTask).resolves.toEqual({ accepted: true })
+    await agent.whenIdle()
+    expect(JSON.stringify(adapter.requests.at(-1)?.messages)).not.toContain('sk-or-v1-')
+    expect(JSON.stringify(adapter.requests.at(-1)?.messages)).not.toContain('abababababababababab')
+
+    // 1b. CRITICAL: Two consecutive adjacent SECRET blocks both remain masked (no greedy joined regression).
+    const adjacentTask = controller.prompt({
+      sessionId: agent.id,
+      requestId: 'req-adjacent-secrets' as SessionRequestId,
+      content: [
+        { type: 'text', text: 'sk-or-v1-aaaaaaaaaa' },
+        { type: 'text', text: 'sk-or-v1-bbbbbbbbbb' },
+      ],
+      mode: 'queue',
+    }, new AbortController().signal)
+    const adjacentRevId = await waitForPendingReview(shield)
+    const adjacentSummary = shield.reviews.listSummaries()[0]
+    expect(adjacentSummary?.allowRawSend).toBe(false)
+    expect(adjacentSummary?.sanitizedPreview).toContain('[REDACTED_SECRET]')
+    expect(adjacentSummary?.sanitizedPreview).not.toContain('aaaaaaaaaa')
+    expect(adjacentSummary?.sanitizedPreview).not.toContain('bbbbbbbbbb')
+    shield.resolveReview({ reviewId: adjacentRevId, decision: { kind: 'mask' } })
+    await expect(adjacentTask).resolves.toEqual({ accepted: true })
+    await agent.whenIdle()
+    expect(JSON.stringify(adapter.requests.at(-1)?.messages)).not.toContain('aaaaaaaaaa')
+    expect(JSON.stringify(adapter.requests.at(-1)?.messages)).not.toContain('bbbbbbbbbb')
+
+    // 1c. CRITICAL: Prefix-complete split SECRET (block 0 already matches SECRET, block 1 holds secret tail).
+    const prefixSplitTask = controller.prompt({
+      sessionId: agent.id,
+      requestId: 'req-prefix-split-secret' as SessionRequestId,
+      content: [
+        { type: 'text', text: 'sk-or-v1-aaaaaaaaaa' },
+        { type: 'text', text: 'bbbbbbbbbbbbbbbb' },
+      ],
+      mode: 'queue',
+    }, new AbortController().signal)
+    const prefixSplitRevId = await waitForPendingReview(shield)
+    const prefixSummary = shield.reviews.listSummaries()[0]
+    expect(prefixSummary?.allowRawSend).toBe(false)
+    expect(prefixSummary?.sanitizedPreview).not.toContain('bbbbbbbb')
+    expect(prefixSummary?.sanitizedPreview).toBe('[REDACTED_SECRET]')
+    shield.resolveReview({ reviewId: prefixSplitRevId, decision: { kind: 'mask' } })
+    await expect(prefixSplitTask).resolves.toEqual({ accepted: true })
+    await agent.whenIdle()
+    expect(JSON.stringify(adapter.requests.at(-1)?.messages)).not.toContain('bbbbbbbb')
+
+    // 1d. HIGH: Multi-block selective exclusion keeps PERSON masked when only split PHONE is excluded.
+    const multiSelTask = controller.prompt({
+      sessionId: agent.id,
+      requestId: 'req-multi-selective' as SessionRequestId,
+      content: [
+        { type: 'text', text: '김가람 010-0123' },
+        { type: 'text', text: '-4567' },
+      ],
+      mode: 'queue',
+    }, new AbortController().signal)
+    const multiSelRevId = await waitForPendingReview(shield)
+    const multiSelSummary = shield.reviews.listSummaries()[0]
+    const multiPhoneIdx = multiSelSummary?.findings.findIndex(item => item.entity_type === 'PHONE') ?? -1
+    expect(multiPhoneIdx).toBeGreaterThanOrEqual(0)
+    shield.resolveReview({ reviewId: multiSelRevId, decision: { kind: 'mask', excludeFindingIndices: [multiPhoneIdx] } })
+    await expect(multiSelTask).resolves.toEqual({ accepted: true })
+    await agent.whenIdle()
+    const sentMultiSel = JSON.stringify(adapter.requests.at(-1)?.messages)
+    expect(sentMultiSel).not.toContain('김가람')
+    expect(sentMultiSel).toContain('[ALIAS_PERSON_TEST01]')
+    expect(sentMultiSel).toContain('010-0123-4567')
+
+    // 2. HIGH: One-time send-raw approval is never reused on a subsequent prompt OR direct llm.stream egress.
+    const rawFirst = controller.prompt({
+      sessionId: agent.id,
+      requestId: 'req-raw-once-1' as SessionRequestId,
+      content: [{ type: 'text', text: '김가람 학생 1차' }],
+      mode: 'queue',
+    }, new AbortController().signal)
+    const rawFirstId = await waitForPendingReview(shield)
+    shield.resolveReview({ reviewId: rawFirstId, decision: { kind: 'send-raw' } })
+    await expect(rawFirst).resolves.toEqual({ accepted: true })
+    await agent.whenIdle()
+
+    // Direct llm.stream call with a different request id — even if its message.id matches the old requestId —
+    // must be blocked fail-closed (request/message scope namespaces never collide).
+    const directChunks: StreamChunk[] = []
+    const collidingMsg = createUserMessage({
+      content: [{ type: 'text', text: '김가람 학생 1차' }],
+      source: { kind: 'user' },
+    })
+    for await (const chunk of ctx.llm.stream({
+      provider: 'mock',
+      model: 'mock',
+      sessionId: agent.id,
+      messages: [{ ...collidingMsg, id: 'req-raw-once-1' as typeof collidingMsg.id }],
+    })) {
+      directChunks.push(chunk)
+    }
+    expect(directChunks.some(chunk => chunk.type === 'finish' && chunk.reason.kind === 'error'
+      && chunk.reason.failure.code === 'PRIVACY_BLOCKED')).toBe(true)
+
+    const rawSecond = controller.prompt({
+      sessionId: agent.id,
+      requestId: 'req-raw-once-2' as SessionRequestId,
+      content: [{ type: 'text', text: '김가람 학생 1차' }],
+      mode: 'queue',
+    }, new AbortController().signal)
+    const rawSecondId = await waitForPendingReview(shield)
+    expect(rawSecondId).not.toBe(rawFirstId)
+    shield.resolveReview({ reviewId: rawSecondId, decision: { kind: 'mask' } })
+    await expect(rawSecond).resolves.toEqual({ accepted: true })
+    await agent.whenIdle()
+
+    // 3. MEDIUM: Selective exclusion preserves the engine's exact alias token on kept spans.
+    const selTask = controller.prompt({
+      sessionId: agent.id,
+      requestId: 'req-selective-token' as SessionRequestId,
+      content: [{ type: 'text', text: '김가람 전화 010-0123-4567' }],
+      mode: 'queue',
+    }, new AbortController().signal)
+    const selRevId = await waitForPendingReview(shield)
+    const selSummary = shield.reviews.listSummaries()[0]
+    const phoneIdx = selSummary?.findings.findIndex(item => item.entity_type === 'PHONE') ?? -1
+    expect(phoneIdx).toBeGreaterThanOrEqual(0)
+    shield.resolveReview({ reviewId: selRevId, decision: { kind: 'mask', excludeFindingIndices: [phoneIdx] } })
+    await expect(selTask).resolves.toEqual({ accepted: true })
+    await agent.whenIdle()
+    const sentSelective = JSON.stringify(adapter.requests.at(-1)?.messages)
+    expect(sentSelective).toContain('[ALIAS_PERSON_TEST01]')
+    expect(sentSelective).toContain('010-0123-4567')
+
+    // 4. HIGH: Standard preset with allowRawSendLowRisk=false forbids excludeFindingIndices.
+    await shield.updateSettings({ preset: 'standard', allowRawSendLowRisk: false })
+    const noRawTask = controller.prompt({
+      sessionId: agent.id,
+      requestId: 'req-no-low-raw' as SessionRequestId,
+      content: [{ type: 'text', text: '김하린 과제' }],
+      mode: 'queue',
+    }, new AbortController().signal)
+    const noRawId = await waitForPendingReview(shield)
+    expect(() => shield.resolveReview({
+      reviewId: noRawId,
+      decision: { kind: 'mask', excludeFindingIndices: [0] },
+    })).toThrow()
+    shield.resolveReview({ reviewId: noRawId, decision: { kind: 'mask' } })
+    await expect(noRawTask).resolves.toEqual({ accepted: true })
+    await agent.whenIdle()
+  })
+
+  it('auto-masks subagent sessions with user source even when an interactive client stream is connected', async () => {
+    const ctx = new Context()
+    activeCleanups.push(() => ctx.fiber.dispose())
+    await mountAgentLoopTestDependencies(ctx)
+    await ctx.plugin(AgentLoop, { agents: [] })
+    const adapter = new RecordingAdapter()
+    ctx.effect(() => ctx.llm.registerAdapter(['mock'], adapter))
+
+    const dynamicShield = await mountShield(ctx, {
+      supervisorOptions: {
+        resolveBinaryOptions: () => ({ overrideBinaryPath: createMockSidecar() }),
+      },
+    })
+    const ac = new AbortController()
+    const stream = dynamicShield.followInteractive(ac.signal)[Symbol.asyncIterator]()
+    const firstSnap = await stream.next()
+    expect(firstSnap.done).toBe(false)
+    expect(firstSnap.done ? undefined : firstSnap.value.interactiveReviewActive).toBe(true)
+
+    const { agent: subagent } = await ctx.agents.create({
+      sessionId: SessionId('m3-subagent-origin'),
+      meta: { origin: 'subagent' },
+      agentOptions: { provider: 'mock', model: 'mock' },
+    })
+    subagent.followup(createUserMessage({
+      content: [{ type: 'text', text: '김민준 서브에이전트 요청' }],
+      source: { kind: 'user' },
+    }))
+    await subagent.whenIdle()
+    expect(dynamicShield.reviews.listSummaries()).toHaveLength(0)
+    expect(JSON.stringify(adapter.requests.at(-1)?.messages)).not.toContain('김민준')
+    expect(JSON.stringify(adapter.requests.at(-1)?.messages)).toContain('[ALIAS_PERSON_TEST01]')
+
+    ac.abort()
+    await stream.return?.()
+  })
+
+  it('fails closed when engine responses omit requested segments or multi-block findings', async () => {
+    const { ctx, controller, shield } = await setupFullHost({
+      interactiveReview: true,
+      reviewTtlMs: 5_000,
+    })
+    const agent = await ctx.agentLoop.create(SessionId('m3-incomplete-resp'), { provider: 'mock', model: 'mock' })
+
+    // 1. Outbound stream-gate denies when engine omits a requested segment (`segments: []`).
+    const origInspect = shield.inspectText.bind(shield)
+    vi.spyOn(shield, 'inspectText').mockImplementationOnce(async () => ({
+      decision: 'allow',
+      block_category: null,
+      segments: [],
+      mapping: [],
+      findings_summary: { SECRET: 1 },
+      warnings: {},
+      warn_types: [],
+      raw_send_blocked: true,
+      policy_version: '1',
+      profile: 'moran-desktop',
+      detector_versions: {},
+      offset_unit: 'utf16',
+      findings: [],
+      elapsed_ms: 1,
+    }))
+    const streamChunks: StreamChunk[] = []
+    for await (const chunk of ctx.llm.stream({
+      provider: 'mock',
+      model: 'mock',
+      sessionId: agent.id,
+      messages: [createUserMessage({
+        content: [{ type: 'text', text: 'sk-or-v1-abababababababababab' }],
+        source: { kind: 'user' },
+      })],
+    })) {
+      streamChunks.push(chunk)
+    }
+    expect(streamChunks.some(c => c.type === 'finish' && c.reason.kind === 'error'
+      && c.reason.failure.code === 'PRIVACY_BLOCKED')).toBe(true)
+
+    // 1b. Outbound stream-gate denies when summary/raw_send_blocked signals SECRET even with unchanged text & empty findings.
+    vi.spyOn(shield, 'inspectText').mockImplementationOnce(async params => ({
+      decision: 'allow',
+      block_category: null,
+      segments: params.segments.map(s => ({ ...s })),
+      mapping: [],
+      findings_summary: { SECRET: 1 },
+      warnings: {},
+      warn_types: [],
+      raw_send_blocked: true,
+      policy_version: '1',
+      profile: 'moran-desktop',
+      detector_versions: {},
+      offset_unit: 'utf16',
+      findings: [],
+      elapsed_ms: 1,
+    }))
+    const unchangedStreamChunks: StreamChunk[] = []
+    for await (const chunk of ctx.llm.stream({
+      provider: 'mock',
+      model: 'mock',
+      sessionId: agent.id,
+      messages: [createUserMessage({
+        content: [{ type: 'text', text: 'sk-or-v1-cdcdcdcdcdcdcdcdcdcd' }],
+        source: { kind: 'user' },
+      })],
+    })) {
+      unchangedStreamChunks.push(chunk)
+    }
+    expect(unchangedStreamChunks.some(c => c.type === 'finish' && c.reason.kind === 'error'
+      && c.reason.failure.code === 'PRIVACY_BLOCKED')).toBe(true)
+
+    // 1c. Prompt hook refuses fail-closed when high-risk finding exists yet returned text is unchanged.
+    vi.spyOn(shield, 'inspectText').mockImplementationOnce(async params => ({
+      decision: 'allow',
+      block_category: null,
+      segments: params.segments.map(s => ({ ...s })),
+      mapping: [],
+      findings_summary: { SECRET: 1 },
+      warnings: {},
+      warn_types: [],
+      raw_send_blocked: true,
+      policy_version: '1',
+      profile: 'moran-desktop',
+      detector_versions: {},
+      offset_unit: 'utf16',
+      findings: [{ segment_id: 'p.b0', start: 0, end: 20, entity_type: 'SECRET', action: 'redact', confidence: 1, detector_id: 'mock' }],
+      elapsed_ms: 1,
+    }))
+    await expect(controller.prompt({
+      sessionId: agent.id,
+      requestId: 'req-unchanged-high-risk' as SessionRequestId,
+      content: [{ type: 'text', text: 'sk-or-v1-efefefefefefefefefef' }],
+      mode: 'queue',
+    }, new AbortController().signal)).rejects.toMatchObject({
+      code: 'session/prompt-refused',
+      details: { reason: 'privacy-shield/blocked' },
+    })
+
+    // 2. Multi-block prompt refuses fail-closed when mutated segments have partial findings (missing SECRET span).
+    vi.spyOn(shield, 'inspectText').mockImplementationOnce(async () => ({
+      decision: 'allow',
+      block_category: null,
+      segments: [
+        { id: 'p.b0', role: 'user', text: '[ALIAS_PERSON_TEST01] [REDACTED_SECRET]' },
+        { id: 'p.b1', role: 'user', text: 'bbbbbbbbbbbb' },
+        { id: 'p.joined', role: 'user', text: '[ALIAS_PERSON_TEST01] [REDACTED_SECRET]' },
+      ],
+      mapping: [],
+      findings_summary: { PERSON: 1, SECRET: 1 },
+      warnings: {},
+      warn_types: [],
+      raw_send_blocked: true,
+      policy_version: '1',
+      profile: 'moran-desktop',
+      detector_versions: {},
+      offset_unit: 'utf16',
+      findings: [
+        { segment_id: 'p.b0', start: 0, end: 3, entity_type: 'PERSON', action: 'pseudonymize', confidence: 1, detector_id: 'mock' },
+        { segment_id: 'p.joined', start: 0, end: 3, entity_type: 'PERSON', action: 'pseudonymize', confidence: 1, detector_id: 'mock' },
+      ],
+      elapsed_ms: 1,
+    }))
+    await expect(controller.prompt({
+      sessionId: agent.id,
+      requestId: 'req-missing-findings' as SessionRequestId,
+      content: [
+        { type: 'text', text: '김가람 sk-or-v1-aaaaaaaaaa' },
+        { type: 'text', text: 'bbbbbbbbbbbb' },
+      ],
+      mode: 'queue',
+    }, new AbortController().signal)).rejects.toMatchObject({
+      code: 'session/prompt-refused',
+      details: { reason: 'privacy-shield/engine-unavailable' },
+    })
+
+    // 3. Selective exclusion recheck refuses fail-closed when segment lacks string `text`.
+    let calls = 0
+    vi.spyOn(shield, 'inspectText').mockImplementation(async (params, opts) => {
+      calls += 1
+      if (calls === 2) {
+        return {
+          decision: 'allow',
+          block_category: null,
+          segments: [{ id: 'p.b0', role: 'user', text: undefined as never }],
+          mapping: [],
+          findings_summary: {},
+          warnings: {},
+          warn_types: [],
+          raw_send_blocked: false,
+          policy_version: '1',
+          profile: 'moran-desktop',
+          detector_versions: {},
+          offset_unit: 'utf16',
+          findings: [],
+          elapsed_ms: 1,
+        }
+      }
+      return await origInspect(params, opts)
+    })
+    const selFailTask = controller.prompt({
+      sessionId: agent.id,
+      requestId: 'req-recheck-empty' as SessionRequestId,
+      content: [{ type: 'text', text: '김가람 전화 010-0123-4567' }],
+      mode: 'queue',
+    }, new AbortController().signal)
+    const selFailId = await waitForPendingReview(shield)
+    shield.resolveReview({ reviewId: selFailId, decision: { kind: 'mask', excludeFindingIndices: [0] } })
+    await expect(selFailTask).rejects.toMatchObject({
+      code: 'session/prompt-refused',
+      details: { reason: 'privacy-shield/engine-unavailable' },
+    })
+    vi.restoreAllMocks()
+  })
 })

@@ -603,6 +603,9 @@ export class EngineSupervisor {
       throw new PrivacyShieldError('ENGINE_CANCELLED', '사이드카 시작이 취소되었습니다.')
     }
 
+    child.stdin.on('error', () => {
+      // Ignore async EPIPE errors when the sidecar exits before queued pipe writes flush.
+    })
     child.stdout.on('data', (chunk: Buffer) => {
       this.handleStdoutChunk(running, chunk)
     })
@@ -821,7 +824,13 @@ export class EngineSupervisor {
     const stdin = proc.child.stdin
     if (stdin === null || stdin.destroyed || proc.child.exitCode !== null) return
     try {
-      stdin.write(encodeRpcLine({ jsonrpc: '2.0', method: '$/cancelRequest', params: { id: rpcId } }), 'utf8')
+      stdin.write(
+        encodeRpcLine({ jsonrpc: '2.0', method: '$/cancelRequest', params: { id: rpcId } }),
+        'utf8',
+        () => {
+          // Ignore async EPIPE when sidecar already exited.
+        },
+      )
     } catch {
       // Ignore write failures when sidecar already exited.
     }

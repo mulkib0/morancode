@@ -5,7 +5,11 @@
 
 import type {
   PrivacyDiagnosticResult,
+  PrivacyDraftPreviewRequest,
+  PrivacyDraftPreviewResult,
   PrivacyOfflineImportResult,
+  PrivacyResolveReviewRequest,
+  PrivacyResolveReviewResult,
   PrivacySettingsPatch,
   PrivacyShieldSnapshot,
 } from '../types.ts'
@@ -19,6 +23,12 @@ export type PrivacyRemoteResult<T> =
 export interface PrivacyShieldClientApi {
   readonly getStatus: () => Promise<PrivacyRemoteResult<PrivacyShieldSnapshot>>
   readonly follow: (signal: AbortSignal) => AsyncIterable<PrivacyShieldSnapshot>
+  readonly followInteractive: (signal: AbortSignal) => AsyncIterable<PrivacyShieldSnapshot>
+  readonly previewDraft: (
+    request: PrivacyDraftPreviewRequest,
+    signal?: AbortSignal,
+  ) => Promise<PrivacyRemoteResult<PrivacyDraftPreviewResult>>
+  readonly resolveReview: (request: PrivacyResolveReviewRequest) => Promise<PrivacyRemoteResult<PrivacyResolveReviewResult>>
   readonly updateSettings: (patch: PrivacySettingsPatch) => Promise<PrivacyRemoteResult<PrivacyShieldSnapshot>>
   readonly startModelDownload: () => Promise<PrivacyRemoteResult<PrivacyShieldSnapshot>>
   readonly cancelModelDownload: () => Promise<PrivacyRemoteResult<PrivacyShieldSnapshot>>

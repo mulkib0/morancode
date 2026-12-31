@@ -292,20 +292,85 @@ export function singleImageDigest(key: Buffer, block: ImageBlock): string {
   )
 }
 
+function extractEngineTokens(
+  originalText: string,
+  sanitizedText: string,
+  orderedAsc: readonly { readonly finding: PrivacyWireFinding; readonly index: number }[],
+): Map<number, string> | undefined {
+  const tokenByIndex = new Map<number, string>()
+  const tokenPattern = /\[(?:(?:ALIAS|REDACTED)(?:_[\w-]+)?|[^\]]+(?:지역 주소|년생))\]/y
+  let cursor = 0
+  let safeCursor = 0
+  for (const { finding, index } of orderedAsc) {
+    const start = Math.max(0, Math.min(finding.start, originalText.length))
+    const end = Math.max(start, Math.min(finding.end, originalText.length))
+    if (start < cursor || end <= start) return undefined
+    const gap = originalText.slice(cursor, start)
+    if (!sanitizedText.startsWith(gap, safeCursor)) return undefined
+    safeCursor += gap.length
+    if (finding.action === 'allow' && !HIGH_RISK_RAW_BLOCK_TYPES.has(finding.entity_type)) {
+      const literal = originalText.slice(start, end)
+      if (!sanitizedText.startsWith(literal, safeCursor)) return undefined
+      safeCursor += literal.length
+    } else {
+      tokenPattern.lastIndex = safeCursor
+      if (!tokenPattern.test(sanitizedText)) return undefined
+      tokenByIndex.set(index, sanitizedText.slice(safeCursor, tokenPattern.lastIndex))
+      safeCursor = tokenPattern.lastIndex
+    }
+    cursor = end
+  }
+  if (originalText.slice(cursor) !== sanitizedText.slice(safeCursor)) return undefined
+  return tokenByIndex
+}
+
+/**
+ * Verify that `findings` for one segment accounts for every replacement between
+ * `originalText` and `sanitizedText` (rejecting partial/dropped high-risk spans).
+ * @param originalText - original segment text sent to the engine.
+ * @param sanitizedText - sanitized segment text returned by the engine.
+ * @param findings - findings reported for this exact segment.
+ * @returns true when every replaced span is covered by `findings`.
+ */
+export function validateSegmentFindingsCoverage(
+  originalText: string,
+  sanitizedText: string,
+  findings: readonly PrivacyWireFinding[],
+): boolean {
+  if (sanitizedText === originalText) return true
+  const orderedAsc = findings
+    .map((finding, index) => ({ finding, index }))
+    .filter(({ finding }) => finding.end > finding.start)
+    .sort((a, b) => a.finding.start - b.finding.start || a.finding.end - b.finding.end)
+  if (orderedAsc.length === 0) return false
+  return extractEngineTokens(originalText, sanitizedText, orderedAsc) !== undefined
+}
+
 /**
  * Apply selective masking over one segment using UTF-16 finding offsets.
  * High-risk categories (`SECRET`, `RRN`, `ACCOUNT`, `CONFIDENTIAL`) and `block` actions
- * can never be excluded.
+ * can never be excluded. When `sanitizedText` is supplied, preserves the engine's exact
+ * deterministic alias/redaction tokens for non-excluded spans.
  * @param originalText - original segment text.
  * @param findings - findings belonging to this segment (`offset_unit: 'utf16'`).
  * @param excludeIndices - zero-based indices into `findings` requested to remain unmasked.
+ * @param sanitizedText - optional engine-sanitized text for exact token preservation.
  * @returns selectively masked text.
  */
 export function applySelectiveMask(
   originalText: string,
   findings: readonly PrivacyWireFinding[],
   excludeIndices: ReadonlySet<number>,
+  sanitizedText?: string,
 ): string {
+  const validAsc = findings
+    .map((finding, index) => ({ finding, index }))
+    .filter(({ finding }) => finding.end > finding.start)
+    .sort((a, b) => a.finding.start - b.finding.start || a.finding.end - b.finding.end)
+  const exactTokens = sanitizedText === undefined
+    ? undefined
+    : extractEngineTokens(originalText, sanitizedText, validAsc)
+
   const ordered = findings
     .map((finding, index) => ({ finding, index }))
     .filter(({ finding, index }) => {
@@ -319,13 +384,14 @@ export function applySelectiveMask(
 
   let output = originalText
   let cursor = originalText.length
-  for (const { finding } of ordered) {
+  for (const { finding, index } of ordered) {
     const start = Math.max(0, Math.min(finding.start, originalText.length))
     const end = Math.max(start, Math.min(finding.end, originalText.length))
     if (end > cursor) continue
-    const token = finding.action === 'redact' || finding.action === 'block'
-      ? `[REDACTED_${finding.entity_type}]`
-      : `[ALIAS_${finding.entity_type}]`
+    const token = exactTokens?.get(index)
+      ?? (finding.action === 'redact' || finding.action === 'block'
+        ? `[REDACTED_${finding.entity_type}]`
+        : `[ALIAS_${finding.entity_type}]`)
     output = `${output.slice(0, start)}${token}${output.slice(end)}`
     cursor = start
   }

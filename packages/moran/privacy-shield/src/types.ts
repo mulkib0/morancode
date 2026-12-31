@@ -129,7 +129,31 @@ export interface PrivacyShieldSnapshot {
   readonly engine: PrivacyEngineStatus
   readonly phase1Notice: PrivacyPhase1ScopeNotice
   readonly pendingReviews?: readonly PrivacyPendingReviewSummary[]
+  /** Whether user prompts can wait for a review decision. */
+  readonly interactiveReviewActive?: boolean
   readonly updatedAt: number
+}
+
+/** Outcome of a live draft inspection, independent of the mandatory send-time check. */
+export type PrivacyDraftPreviewStatus = 'ok' | 'disabled' | 'model_not_installed' | 'engine_unavailable' | 'too_large'
+
+/** Unsent text to inspect locally within one conversation. */
+export interface PrivacyDraftPreviewRequest {
+  readonly sessionId: string
+  readonly text: string
+}
+
+/** Draft findings with UTF-16 offsets and an optional masked replacement. */
+export interface PrivacyDraftPreviewResult {
+  readonly active: boolean
+  readonly nerReady: boolean
+  readonly status: PrivacyDraftPreviewStatus
+  readonly findings: readonly PrivacyWireFinding[]
+  readonly findingsSummary: Readonly<Record<string, number>>
+  readonly warnTypes: readonly string[]
+  readonly rawSendBlocked: boolean
+  readonly maskedDraft?: string
+  readonly elapsedMs: number
 }
 
 /** User decision resolving one pending privacy review. */
@@ -158,6 +182,10 @@ export interface PrivacyPendingReviewSummary {
   readonly allowRawSend: boolean
   readonly sanitizedPreview: string
   readonly findings: readonly PrivacyWireFinding[]
+  /** Per-review random hex nonce paired with {@link draftCheckHash} for client-side draft integrity verification. */
+  readonly draftCheckNonce?: string
+  /** Salted SHA-256 hex digest of `${draftCheckNonce}\0${originalText}` (never raw text). */
+  readonly draftCheckHash?: string
   readonly createdAt: number
   readonly expiresAt: number
 }
