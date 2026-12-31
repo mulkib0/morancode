@@ -14,21 +14,22 @@ type Props = PropsLocale<'moranPrivacyShield'> & {
  * @param props - Original local draft, checked projection and translator.
  * @returns Localized comparison with folded mandatory values.
  */
-export function FindingsText({ draft, projection, t }: Props) {
+export function FindingsText({ projection, t }: Props) {
+  const source = projection.source
   const nodes: ReactNode[] = []
   let cursor = 0
   if (!projection.hasSpanMismatch) {
     for (const { finding, index } of projection.spans) {
       const { start, end, entity_type } = finding
       const folded = mandatory(finding)
-      nodes.push(draft.slice(cursor, start), (
+      nodes.push(source.slice(cursor, start), (
         <mark className={folded ? css.folded : css.mark} key={index}>
-          {folded ? t('review.foldedSecret', { label: t(entityKey(entity_type)) }) : draft.slice(start, end)}
+          {folded ? t('review.foldedSecret', { label: t(entityKey(entity_type)) }) : source.slice(start, end)}
         </mark>
       ))
       cursor = end
     }
-    nodes.push(draft.slice(cursor))
+    nodes.push(source.slice(cursor))
   }
 
   return (

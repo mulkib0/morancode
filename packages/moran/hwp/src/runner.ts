@@ -686,9 +686,16 @@ export class RhwpRunner {
       const visualHintForDocParagraph = (docPara: number | undefined, earlierTables: number): number | undefined => {
         if (docPara === undefined) return undefined
         const bodyBefore = docPara - earlierTables
-        if (bodyBefore <= 0) return docPara
-        const prevEnd = logicalVisualEnd.get(bodyBefore - 1)
-        return prevEnd !== undefined ? prevEnd + 1 : docPara
+        if (bodyBefore <= 0) return 0
+        const cappedBefore = Math.min(bodyBefore, logicalParagraphs.length)
+        for (let idx = bodyBefore - 1; idx >= 0; idx--) {
+          const prevEnd = logicalVisualEnd.get(idx)
+          if (prevEnd !== undefined) {
+            const unmappedBetween = Math.max(0, cappedBefore - 1 - idx)
+            return prevEnd + 1 + unmappedBetween
+          }
+        }
+        return undefined
       }
 
       const units: HwpProtectionUnit[] = []

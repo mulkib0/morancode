@@ -62,7 +62,7 @@ function documentSegments(units: readonly HwpUnit[]): Segment[] {
   const rows = new Map<string, Part[]>()
   let previous: Part | undefined
   for (const unit of units) {
-    const part = { id: unit.id, text: unit.kind === 'paragraph' ? unit.editableText || unit.text : unit.text }
+    const part = { id: unit.id, text: inspectedText(unit) }
     segments.push(part)
     if (unit.kind === 'cell') {
       const id = `row:${unit.table}:${unit.row}`
@@ -357,7 +357,8 @@ export async function protectHwpInspectionData(
     }
   }
   visit(data)
-  const { groups } = await inspect(runtime, input.sessionId, parts, signal)
+  const { groups, known } = await inspect(runtime, input.sessionId, parts, signal)
+  if (hasUncoveredKnownInEditable(parts, known, groups)) blocked()
   for (const part of parts) part.text = mask(part.text, groups.get(part.id) ?? [])
   for (const set of setters) set()
   return { protected: true, data }
@@ -377,6 +378,7 @@ interface Binding {
 interface Approval extends Binding {
   expiresAt: number
   spans: (Span & { id: string; mandatory: boolean; editable: boolean })[]
+  excludedSpans?: (Span & { id: string; mandatory: boolean; editable: boolean })[]
   readOnly: boolean
 }
 
@@ -431,8 +433,9 @@ export class HwpCopyReviewLedger {
       if (record.spans.find(item => item.id === id)?.mandatory !== false) blocked()
     }
     const spans = record.spans.filter(item => !excluded.has(item.id))
+    const excludedSpans = record.spans.filter(item => excluded.has(item.id))
     if (!spans.length || spans.some(item => !item.editable)) blocked()
-    const approved = { ...record, spans }
+    const approved = { ...record, spans, excludedSpans }
     this.cancel(request.reviewId)
     return approved
   }
@@ -447,6 +450,7 @@ export class HwpCopyReviewLedger {
     clearTimeout(entry.timer)
     entry.record.sourcePath = ''
     entry.record.spans = []
+    entry.record.excludedSpans = []
     this.entries.delete(id)
   }
 
@@ -512,7 +516,7 @@ export async function scanHwpDocumentForMask(
   for (const unit of source.units) {
     const matches = groups.get(unit.id) ?? []
     if (!matches.length) continue
-    const text = unit.kind === 'paragraph' ? unit.editableText || unit.text : unit.text
+    const text = inspectedText(unit)
     const { text: preview, positions } = maskWithPositions(text, matches)
     const hideFieldName = unit.kind === 'field' && (strict || groups.has(`label-name:${unit.id}`)
       || originals.some(value => unit.name.includes(value)))
@@ -546,6 +550,10 @@ export async function scanHwpDocumentForMask(
 
 function editableText(unit: HwpUnit) {
   return unit.kind === 'paragraph' ? unit.editableText : unit.text
+}
+
+function inspectedText(unit: HwpUnit) {
+  return unit.kind === 'paragraph' ? unit.editableText || unit.text : unit.text
 }
 
 interface PhasePlan {
@@ -820,15 +828,34 @@ async function verifyCopy(
   for (const [key, count] of permitted) {
     if (stagedText.reduce((sum, text) => sum + text.split(key).length - 1, 0) > count) blocked()
   }
+  const originalById = new Map(original.units.map(unit => [unit.id, inspectedText(unit)]))
+  const residualAllowed = new Map<string, number>()
+  for (const span of approval.excludedSpans ?? []) {
+    const unitText = originalById.get(span.unit)
+    if (unitText === undefined) blocked()
+    const key = normalized(unitText.slice(span.start, span.end))
+    if (key) residualAllowed.set(key, (residualAllowed.get(key) ?? 0) + 1)
+  }
+  const emittedReplacements = new Set(approval.spans.map(span => span.replacement).filter(Boolean))
+  const isInsideEmittedReplacement = (text: string, start: number, end: number): boolean => {
+    for (const token of emittedReplacements) {
+      if (token.length < end - start) continue
+      const minStart = Math.max(0, end - token.length)
+      for (let at = text.indexOf(token, minStart); at >= 0 && at <= start; at = text.indexOf(token, at + 1)) {
+        if (at + token.length >= end) return true
+      }
+    }
+    return false
+  }
   const { groups } = await inspect(deps, approval.sessionId, documentSegments(staged.units), signal, true)
   for (const unit of staged.units) {
+    const unitText = inspectedText(unit)
     for (const span of groups.get(unit.id) ?? []) {
-      const value = normalized(editableText(unit).slice(span.start, span.end))
-      const count = permitted.get(value)
-      if (count !== undefined) {
-        if (count <= 0) blocked()
-        permitted.set(value, count - 1)
-      }
+      if (isInsideEmittedReplacement(unitText, span.start, span.end)) continue
+      const value = normalized(unitText.slice(span.start, span.end))
+      const count = residualAllowed.get(value)
+      if (count === undefined || count <= 0) blocked()
+      residualAllowed.set(value, count - 1)
     }
   }
   if (approval.policyDigest !== deps.getPolicyDigest() || approval.engineGeneration !== deps.getEngineGeneration()) blocked()

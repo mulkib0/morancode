@@ -78,10 +78,13 @@ export class OutboundStreamGate {
       }
     }
 
-    const unverified = extraction.segments.filter(
-      seg => !runtime.ledger.isSanitized(sessionKey, policyDigest, seg.text)
-        && !runtime.ledger.isApprovedRawForAnyScope(sessionKey, policyDigest, seg.text, seg.approvalScopeIds),
-    )
+    const unverified = extraction.segments.filter((seg) => {
+      if (runtime.ledger.isSanitized(sessionKey, policyDigest, seg.text)) return false
+      if (seg.approvalScopeIds !== undefined && seg.approvalScopeIds.length > 0) {
+        return !runtime.ledger.isApprovedRawForAnyScope(sessionKey, policyDigest, seg.text, seg.approvalScopeIds)
+      }
+      return !runtime.ledger.isApprovedRaw(sessionKey, policyDigest, seg.text)
+    })
     if (unverified.length === 0) {
       if (stage === 'pre-projection') {
         this.verifiedPreProjection.set(options, { policyDigest, engineGeneration })

@@ -536,11 +536,13 @@ export class SessionController extends TypertRemoteService {
   /**
    * Mutate one still-pending queue occurrence, resuming a cold Agent first.
    * @param request - Session, queue item, and requested mutation.
+   * @param signal - caller cancellation forwarded to prompt content transforms on edits.
    * @returns acknowledgement that the queue mutation was applied.
    */
   @Remote('updateQueue')
-  updateQueue(request: SessionUpdateQueueRequest): Promise<SessionUpdateQueueValue> {
-    return this.commands.updateQueue(request)
+  async updateQueue(request: SessionUpdateQueueRequest, signal?: AbortSignal): Promise<SessionUpdateQueueValue> {
+    signal?.throwIfAborted()
+    return this.commands.updateQueue(request, signal)
   }
 
   /**
