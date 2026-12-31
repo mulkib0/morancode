@@ -7,6 +7,7 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process'
+import { StringDecoder } from 'node:string_decoder'
 import { PrivacyShieldError, mapRpcErrorCode } from '../errors.ts'
 import type {
   PrivacyEngineHealthResult,
@@ -51,12 +52,13 @@ interface RunningProcess {
   readonly child: ChildProcess
   readonly generation: number
   readonly binary: ResolvedEngineBinary
-  readonly hello: PrivacyEngineHelloResult
+  hello: PrivacyEngineHelloResult
   modelLoaded: boolean
   modelDir: string | undefined
   modelName: string | undefined
   modelVersion: string | undefined
   activeScopes: number
+  readonly decoder: StringDecoder
   buffer: string
   bufferBytes: number
   closing: boolean
@@ -128,6 +130,7 @@ export class EngineSupervisor {
 
   private proc: RunningProcess | undefined
   private starting: Promise<RunningProcess> | undefined
+  private startAbort: AbortController | undefined
   private readonly pending = new Map<number, PendingRpc>()
   private generation = 0
   private nextRpcId = 1
@@ -231,14 +234,27 @@ export class EngineSupervisor {
     return await this.queue.enqueue('gate', async (sig) => {
       const proc = await this.getOrStart(sig)
       if (proc.modelLoaded && proc.modelDir === modelDir && proc.modelName !== undefined && proc.modelVersion !== undefined) {
-        return {
-          model_name: proc.modelName,
-          model_version: proc.modelVersion,
-          pad_token_id: 49999,
-          window_chars: 400,
-          window_overlap: 100,
-          batch_size: 8,
+        const cachedName = proc.modelName
+        const cachedVersion = proc.modelVersion
+        const health = await this.sendRpc<PrivacyEngineHealthResult>(proc, 'engine.health', {}, this.startTimeoutMs, sig)
+        proc.modelLoaded = health.model_loaded
+        proc.modelName = health.model_name ?? undefined
+        proc.modelVersion = health.model_version ?? undefined
+        proc.activeScopes = health.active_scopes
+        if (health.model_loaded) {
+          proc.modelName = health.model_name ?? cachedName
+          proc.modelVersion = health.model_version ?? cachedVersion
+          return {
+            model_name: proc.modelName,
+            model_version: proc.modelVersion,
+            pad_token_id: 49999,
+            window_chars: 400,
+            window_overlap: 100,
+            batch_size: 8,
+          }
         }
+        proc.modelDir = undefined
+        this.notify()
       }
       const res = await this.sendRpc<PrivacyEngineLoadResult>(proc, 'engine.load', {
         model_dir: modelDir,
@@ -313,9 +329,18 @@ export class EngineSupervisor {
     const timeoutMs = options?.timeoutMs ?? (priority === 'draft' ? this.draftTimeoutMs : this.defaultTimeoutMs)
     return await this.queue.enqueue(priority, async (sig) => {
       const proc = await this.getOrStart(sig)
-      const res = await this.sendRpc<PrivacyInspectResponse>(proc, 'privacy.inspect', params, timeoutMs, sig)
-      this.restartCount = 0
-      return res
+      try {
+        const res = await this.sendRpc<PrivacyInspectResponse>(proc, 'privacy.inspect', params, timeoutMs, sig)
+        this.restartCount = 0
+        return res
+      } catch (error) {
+        if (error instanceof PrivacyShieldError && error.code === 'MODEL_NOT_LOADED') {
+          proc.modelLoaded = false
+          proc.modelDir = undefined
+          this.notify()
+        }
+        throw error
+      }
     }, options?.signal)
   }
 
@@ -337,9 +362,18 @@ export class EngineSupervisor {
     const timeoutMs = options?.timeoutMs ?? (priority === 'draft' ? this.draftTimeoutMs : this.defaultTimeoutMs)
     return await this.queue.enqueue(priority, async (sig) => {
       const proc = await this.getOrStart(sig)
-      const res = await this.sendRpc<PrivacyScanResponse>(proc, 'privacy.scan', params, timeoutMs, sig)
-      this.restartCount = 0
-      return res
+      try {
+        const res = await this.sendRpc<PrivacyScanResponse>(proc, 'privacy.scan', params, timeoutMs, sig)
+        this.restartCount = 0
+        return res
+      } catch (error) {
+        if (error instanceof PrivacyShieldError && error.code === 'MODEL_NOT_LOADED') {
+          proc.modelLoaded = false
+          proc.modelDir = undefined
+          this.notify()
+        }
+        throw error
+      }
     }, options?.signal)
   }
 
@@ -393,6 +427,11 @@ export class EngineSupervisor {
    * Gracefully shut down the active sidecar process and reset restart counters.
    */
   async shutdown(): Promise<void> {
+    this.startAbort?.abort()
+    const inFlight = this.starting
+    if (inFlight !== undefined) {
+      await inFlight.catch(() => {})
+    }
     const proc = this.proc
     if (proc === undefined) {
       this.state = 'stopped'
@@ -425,6 +464,7 @@ export class EngineSupervisor {
    */
   async dispose(): Promise<void> {
     this.disposed = true
+    this.startAbort?.abort()
     this.queue.cancelAll(new PrivacyShieldError('ENGINE_CANCELLED', '개인정보 보호 서비스가 종료되었습니다.'))
     await this.shutdown()
   }
@@ -440,13 +480,23 @@ export class EngineSupervisor {
       return await this.starting
     }
 
-    const startPromise = this.startWithBackoff(signal).finally(() => {
+    const startController = new AbortController()
+    this.startAbort = startController
+    const effectiveSignal = signal === undefined
+      ? startController.signal
+      : AbortSignal.any([startController.signal, signal])
+    const startPromise = this.startWithBackoff(effectiveSignal).finally(() => {
       if (this.starting === startPromise) {
         this.starting = undefined
+        this.startAbort = undefined
       }
     })
     this.starting = startPromise
     return await startPromise
+  }
+
+  private isStartCancelled(signal?: AbortSignal): boolean {
+    return this.disposed || signal?.aborted === true
   }
 
   private async startWithBackoff(signal?: AbortSignal): Promise<RunningProcess> {
@@ -469,6 +519,10 @@ export class EngineSupervisor {
     this.notify()
     try {
       const proc = await this.spawnAndHandshake(signal)
+      if (this.isStartCancelled(signal)) {
+        this.killProcess(proc, new PrivacyShieldError('ENGINE_CANCELLED', '사이드카 시작이 취소되었습니다.'))
+        throw new PrivacyShieldError('ENGINE_CANCELLED', '사이드카 시작이 취소되었습니다.')
+      }
       this.proc = proc
       this.state = 'ready'
       this.lastError = undefined
@@ -478,8 +532,12 @@ export class EngineSupervisor {
       const shieldErr = error instanceof PrivacyShieldError
         ? error
         : new PrivacyShieldError('ENGINE_CRASHED', error instanceof Error ? error.message : String(error), { cause: error })
-      this.lastError = shieldErr.message
-      this.state = shieldErr.code === 'ENGINE_UNAVAILABLE' ? 'unavailable' : 'failed'
+      if (this.disposed) {
+        this.state = 'stopped'
+      } else {
+        this.lastError = shieldErr.message
+        this.state = shieldErr.code === 'ENGINE_UNAVAILABLE' ? 'unavailable' : 'failed'
+      }
       this.notify()
       throw shieldErr
     }
@@ -491,6 +549,9 @@ export class EngineSupervisor {
       engineLock: this.engineLock,
     })
     await verifyResolvedEngineBinary(resolved, signal)
+    if (this.isStartCancelled(signal)) {
+      throw new PrivacyShieldError('ENGINE_CANCELLED', '사이드카 시작이 취소되었습니다.')
+    }
     const binaryPath = resolved.binaryPath
     if (binaryPath === undefined) {
       throw new PrivacyShieldError('ENGINE_UNAVAILABLE', 'moran-privacy-engine 바이너리를 찾을 수 없습니다.')
@@ -532,9 +593,14 @@ export class EngineSupervisor {
       modelName: undefined,
       modelVersion: undefined,
       activeScopes: 0,
+      decoder: new StringDecoder('utf8'),
       buffer: '',
       bufferBytes: 0,
       closing: false,
+    }
+    if (this.isStartCancelled(signal)) {
+      this.killProcess(running, new PrivacyShieldError('ENGINE_CANCELLED', '사이드카 시작이 취소되었습니다.'))
+      throw new PrivacyShieldError('ENGINE_CANCELLED', '사이드카 시작이 취소되었습니다.')
     }
 
     child.stdout.on('data', (chunk: Buffer) => {
@@ -573,7 +639,11 @@ export class EngineSupervisor {
           '사이드카 스펙 해시가 앱의 engine-lock.json과 일치하지 않습니다.',
         )
       }
-      return { ...running, hello }
+      if (this.isStartCancelled(signal)) {
+        throw new PrivacyShieldError('ENGINE_CANCELLED', '사이드카 시작이 취소되었습니다.')
+      }
+      running.hello = hello
+      return running
     } catch (error) {
       this.killProcess(
         running,
@@ -593,7 +663,7 @@ export class EngineSupervisor {
       this.killProcess(proc, new PrivacyShieldError('PAYLOAD_TOO_LARGE', '사이드카 응답 줄이 8 MiB 한도를 초과했습니다.'))
       return
     }
-    proc.buffer += chunk.toString('utf8')
+    proc.buffer += proc.decoder.write(chunk)
     let nl = proc.buffer.indexOf('\n')
     while (nl !== -1) {
       const line = proc.buffer.slice(0, nl).trim()

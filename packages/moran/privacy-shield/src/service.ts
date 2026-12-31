@@ -477,9 +477,17 @@ export class PrivacyShieldService extends TypertRemoteService {
   ): Promise<PrivacyInspectResponse> {
     if (params.require_ner !== false) {
       await this.ensureReady(options?.signal)
-    } else {
-      await this.supervisor.ensureStarted(options?.signal)
+      try {
+        return await this.supervisor.inspect(params, options)
+      } catch (error) {
+        if (error instanceof PrivacyShieldError && error.code === 'MODEL_NOT_LOADED') {
+          await this.ensureReady(options?.signal)
+          return await this.supervisor.inspect(params, options)
+        }
+        throw error
+      }
     }
+    await this.supervisor.ensureStarted(options?.signal)
     return await this.supervisor.inspect(params, options)
   }
 
@@ -495,9 +503,17 @@ export class PrivacyShieldService extends TypertRemoteService {
   ): Promise<PrivacyScanResponse> {
     if (params.require_ner !== false) {
       await this.ensureReady(options?.signal)
-    } else {
-      await this.supervisor.ensureStarted(options?.signal)
+      try {
+        return await this.supervisor.scan(params, options)
+      } catch (error) {
+        if (error instanceof PrivacyShieldError && error.code === 'MODEL_NOT_LOADED') {
+          await this.ensureReady(options?.signal)
+          return await this.supervisor.scan(params, options)
+        }
+        throw error
+      }
     }
+    await this.supervisor.ensureStarted(options?.signal)
     return await this.supervisor.scan(params, options)
   }
 }
