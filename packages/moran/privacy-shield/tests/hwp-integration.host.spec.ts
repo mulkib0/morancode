@@ -219,6 +219,78 @@ describe('HWP inspection and teacher approval', () => {
     expect(JSON.stringify(review)).not.toContain('[숨김]')
   })
 
+  it('fails closed in protectHwpInspection when a known original survives pass 2', async () => {
+    const { service, path, signal } = await mount()
+    vi.spyOn(service, 'inspectText').mockImplementation(async (params) => {
+      const findings: PrivacyWireFinding[] = []
+      const mapping = []
+      for (const seg of params.segments) {
+        if (seg.id === 'value:0') {
+          findings.push({ segment_id: seg.id, start: 0, end: '합성학생'.length, entity_type: 'PERSON',
+            action: 'redact', confidence: 1, detector_id: 'synthetic' })
+          mapping.push({ original: '합성학생', entity_type: 'PERSON', token: '[MASK_PERSON]' })
+        }
+      }
+      return { decision: 'allow', block_category: null, segments: params.segments, mapping, findings,
+        findings_summary: {}, warnings: {}, warn_types: [], raw_send_blocked: false,
+        policy_version: '1', profile: 'moran-desktop', detector_versions: {}, offset_unit: 'utf16', elapsed_ms: 1 }
+    })
+    await expect(service.protectHwpInspection({
+      mode: 'text',
+      sourcePath: path,
+      data: { first: '합성학생', leaked: '설명 합성학생 그대로' },
+    }, signal)).rejects.toMatchObject({ code: 'PRIVACY_BLOCKED' })
+  })
+
+  it('rejects unapproved newly detected residual findings in strict and standard copy verification', async () => {
+    for (const preset of ['strict', 'standard'] as const) {
+      const { service, kit, scan, approve, dir, path, signal } = await mount()
+      await service.updateSettings({ preset })
+      const sourceText = 'Alice and other'
+      const outPath = join(dir, `residual-${preset}.hwpx`)
+      let calls = 0
+      vi.spyOn(kit, 'extractProtectionSourceForHost').mockResolvedValue({
+        sourcePath: path, sourceSha256: 'd'.repeat(64), sourceVersion: '1', readOnly: false,
+        pageCount: 1, format: 'hwpx',
+        units: [{ kind: 'cell', id: 'cell:0', table: 0, row: 0, col: 0, rowSpan: 1, colSpan: 1, text: sourceText, multiLine: false }],
+        coverage: { level: 'partial', inspectedAreas: ['tables'], uninspectedAreas: [] },
+      })
+      vi.spyOn(kit, 'createProtectedCopyForHost').mockImplementation(async (_req, verify) => {
+        const staged: Awaited<ReturnType<typeof kit.extractProtectionSourceForHost>> = {
+          sourcePath: outPath, sourceSha256: 'e'.repeat(64), sourceVersion: '1', readOnly: false,
+          pageCount: 1, format: 'hwpx',
+          units: [{ kind: 'cell', id: 'cell:0', table: 0, row: 0, col: 0, rowSpan: 1, colSpan: 1, text: '[MASK_PERSON] and other', multiLine: false }],
+          coverage: { level: 'partial', inspectedAreas: ['tables'], uninspectedAreas: [] },
+        }
+        await verify(staged)
+        return { outputPath: outPath, outputSha256: 'e'.repeat(64), sourceSha256: 'd'.repeat(64), bytes: 12 }
+      })
+      vi.spyOn(service, 'inspectText').mockImplementation(async (params) => {
+        calls++
+        const findings: PrivacyWireFinding[] = []
+        const mapping = []
+        for (const seg of params.segments) {
+          const target = calls === 1 ? 'Alice' : 'other'
+          const idx = seg.text.indexOf(target)
+          if (idx >= 0) {
+            findings.push({ segment_id: seg.id, start: idx, end: idx + target.length, entity_type: 'PERSON',
+              action: 'redact', confidence: 1, detector_id: 'synthetic' })
+            mapping.push({ original: target, entity_type: 'PERSON', token: '[MASK_PERSON]' })
+          }
+        }
+        return { decision: 'allow', block_category: null, segments: params.segments, mapping, findings,
+          findings_summary: {}, warnings: {}, warn_types: [], raw_send_blocked: false,
+          policy_version: '1', profile: 'moran-desktop', detector_versions: {}, offset_unit: 'utf16', elapsed_ms: 1 }
+      })
+      const review = await scan()
+      await expect(service.applyHwpCopyMask({ ...approve(review), outputPath: outPath }, signal)).rejects.toMatchObject({
+        code: 'privacyShield/failed',
+        details: { code: 'PRIVACY_BLOCKED' },
+      })
+      expect(existsSync(outPath)).toBe(false)
+    }
+  })
+
   it.skipIf(!REAL_RHWP)('stages inline field edits in phase 1 before paragraph text replacements in phase 2', async () => {
     const { service, kit, scan, approve, path, signal } = await mount()
     // Target both an inline field ("새봄초등학교") and another PII token ("제2026-18호") on the same paragraph line.

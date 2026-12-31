@@ -236,4 +236,43 @@ describe('HWP protected copies', () => {
     expect(Number(dateWrapFound.matchCount)).toBeGreaterThanOrEqual(1)
   }, 30_000)
 
+  it.skipIf(!REAL_RHWP)('does not fall back to logical paragraph index when an earlier wrapped paragraph fails visual mapping', async () => {
+    const { dir, kit } = documentFixture()
+    const doc = join(dir, 'unmapped-para-hint.hwpx')
+    const longParagraph = `${'가나다라마바사아자차카타파하 '.repeat(12)}본문끝`
+    await kit.runner.createFromScaffold(doc, {
+      title: '좌표계회귀',
+      blocks: [
+        { type: 'paragraph', text: longParagraph },
+        { type: 'paragraph', text: '중복표시줄' },
+        { type: 'paragraph', text: '미매핑직전문단' },
+        { type: 'table', rows: [['중복표시줄']] },
+      ],
+    }, { backupOriginal: false })
+    const origInspect = kit.queue.execRhwp.bind(kit.queue)
+    let mutated = false
+    vi.spyOn(kit.queue, 'execRhwp').mockImplementation(async (bin, args, opts) => {
+      const res = await origInspect(bin, args, opts)
+      // Break visual mapping only for the paragraph immediately before the table while keeping earlier wrapped lines mapped.
+      if (args[0] === 'export-structure' && res.json) {
+        const serialized = JSON.stringify(res.json)
+        if (serialized.includes('미매핑직전문단')) {
+          mutated = true
+          return { ...res, json: JSON.parse(serialized.replaceAll('미매핑직전문단', '매핑불가텍스트')) as Record<string, unknown> }
+        }
+      }
+      return res
+    })
+    const source = await kit.runner.extractProtectionSource(doc)
+    expect(mutated).toBe(true)
+    const paraUnit = source.units.find(u => u.kind === 'paragraph' && u.text === '중복표시줄')
+    const unmappedPara = source.units.find(u => u.kind === 'paragraph' && u.text === '미매핑직전문단')
+    const cellUnit = source.units.find(u => u.kind === 'cell' && u.text === '중복표시줄')
+    expect(paraUnit).toBeDefined()
+    expect(unmappedPara).toBeDefined()
+    expect(cellUnit).toBeDefined()
+    expect(source.units.indexOf(unmappedPara!)).toBeGreaterThan(source.units.indexOf(paraUnit!))
+    expect(source.units.indexOf(cellUnit!)).toBeGreaterThan(source.units.indexOf(unmappedPara!))
+  }, 30_000)
+
 })
