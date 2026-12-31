@@ -2,7 +2,7 @@
 description: "Desktop runs the MoRanCode workspace in a native application. This reference covers application behavior, development and integration; the packaging, Windows signing and publication guides own build and release operations."
 ---
 
-# MoRanCode Desktop
+# MoRanCode
 
 English | [中文](README.zh.md)
 
@@ -41,7 +41,7 @@ The desktop application is an Electron shell around the complete MoRanCode Web a
 
 Desktop binds `127.0.0.1`, the address Electron dials for the ready URL and the WebSocket credential filter. WebSocket streams use `ws:` or `wss:` according to the Host listener; credentials require matching authority and scheme.
 
-The first application-menu command, **About MoRanCode Desktop**, opens Electron's native About panel with the application icon, product name, and installed release version. The menu follows the Desktop shell locale. On macOS, Hide, Hide Others, Show All, and Quit use localized labels; Hide and Quit include the MoRanCode product name. These commands retain their native actions and shortcuts. macOS reads the icon from its application bundle, so an unpackaged development launch displays Electron's icon; Windows receives the packaged PNG.
+The first application-menu command, **About MoRanCode**, opens Electron's native About panel with the application icon, product name, and installed release version. The menu follows the Desktop shell locale. On macOS, Hide, Hide Others, Show All, and Quit use localized labels; Hide and Quit include the MoRanCode product name. These commands retain their native actions and shortcuts. macOS reads the icon from its application bundle, so an unpackaged development launch displays Electron's icon; Windows receives the packaged PNG.
 
 Desktop’s local native directory flow opens an Electron folder dialog attached to the application window, restoring, showing, and focusing that window first. Concurrent requests share one dialog; cancellation returns no path and failures remain retryable. Ordinary Web uses the Host chooser. Browse mode lists Host directories. On Linux without zenity or kdialog, automatic selection uses browse instead of the Electron dialog.
 
@@ -67,7 +67,7 @@ On macOS, installation creates `/usr/local/bin/dsh` and requests administrator a
 
 Command registration is optional after installing Desktop. Use **Manage morancode Command… → Remove** before uninstalling Desktop to remove its CLI registration; the application uninstaller does not remove it. Finish CLI commands before updating or uninstalling Desktop. The CLI runtime version follows the installed Desktop release. See [bundled command runtime](#bundled-command-runtime) for Desktop plugin commands and runtime limitations.
 
-MoRanCode Desktop installs the command as `morancode` and narrows it to plugin management: it accepts `plugin`, `--help`, and `--version`, always uses the Desktop profile in the home of the account (or the local mode) the app is using, and asks the user to sign in to the app first when there is none. Other profiles and commands (`web`, `headless`, `acp`, `sdk`) are refused with exit code 2. `--version` prints the app version.
+MoRanCode installs the command as `morancode` and narrows it to plugin management: it accepts `plugin`, `--help`, and `--version`, always uses the Desktop profile in the home of the account (or the local mode) the app is using, and asks the user to sign in to the app first when there is none. Other profiles and commands (`web`, `headless`, `acp`, `sdk`) are refused with exit code 2. `--version` prints the app version.
 
 <a id="closing-the-window-and-quitting"></a>
 

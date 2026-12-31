@@ -1,6 +1,6 @@
 {
   "name": "@morancode/literacy-moran-school",
-  "description": "MoRanCode Desktop: moran.school HTTP provider of the AI literacy classroom service",
+  "description": "MoRanCode: moran.school HTTP provider of the AI literacy classroom service",
   "version": "0.2.2-rc.5",
   "private": true,
   "type": "module",

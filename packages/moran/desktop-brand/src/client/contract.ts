@@ -3,7 +3,7 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-cli
 
 /** Version the settings row shows; resolved by the plugin entry, not by the row. */
 export type MoranVersionInjected = {
-  /** MoRanCode Desktop display version (`apps/desktop/scripts/moran-app.mjs` `MORAN_DISPLAY_VERSION`, fixed at build). */
+  /** MoRanCode display version (`apps/desktop/scripts/moran-app.mjs` `MORAN_DISPLAY_VERSION`, fixed at build). */
   appVersion: string
 }
 

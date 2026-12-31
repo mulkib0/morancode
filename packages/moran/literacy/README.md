@@ -1,11 +1,11 @@
 ---
-description: "MoRanCode Desktop AI 리터러시 공식 호스트 플러그인: 수업 파일 묶음, 학생 수업 대화, 선생님 수업 만들기 · 배포 · 검토와 반 서비스 Service Definition."
+description: "MoRanCode AI 리터러시 공식 호스트 플러그인: 수업 파일 묶음, 학생 수업 대화, 선생님 수업 만들기 · 배포 · 검토와 반 서비스 Service Definition."
 kind: "package-reference"
 ---
 
 # @morancode/literacy
 
-MoRanCode Desktop의 AI 리터러시 공식 호스트 플러그인(행 `moran-literacy`). 선생님이 만든 수업 파일 묶음(YAML · Markdown · HTML)을 읽는 코드는 이 패키지 하나다. Host 얼굴은 수업 파일 형식 · 계정 역할 · 수업 루트를 맡고 Remote 네임스페이스 `literacy`로 내놓는다. Client 얼굴은 레일 칸 'AI 리터러시'와 그 화면(선생님 허브 · 학생 허브)을 그린다. 시안은 `.review/orchestration/ai-literacy/design/literacy-design.html`이다.
+MoRanCode의 AI 리터러시 공식 호스트 플러그인(행 `moran-literacy`). 선생님이 만든 수업 파일 묶음(YAML · Markdown · HTML)을 읽는 코드는 이 패키지 하나다. Host 얼굴은 수업 파일 형식 · 계정 역할 · 수업 루트를 맡고 Remote 네임스페이스 `literacy`로 내놓는다. Client 얼굴은 레일 칸 'AI 리터러시'와 그 화면(선생님 허브 · 학생 허브)을 그린다. 시안은 `.review/orchestration/ai-literacy/design/literacy-design.html`이다.
 
 ## Summary
 

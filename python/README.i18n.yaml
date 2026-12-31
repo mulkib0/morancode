@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write python/README.md
 /deepseek-harness-python-sdk:
-  en: c9dde8fdfccc9a7e
-  zh: 5c157b4688180d65
+  en: 8cc69102cdff00fd
+  zh: 80b4a4bc2fdfd155
 /deepseek-harness-python-sdk/packages:
   en: 485e9978ed4f6dee
   zh: fccda14b1b84cecf

@@ -1,11 +1,11 @@
 ---
-description: "MoRanCode Desktop AI 리터러시 반 서비스의 로컬(파일) 제공자."
+description: "MoRanCode AI 리터러시 반 서비스의 로컬(파일) 제공자."
 kind: "package-reference"
 ---
 
 # @morancode/literacy-local
 
-MoRanCode Desktop AI 리터러시 반 서비스 `literacyClassroom`(Service Definition: `@morancode/literacy`의 `LiteracyClassroom`)의 로컬 제공자다. Host 전용. moran.school 서버 대신 한 컴퓨터 안의 파일로 같은 계약을 구현한다. 개발 · 시험 · keyless 스냅숏, 그리고 서버 없이 선생님 → 학생 흐름을 끝까지 돌려 볼 때 쓴다.
+MoRanCode AI 리터러시 반 서비스 `literacyClassroom`(Service Definition: `@morancode/literacy`의 `LiteracyClassroom`)의 로컬 제공자다. Host 전용. moran.school 서버 대신 한 컴퓨터 안의 파일로 같은 계약을 구현한다. 개발 · 시험 · keyless 스냅숏, 그리고 서버 없이 선생님 → 학생 흐름을 끝까지 돌려 볼 때 쓴다.
 
 ## Summary
 

@@ -1,6 +1,6 @@
 {
   "name": "@morancode/desktop-ko",
-  "description": "MoRanCode Desktop: Korean language pack for the Web UI",
+  "description": "MoRanCode: Korean language pack for the Web UI",
   "version": "0.2.2-rc.5",
   "private": true,
   "type": "module",

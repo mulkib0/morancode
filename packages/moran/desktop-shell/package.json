@@ -1,6 +1,6 @@
 {
   "name": "@morancode/desktop-shell",
-  "description": "MoRanCode Desktop: sidebar slot owner replacing ui-sidebar",
+  "description": "MoRanCode: sidebar slot owner replacing ui-sidebar",
   "version": "0.2.2-rc.5",
   "private": true,
   "type": "module",

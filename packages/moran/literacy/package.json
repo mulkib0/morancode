@@ -1,6 +1,6 @@
 {
   "name": "@morancode/literacy",
-  "description": "MoRanCode Desktop: AI literacy lessons — lesson file format, lesson roots, and the rail hub for teachers and students",
+  "description": "MoRanCode: AI literacy lessons — lesson file format, lesson roots, and the rail hub for teachers and students",
   "version": "0.2.2-rc.5",
   "private": true,
   "type": "module",

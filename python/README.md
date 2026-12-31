@@ -2,7 +2,7 @@
 
 English | [中文](README.zh.md)
 
-> **Note:** This is the Python SDK of upstream [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness), kept here as it came with the fork. MoRanCode Desktop does not ship or use it. The package names (`deepseek-harness-sdk`), the `dsh` command, and the DeepSeek endpoints described here belong to upstream.
+> **Note:** This is the Python SDK of upstream [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness), kept here as it came with the fork. MoRanCode does not ship or use it. The package names (`deepseek-harness-sdk`), the `dsh` command, and the DeepSeek endpoints described here belong to upstream.
 
 Python packages for driving DeepSeek Harness as a subprocess. The client SDK communicates with the bundled runtime over newline-delimited JSON-RPC on stdio.
 

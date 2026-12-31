@@ -1,6 +1,6 @@
 /**
  * Real tutorial workspace project setup, asset packing, and step-aware HTML inspection.
- * Ensures the teacher's `school-bio-atlas/` folder stays strictly separated from MoRanCode Desktop's own source tree.
+ * Ensures the teacher's `school-bio-atlas/` folder stays strictly separated from MoRanCode's own source tree.
  */
 import { createHash } from 'node:crypto'
 import { constants as fsConstants } from 'node:fs'
@@ -70,7 +70,7 @@ async function exists(path: string): Promise<boolean> {
 }
 
 /**
- * Guard against accidentally targeting the MoRanCode Desktop development repository as the teacher's tutorial folder.
+ * Guard against accidentally targeting the MoRanCode development repository as the teacher's tutorial folder.
  * @param dir - candidate workspace or project directory.
  */
 export async function assertNotDesktopRepo(dir: string): Promise<void> {
@@ -79,7 +79,7 @@ export async function assertNotDesktopRepo(dir: string): Promise<void> {
     const markerA = join(current, 'packages/moran/world/src/tutorial-host.ts')
     const markerB = join(current, 'apps/desktop/scripts/moran-app.mjs')
     if (await exists(markerA) || await exists(markerB)) {
-      throw new Error('Cannot use the MoRanCode Desktop repository as the school-bio-atlas tutorial workspace.')
+      throw new Error('Cannot use the MoRanCode repository as the school-bio-atlas tutorial workspace.')
     }
     const parent = dirname(current)
     if (parent === current) break

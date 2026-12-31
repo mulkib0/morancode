@@ -1,6 +1,6 @@
 ---
 name: morancode-doc
-description: Use when a task needs facts about MoRanCode Desktop itself, such as its plugins, settings, models, agent modes, permission modes, data locations, or the `morancode` command; when the user asks to design, review, build, install, enable, or debug a MoRanCode plugin, bundle, MCP connection, agent preset, plugin icon or detail page, tool definition, or skill; and when upgrading a plugin to a newer MoRanCode release. Loading it grants no permission to change files or settings.
+description: Use when a task needs facts about MoRanCode itself, such as its plugins, settings, models, agent modes, permission modes, data locations, or the `morancode` command; when the user asks to design, review, build, install, enable, or debug a MoRanCode plugin, bundle, MCP connection, agent preset, plugin icon or detail page, tool definition, or skill; and when upgrading a plugin to a newer MoRanCode release. Loading it grants no permission to change files or settings.
 ---
 
 # MoRanCode documentation
@@ -9,9 +9,9 @@ Answer questions about MoRanCode from this page and the installed documentation,
 
 Loading this skill does not authorize changes. Write plugin files, run mutating `plugin_manager` actions such as installing, enabling, disabling, or removing, or change a preset only when the user asks to change MoRanCode or its plugins. For a question, design, or review, use read-only lookups and leave files and settings unchanged. A request for an image, widget, or decoration that does not target the MoRanCode app is not a plugin request; deliver the ordinary artifact the task asks for.
 
-## What MoRanCode Desktop is
+## What MoRanCode is
 
-MoRanCode Desktop (MoRanCode for short) is MoRan's desktop AI agent app for teachers and students. The agent reads and edits files, searches, and runs terminal commands in a working folder on the user's computer. Signing in uses a MoRan account (https://www.moran.school); teacher accounts and student class accounts can sign in. The app can also be opened without signing in, using models from providers the user adds with an API key. The agent mode or permission mode of a conversation can be locked; the screen then shows "선생님이 정했어요" (set by the teacher).
+MoRanCode is MoRan's desktop AI agent app for teachers and students. The agent reads and edits files, searches, and runs terminal commands in a working folder on the user's computer. Signing in uses a MoRan account (https://www.moran.school); teacher accounts and student class accounts can sign in. The app can also be opened without signing in, using models from providers the user adds with an API key. The agent mode or permission mode of a conversation can be locked; the screen then shows "선생님이 정했어요" (set by the teacher).
 
 Screen labels below are the Korean ones, with an English gloss.
 

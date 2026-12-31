@@ -1,6 +1,6 @@
 {
   "name": "@morancode/desktop-model-picker",
-  "description": "MoRanCode Desktop: composer model picker replacing ui-model-selection",
+  "description": "MoRanCode: composer model picker replacing ui-model-selection",
   "version": "0.2.2-rc.5",
   "private": true,
   "type": "module",

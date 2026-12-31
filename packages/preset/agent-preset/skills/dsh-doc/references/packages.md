@@ -344,17 +344,17 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 
 | Package | Config | Description |
 |---|---|---|
-| `@morancode/desktop-brand` | no | MoRanCode Desktop: sidebar and home brand, settings version row, boot screen |
-| `@morancode/desktop-ko` | no | MoRanCode Desktop: Korean language pack for the Web UI |
-| `@morancode/desktop-model-picker` | no | MoRanCode Desktop: composer model picker replacing ui-model-selection |
-| `@morancode/desktop-models` | no | MoRanCode Desktop: MoRan gateway LLM adapter and the app-owned profile layer (moran.patch.yml) |
-| `@morancode/desktop-shell` | no | MoRanCode Desktop: sidebar slot owner replacing ui-sidebar |
-| `@morancode/desktop-theme` | no | MoRanCode Desktop: theme token overrides and the KoPub and Fredoka font faces |
+| `@morancode/desktop-brand` | no | MoRanCode: sidebar and home brand, settings version row, boot screen |
+| `@morancode/desktop-ko` | no | MoRanCode: Korean language pack for the Web UI |
+| `@morancode/desktop-model-picker` | no | MoRanCode: composer model picker replacing ui-model-selection |
+| `@morancode/desktop-models` | no | MoRanCode: MoRan gateway LLM adapter and the app-owned profile layer (moran.patch.yml) |
+| `@morancode/desktop-shell` | no | MoRanCode: sidebar slot owner replacing ui-sidebar |
+| `@morancode/desktop-theme` | no | MoRanCode: theme token overrides and the KoPub and Fredoka font faces |
 | `@morancode/interview` | yes | Ask one focused question at a time, lock code edits before approval, and pass approved PRD.md requirements into implementation |
-| `@morancode/literacy-local` | yes | MoRanCode Desktop: file-backed AI literacy classroom provider for development, tests, and serverless teacher-to-student runs on one computer |
-| `@morancode/literacy-moran-school` | yes | MoRanCode Desktop: moran.school HTTP provider of the AI literacy classroom service |
-| `@morancode/world` | no | MoRanCode Desktop: the fountain square above the work area, its view switch, the sidebar first-steps section, and the vibe-coding tutorial |
-| `@morancode/world-greenhouse` | no | MoRanCode Desktop: the plant greenhouse village building, switched on and off from the Plugins page |
+| `@morancode/literacy-local` | yes | MoRanCode: file-backed AI literacy classroom provider for development, tests, and serverless teacher-to-student runs on one computer |
+| `@morancode/literacy-moran-school` | yes | MoRanCode: moran.school HTTP provider of the AI literacy classroom service |
+| `@morancode/world` | no | MoRanCode: the fountain square above the work area, its view switch, the sidebar first-steps section, and the vibe-coding tutorial |
+| `@morancode/world-greenhouse` | no | MoRanCode: the plant greenhouse village building, switched on and off from the Plugins page |
 
 ## plan
 

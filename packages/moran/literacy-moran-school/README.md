@@ -1,11 +1,11 @@
 ---
-description: "MoRanCode Desktop AI 리터러시 반 서비스의 moran.school HTTP 제공자."
+description: "MoRanCode AI 리터러시 반 서비스의 moran.school HTTP 제공자."
 kind: "package-reference"
 ---
 
 # @morancode/literacy-moran-school
 
-MoRanCode Desktop AI 리터러시 반 서비스 `literacyClassroom`(Service Definition: `@morancode/literacy`의 `LiteracyClassroom`)의 moran.school 제공자다. Host 전용이고 앱 레이어 `moran.patch.yml`의 행 `moran-literacy-classroom`이 올린다.
+MoRanCode AI 리터러시 반 서비스 `literacyClassroom`(Service Definition: `@morancode/literacy`의 `LiteracyClassroom`)의 moran.school 제공자다. Host 전용이고 앱 레이어 `moran.patch.yml`의 행 `moran-literacy-classroom`이 올린다.
 
 ## Summary
 

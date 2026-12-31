@@ -1,6 +1,6 @@
 # @morancode/desktop-model-picker
 
-MoRanCode Desktop 대화 입력창의 모델 선택기(41번 '다섯 모두')다. 레이어가 끈 upstream `ui-model-selection` 행 대신 `conversation.input.model` 칸을 맡고, 같은 자식 칸 `.label`·`.options`를 선언하며, `/model` 명령을 등록한다.
+MoRanCode 대화 입력창의 모델 선택기(41번 '다섯 모두')다. 레이어가 끈 upstream `ui-model-selection` 행 대신 `conversation.input.model` 칸을 맡고, 같은 자식 칸 `.label`·`.options`를 선언하며, `/model` 명령을 등록한다.
 
 - 닫힌 알약: 하프톤 공 + 모델 이름 + 단계 마침표. 열린 판: 폭 304, 머리 92(점 글자 이름·하프톤 구·빛망울), 그 아래 이름 줄(합성어 마디에 가운뎃점, 끝에 단계 마침표).
 - 단계 색(`--moran-tier-1`~`4`, `desktop-theme`이 내보낸다)과 마침표 크기는 카탈로그 목록에서의 자리로 고른다(`src/client/tier.ts`). 모델 개수를 가정하지 않는다. `desktop-models`가 `ultrafast, superfast, basic, deep, superdeep` 가운데 계정이 받은 것을 이 순서로 준다(사용자 결정 2026-11-30, `superfast`는 2026-12-15). 넷이면 단계 1~4가 자리마다 하나씩 맞고, 그 밖의 개수면 양 끝을 1과 4로 두고 사이를 고르게 나눈다. 단계는 MoRan 프로바이더(`moran`)의 모델에만 붙는다.

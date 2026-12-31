@@ -1,4 +1,4 @@
-# MoRanCode Desktop 레이어 (dsh-v0.2.2-rc.5 기준).
+# MoRanCode 레이어 (dsh-v0.2.2-rc.5 기준).
 #
 # Desktop Host가 runProfile({ patchFiles: [<이 파일>] })로 넘기는 마지막 레이어다
 # (apps/desktop-host/src/index.ts). 웹으로 확인할 때는 `dsh web --patch <이 파일>`로 준다.

@@ -1,5 +1,5 @@
 /**
- * MoRanCode Desktop 모델 프로바이더. `moran` 라우트에 MoRan 게이트웨이 어댑터를 올리고,
+ * MoRanCode 모델 프로바이더. `moran` 라우트에 MoRan 게이트웨이 어댑터를 올리고,
  * 첫 목록을 받으면 기본 모델을 한 번 `moran`으로 저장한다. 같은 자격 증명으로 계정 서비스 `moranAccount`도 올린다.
  * @module @morancode/desktop-models
  */

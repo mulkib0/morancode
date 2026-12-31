@@ -1,6 +1,6 @@
 {
   "name": "@morancode/world",
-  "description": "MoRanCode Desktop: the fountain square above the work area, its view switch, the sidebar first-steps section, and the vibe-coding tutorial",
+  "description": "MoRanCode: the fountain square above the work area, its view switch, the sidebar first-steps section, and the vibe-coding tutorial",
   "version": "0.2.2-rc.5",
   "private": true,
   "type": "module",

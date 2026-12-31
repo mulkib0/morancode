@@ -1,4 +1,4 @@
-# MoRanCode Desktop 한국어 용어집과 말투
+# MoRanCode 한국어 용어집과 말투
 
 웹 UI 언어팩(`src/client/dicts/`)과 셸 사전(`apps/desktop/src/locale.ts`의 `ko`)이 따르는 기준이다. 번역 지시문(`scripts/translate.ts`)은 이 파일의 "말투"와 "용어" 절을 그대로 싣는다. 기준 문서는 문구 정본 `copy.md`(morancode 저장소 `.review/orchestration/dsh-rebrand-preview/work/copy.md`)이고, 정본에 있는 문구는 번역 결과보다 앞선다.
 

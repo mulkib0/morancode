@@ -1,6 +1,6 @@
 {
   "name": "@morancode/desktop-brand",
-  "description": "MoRanCode Desktop: sidebar and home brand, settings version row, boot screen",
+  "description": "MoRanCode: sidebar and home brand, settings version row, boot screen",
   "version": "0.2.2-rc.5",
   "private": true,
   "type": "module",
