@@ -1,4 +1,4 @@
-/** 설정 일반 칸의 정보 줄: MoRanCode Desktop 앱 버전. */
+/** 설정 일반 칸의 정보 줄: MoRanCode 앱 버전. */
 import type { MoranAppVersionRowProps } from './contract.ts'
 import css from './SettingsRows.module.css'
 

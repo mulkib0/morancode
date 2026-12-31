@@ -606,7 +606,7 @@
     { "path": "./apps/plugin-market-generator" },
     { "path": "./apps/desktop-host" },
     { "path": "./apps/desktop/tsconfig.host.json" },
-    // MoRan: MoRanCode Desktop host plugin.
+    // MoRan: MoRanCode host plugin.
     { "path": "./packages/moran/desktop-brand/tsconfig.host.json" },
     { "path": "./packages/moran/desktop-models" },
     { "path": "./packages/moran/hwp/tsconfig.host.json" },

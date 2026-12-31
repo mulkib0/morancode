@@ -1,6 +1,6 @@
 # @morancode/desktop-ko
 
-MoRanCode Desktop의 웹 UI 한국어 언어팩이다. `ko` 언어를 영어 폴백으로 더하고, upstream 클라이언트 이름공간마다 한국어 사전을 하나씩 등록하며, 설정에 언어 선택이 없을 때 한 번 `ko`를 저장한다. 말투와 용어는 [GLOSSARY.md](GLOSSARY.md)를 따른다.
+MoRanCode의 웹 UI 한국어 언어팩이다. `ko` 언어를 영어 폴백으로 더하고, upstream 클라이언트 이름공간마다 한국어 사전을 하나씩 등록하며, 설정에 언어 선택이 없을 때 한 번 `ko`를 저장한다. 말투와 용어는 [GLOSSARY.md](GLOSSARY.md)를 따른다.
 
 - 사전: `src/client/dicts/<이름공간>.json`, 등록 목록 `src/client/dicts/index.ts`(둘 다 `scripts/assemble.ts`가 만든다. 손으로 고치지 않는다).
 - 문구 정본 대응: `scripts/copy-overrides.json`. 검토 뒤 손으로 고친 키: `scripts/fixes.json`(셸 사전은 `desktop-shell` 항목).

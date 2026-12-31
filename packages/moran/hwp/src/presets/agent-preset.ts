@@ -13,7 +13,7 @@ export const HWP_AGENT_PRESET_ID = 'hwp'
 /** Preset-scoped plugin module that mounts all eight HWP tools eagerly. */
 export const HWP_PRESET_PLUGIN = '@morancode/hwp/preset'
 
-/** Nine-language display names matching MoRanCode Desktop's shipped locales. */
+/** Nine-language display names matching MoRanCode's shipped locales. */
 export const HWP_PRESET_NAME = {
   ko: '한글 문서',
   en: 'HWP Document',

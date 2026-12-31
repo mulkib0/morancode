@@ -1,6 +1,6 @@
 # 한글 문서 (rhwp)
 
-`@morancode/hwp` 플러그인은 로컬 네이티브 [`edwardkim/rhwp`](https://github.com/edwardkim/rhwp) 엔진(MIT 라이선스)으로 `.hwp`, `.hwpx`, `.hml` 문서를 안전하게 다루는 MoRanCode Desktop 확장입니다.
+`@morancode/hwp` 플러그인은 로컬 네이티브 [`edwardkim/rhwp`](https://github.com/edwardkim/rhwp) 엔진(MIT 라이선스)으로 `.hwp`, `.hwpx`, `.hml` 문서를 안전하게 다루는 MoRanCode 확장입니다.
 
 ## 주요 기능
 

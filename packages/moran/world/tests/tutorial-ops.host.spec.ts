@@ -58,7 +58,7 @@ describe('tutorial project preparation & inspection', () => {
     }
 
     const desktopRepoRoot = resolve(import.meta.dirname, '..', '..', '..', '..')
-    await expect(prepareTutorialProject(desktopRepoRoot)).rejects.toThrow(/MoRanCode Desktop/)
+    await expect(prepareTutorialProject(desktopRepoRoot)).rejects.toThrow(/MoRanCode repository/)
   })
 
   it('validates real HTML requirements, blocks secrets, and packs local CSS/JS/WebP assets', async () => {

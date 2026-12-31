@@ -1,6 +1,6 @@
 # @morancode/desktop-models
 
-MoRanCode Desktop의 모델 프로바이더(행 `moran-models`, Host 쪽), 계정 서비스 `moranAccount`, 앱 레이어 `moran.patch.yml`을 담는다.
+MoRanCode의 모델 프로바이더(행 `moran-models`, Host 쪽), 계정 서비스 `moranAccount`, 앱 레이어 `moran.patch.yml`을 담는다.
 
 ## 하는 일
 

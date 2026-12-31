@@ -1,6 +1,6 @@
 {
   "name": "@morancode/world-greenhouse",
-  "description": "MoRanCode Desktop: the plant greenhouse village building, switched on and off from the Plugins page",
+  "description": "MoRanCode: the plant greenhouse village building, switched on and off from the Plugins page",
   "version": "0.2.2-rc.5",
   "private": true,
   "icon": "./icon.svg",

@@ -1,6 +1,6 @@
 {
   "name": "@morancode/desktop-models",
-  "description": "MoRanCode Desktop: MoRan gateway LLM adapter and the app-owned profile layer (moran.patch.yml)",
+  "description": "MoRanCode: MoRan gateway LLM adapter and the app-owned profile layer (moran.patch.yml)",
   "version": "0.2.2-rc.5",
   "private": true,
   "type": "module",
