@@ -50,7 +50,7 @@ function ReviewDialog({ matched: { review }, store, useInput, t }: Props) {
     [draft, review, allowLowRiskRaw, excluded],
   )
   const projection = draftMutated
-    ? { hasSpanMismatch: true, spans: [], masked: review.sanitizedPreview }
+    ? { hasSpanMismatch: true, spans: [], masked: review.sanitizedPreview, source: draft }
     : rawProjection
   const locked = !allowLowRiskRaw || projection.hasSpanMismatch
   const blocked = high || !allowLowRiskRaw || review.rawSendBlocked || !review.allowRawSend || projection.hasSpanMismatch
@@ -108,7 +108,11 @@ function ReviewDialog({ matched: { review }, store, useInput, t }: Props) {
         return
       }
       if (event.key !== 'Enter' && event.key !== 'Escape') return
-      if (event.key === 'Enter' && event.target instanceof HTMLButtonElement && event.target !== primary.current) return
+      if (event.key === 'Enter') {
+        const target = event.target instanceof Element ? event.target : null
+        const interactive = target?.closest('button, input, select, textarea, a[href], [role="button"], [role="checkbox"], [contenteditable="true"]')
+        if (interactive !== null && interactive !== undefined && interactive !== primary.current) return
+      }
       event.preventDefault()
       event.stopPropagation()
       if (!event.repeat) void decide(event.key === 'Escape' ? 'edit' : 'mask')

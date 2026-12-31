@@ -10,7 +10,7 @@
 
 import { existsSync, chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { loadEngineLock } from '../src/engine/binary.ts'
 import { EnginePriorityQueue } from '../src/engine/queue.ts'
@@ -30,6 +30,10 @@ function createMockSidecar(options?: {
   readonly specSha?: string
   readonly crashOnInspect?: boolean
   readonly hangInspectMs?: number
+  readonly delayedHelloMs?: number
+  readonly delayedShutdownExitMs?: number
+  readonly splitUtf8?: boolean
+  readonly idleUnloadAfterFirstLoad?: boolean
 }): string {
   const dir = makeTempDir('ps-mock-sidecar-')
   const scriptPath = join(dir, 'mock-engine.mjs')
@@ -40,11 +44,27 @@ import readline from 'node:readline'
 const SPEC_SHA = ${JSON.stringify(specSha)}
 const CRASH_ON_INSPECT = ${JSON.stringify(options?.crashOnInspect === true)}
 const HANG_INSPECT_MS = ${JSON.stringify(options?.hangInspectMs ?? 0)}
+const DELAYED_HELLO_MS = ${JSON.stringify(options?.delayedHelloMs ?? 0)}
+const DELAYED_SHUTDOWN_EXIT_MS = ${JSON.stringify(options?.delayedShutdownExitMs ?? 0)}
+const SPLIT_UTF8 = ${JSON.stringify(options?.splitUtf8 === true)}
+const IDLE_UNLOAD_AFTER_FIRST_LOAD = ${JSON.stringify(options?.idleUnloadAfterFirstLoad === true)}
 const activeTimers = new Map()
 let modelLoaded = false
+let loadCount = 0
+let didIdleUnload = false
 
 function send(obj) {
-  process.stdout.write(JSON.stringify(obj) + '\\n')
+  const line = Buffer.from(JSON.stringify(obj) + '\\n', 'utf8')
+  if (SPLIT_UTF8) {
+    const marker = Buffer.from('김하린', 'utf8')
+    const idx = line.indexOf(marker)
+    if (idx !== -1) {
+      process.stdout.write(line.subarray(0, idx + 1))
+      setTimeout(() => { process.stdout.write(line.subarray(idx + 1)) }, 5)
+      return
+    }
+  }
+  process.stdout.write(line)
 }
 
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })
@@ -61,29 +81,34 @@ rl.on('line', (line) => {
     return
   }
   if (req.method === 'engine.hello') {
-    send({
-      jsonrpc: '2.0',
-      id: req.id,
-      result: {
-        protocol_version: 'moran-privacy/1',
-        engine_version: '0.1.0-mock',
-        spec_version: '2026-12-30.1',
-        spec_bundle_sha256: SPEC_SHA,
-        unicode_version: '15.0.0',
-        offset_unit: req.params?.offset_unit ?? 'utf16',
-        profiles: ['alias', 'moran-desktop'],
-      },
-    })
+    const reply = () => {
+      send({
+        jsonrpc: '2.0',
+        id: req.id,
+        result: {
+          protocol_version: 'moran-privacy/1',
+          engine_version: '0.1.0-mock',
+          spec_version: '2026-12-30.1',
+          spec_bundle_sha256: SPEC_SHA,
+          unicode_version: '15.0.0',
+          offset_unit: req.params?.offset_unit ?? 'utf16',
+          profiles: ['alias', 'moran-desktop'],
+        },
+      })
+    }
+    if (DELAYED_HELLO_MS > 0) setTimeout(reply, DELAYED_HELLO_MS)
+    else reply()
     return
   }
   if (req.method === 'engine.load') {
+    loadCount += 1
     modelLoaded = true
     send({
       jsonrpc: '2.0',
       id: req.id,
       result: {
         model_name: 'kestrel-edu-ner-v1.2-int8',
-        model_version: 'kestrel-edu-ner-6l@f5073a1',
+        model_version: 'kestrel-edu-ner-6l@f5073a1#' + String(loadCount),
         pad_token_id: 49999,
         window_chars: 400,
         window_overlap: 100,
@@ -98,6 +123,10 @@ rl.on('line', (line) => {
     return
   }
   if (req.method === 'engine.health') {
+    if (IDLE_UNLOAD_AFTER_FIRST_LOAD && loadCount === 1 && !didIdleUnload) {
+      didIdleUnload = true
+      modelLoaded = false
+    }
     send({
       jsonrpc: '2.0',
       id: req.id,
@@ -105,7 +134,7 @@ rl.on('line', (line) => {
         state: 'ready',
         model_loaded: modelLoaded,
         model_name: modelLoaded ? 'kestrel-edu-ner-v1.2-int8' : null,
-        model_version: modelLoaded ? 'kestrel-edu-ner-6l@f5073a1' : null,
+        model_version: modelLoaded ? 'kestrel-edu-ner-6l@f5073a1#' + String(loadCount) : null,
         active_scopes: 0,
         uptime_ms: 10,
         idle_ms: 1,
@@ -115,7 +144,12 @@ rl.on('line', (line) => {
   }
   if (req.method === 'engine.shutdown') {
     send({ jsonrpc: '2.0', id: req.id, result: { ok: true } })
-    process.exit(0)
+    if (DELAYED_SHUTDOWN_EXIT_MS > 0) {
+      setTimeout(() => { process.exit(0) }, DELAYED_SHUTDOWN_EXIT_MS)
+    } else {
+      process.exit(0)
+    }
+    return
   }
   if (req.method === 'privacy.inspect') {
     if (CRASH_ON_INSPECT) {
@@ -136,7 +170,7 @@ rl.on('line', (line) => {
         result: {
           decision: 'allow',
           block_category: null,
-          segments: [{ id: 'm0', role: 'user', text: '[REDACTED]' }],
+          segments: [{ id: 'm0', role: 'user', text: SPLIT_UTF8 ? text : '[REDACTED]' }],
           mapping: [],
           findings_summary: summary,
           warnings: {},
@@ -271,8 +305,68 @@ describe('EngineSupervisor', () => {
     expect(sup.snapshot().restartCount).toBe(4)
   })
 
+  it('keeps restartCount at 0 and state stopped on graceful shutdown even when exit lags', async () => {
+    const bin = createMockSidecar({ delayedShutdownExitMs: 500 })
+    const sup = new EngineSupervisor({
+      resolveBinaryOptions: () => ({ overrideBinaryPath: bin }),
+    })
+    supervisors.push(sup)
+    await sup.ensureStarted()
+    await sup.shutdown()
+    await new Promise(resolveTimer => setTimeout(resolveTimer, 50))
+    expect(sup.snapshot().state).toBe('stopped')
+    expect(sup.snapshot().restartCount).toBe(0)
+    expect(sup.snapshot().lastError).toBeUndefined()
+  })
+
+  it('preserves multibyte UTF-8 characters split across stdout chunks', async () => {
+    const bin = createMockSidecar({ splitUtf8: true })
+    const sup = new EngineSupervisor({
+      resolveBinaryOptions: () => ({ overrideBinaryPath: bin }),
+    })
+    supervisors.push(sup)
+    const res = await sup.inspect({
+      request_id: 'utf8-split',
+      direction: 'input',
+      mode: 'server_only',
+      scope: { tenant_id: 't', user_id: 'u' },
+      segments: [{ id: 'm0', role: 'user', text: '학생 이름 김하린 확인' }],
+      require_ner: false,
+    })
+    expect(res.segments[0]?.text).toBe('학생 이름 김하린 확인')
+  })
+
+  it('refreshes model health and reloads after sidecar idle unload', async () => {
+    const bin = createMockSidecar({ idleUnloadAfterFirstLoad: true })
+    const sup = new EngineSupervisor({
+      resolveBinaryOptions: () => ({ overrideBinaryPath: bin }),
+    })
+    supervisors.push(sup)
+    const first = await sup.loadModel('/tmp/model')
+    expect(first.model_version).toContain('#1')
+    const second = await sup.loadModel('/tmp/model')
+    expect(second.model_version).toContain('#2')
+    expect(sup.snapshot().modelLoaded).toBe(true)
+  })
+
+  it('cancels and awaits an in-progress startup handshake during dispose', async () => {
+    const bin = createMockSidecar({ delayedHelloMs: 500 })
+    const sup = new EngineSupervisor({
+      resolveBinaryOptions: () => ({ overrideBinaryPath: bin }),
+    })
+    supervisors.push(sup)
+    const startPromise = sup.ensureStarted()
+    await new Promise(resolveTimer => setTimeout(resolveTimer, 40))
+    await sup.dispose()
+    await expect(startPromise).rejects.toMatchObject({ code: 'ENGINE_CANCELLED' })
+    expect(sup.snapshot().state).toBe('stopped')
+    await new Promise(resolveTimer => setTimeout(resolveTimer, 100))
+    expect(sup.snapshot().state).toBe('stopped')
+  })
+
   it('communicates with the real compiled Rust moran-privacy-engine binary when available locally', async () => {
-    const realBin = '/Users/mulkib/Desktop/repo/alias/crates/target/release/moran-privacy-engine'
+    const realBin = process.env.MORAN_PRIVACY_ENGINE_BIN
+      ?? resolve(import.meta.dirname, '../../../../../alias/crates/target/release/moran-privacy-engine')
     if (!existsSync(realBin)) return
 
     const sup = new EngineSupervisor({

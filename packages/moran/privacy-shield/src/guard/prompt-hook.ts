@@ -435,6 +435,7 @@ export async function protectPromptContent(
     return { kind: 'allow', content: input.content }
   }
 
+
   const allowRawSend = settings.preset !== 'strict'
     && settings.allowRawSendLowRisk
     && !mergedRawBlocked
@@ -621,6 +622,7 @@ export async function handlePromptTransform(
     role: 'user',
     content: request.content,
     ...(request.requestId === undefined ? {} : { requestId: request.requestId }),
+    ...(request.messageId === undefined ? {} : { messageId: request.messageId }),
     ...(request.signal === undefined ? {} : { signal: request.signal }),
   })
 }

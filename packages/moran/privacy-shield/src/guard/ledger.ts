@@ -189,9 +189,8 @@ export class InspectionLedger {
 
   /**
    * Record text explicitly approved for one-time low-risk raw transmission.
-   * When `scopeId` (`requestId` or `messageId`) is provided, the approval is bound
-   * strictly to that scope so neither subsequent prompts nor unrelated outbound messages
-   * can reuse it.
+   * When `scopeId` (`req:<requestId>` or `msg:<messageId>`) is provided, the approval
+   * is bound strictly to that scope so subsequent prompts or unrelated messages cannot reuse it.
    * @param sessionId - owning session identifier.
    * @param policyDigest - active policy digest.
    * @param text - approved low-risk raw text whose HMAC fingerprint is stored.

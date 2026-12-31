@@ -450,6 +450,32 @@ describe('ReviewComposer and FindingsText', () => {
     expect(projectReview(draft, mixed, new Set()).hasSpanMismatch).toBe(true)
   })
 
+  it('does not commit mask when Enter is pressed on a finding checkbox', async () => {
+    const resolve = renderReview()
+    const checkbox = screen.getByLabelText('review.optionalIncludeLabel entity.person')
+    checkbox.focus()
+    await act(async () => { fireEvent.keyDown(checkbox, { key: 'Enter' }) })
+    expect(resolve).not.toHaveBeenCalled()
+  })
+
+  it('matches trimmed draft commitments matching serializeDraftPrompt output', () => {
+    const padded = `  ${draft}\n`
+    const nonce = 'nonce-trim'
+    const item = review({
+      draftCheckNonce: nonce,
+      draftCheckHash: sha256Hex(`${nonce}\0${draft}`),
+    })
+    const projected = projectReview(padded, item, new Set())
+    expect(projected.hasSpanMismatch).toBe(false)
+    expect(projected.source).toBe(draft)
+
+    renderReview(item, padded)
+    expect(screen.queryByText('review.spanMismatchNotice')).toBeNull()
+    expect([...document.querySelectorAll('mark')].map(node => node.textContent)).toEqual(['Ara', '123'])
+    expect(screen.getByText<HTMLButtonElement>('review.btnAllowRaw').disabled).toBe(false)
+    expect(screen.getAllByRole<HTMLInputElement>('checkbox').every(control => !control.disabled)).toBe(true)
+  })
+
   it('disables expired submissions and stays editable after a rejected decision', async () => {
     vi.useFakeTimers()
     const resolve = renderReview()

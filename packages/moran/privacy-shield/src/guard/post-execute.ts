@@ -58,6 +58,9 @@ async function sanitizeBlocksForTool(
 
   const origMap = new Map(segments.map(s => [s.id, s.text]))
   const sanMap = new Map(response.segments.map(s => [s.id, s.text]))
+  for (const seg of segments) {
+    if (!sanMap.has(seg.id)) return { blocked: true }
+  }
   const perBlock = new Map<number, string>()
   let perBlockChanged = false
   let joinedChanged = false
@@ -82,10 +85,41 @@ async function sanitizeBlocksForTool(
     }
   }
 
-  const useJoined = origMap.has('t.joined') && joinedChanged && !perBlockChanged
-  const content = (perBlockChanged || useJoined)
+  let useJoined = origMap.has('t.joined') && joinedChanged && !perBlockChanged
+  let content = (perBlockChanged || useJoined)
     ? rewriteContentBlocks(blocks, perBlock, useJoined ? joinedSan : undefined)
     : [...blocks]
+
+  // Re-inspect reconstructed multi-block text when individual blocks changed so split PII cannot survive.
+  if (origMap.has('t.joined') && perBlockChanged) {
+    const reconstructed = content
+      .filter((block): block is Extract<ContentBlock, { type: 'text' }> => block.type === 'text')
+      .map(block => block.text)
+      .join('')
+    let verify
+    try {
+      verify = await runtime.inspectText({
+        request_id: `tool-joined-${randomUUID()}`,
+        profile: 'moran-desktop',
+        direction: 'output',
+        mode: 'server_only',
+        scope: { tenant_id: 'local', user_id: 'tool', session_id: sessionId },
+        segments: [{ id: 't.joined', role: 'tool', text: reconstructed }],
+        offset_unit: 'utf16',
+        require_ner: runtime.requireNer,
+      }, { priority: 'tool', signal })
+    } catch {
+      return { blocked: true }
+    }
+    const verifiedSeg = verify.segments.find(seg => seg.id === 't.joined')
+    if (verify.decision === 'block' || verifiedSeg === undefined) {
+      return { blocked: true }
+    }
+    if (verifiedSeg.text !== reconstructed) {
+      useJoined = true
+      content = rewriteContentBlocks(blocks, perBlock, verifiedSeg.text)
+    }
+  }
 
   for (const seg of extractInspectSegmentsFromBlocks(content, 't', 'tool')) {
     runtime.ledger.recordSanitized(sessionId, policyDigest, seg.text)

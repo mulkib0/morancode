@@ -5,7 +5,7 @@
  * @module @deepseek-ai/dsh-api-session-controller/prompt-transform
  */
 
-import type { ContentBlock, MessageSource } from '@deepseek-ai/dsh-llm'
+import type { ContentBlock, MessageId, MessageSource } from '@deepseek-ai/dsh-llm'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type { SessionRequestId } from './types.ts'
@@ -20,6 +20,8 @@ export interface PromptTransformRequest {
   readonly mode: 'queue' | 'steer' | 'edit'
   /** Caller request identifier when present (omitted for queue edits). */
   readonly requestId?: SessionRequestId
+  /** Queued message identifier when editing an existing pending message. */
+  readonly messageId?: MessageId
   /** Ordered content blocks after attachment admission (for prompts) or edit validation. */
   readonly content: readonly ContentBlock[]
   /** Optional caller cancellation signal. */

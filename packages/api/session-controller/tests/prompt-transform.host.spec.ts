@@ -169,4 +169,35 @@ describe('SessionController.registerPromptTransform', () => {
     await agent.whenIdle()
     expect(order).toEqual(['second'])
   })
+
+  it('forwards AbortSignal and messageId from SessionController.updateQueue to prompt transforms', async () => {
+    const { controller, agent } = await setup()
+    let seenMessageId: string | undefined
+    let seenSignal: AbortSignal | undefined
+    controller.registerPromptTransform((request) => {
+      seenMessageId = request.messageId
+      seenSignal = request.signal
+      return { kind: 'allow' }
+    })
+
+    const parked = createUserMessage({ content: [{ type: 'text', text: 'init' }], source: { kind: 'user' } })
+    agent.inbox.append('next-turn', parked)
+    const ac = new AbortController()
+    await expect(controller.updateQueue({
+      sessionId: agent.id,
+      itemId: parked.id,
+      action: { kind: 'edit', content: [{ type: 'text', text: 'updated' }] },
+    }, ac.signal)).resolves.toEqual({ accepted: true })
+
+    expect(seenMessageId).toBe(parked.id)
+    expect(seenSignal).toBe(ac.signal)
+
+    const aborted = new AbortController()
+    aborted.abort()
+    await expect(controller.updateQueue({
+      sessionId: agent.id,
+      itemId: parked.id,
+      action: { kind: 'edit', content: [{ type: 'text', text: 'never' }] },
+    }, aborted.signal)).rejects.toThrow()
+  })
 })
