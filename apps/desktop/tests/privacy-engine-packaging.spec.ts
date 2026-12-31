@@ -121,7 +121,9 @@ function fixture(target = mac as typeof mac | typeof win) {
   const files = entry.files.map((pin) => {
     const bytes = Buffer.from('cffaedfe00000000', 'hex')
     put(join(source, pin.filename), bytes)
-    return pin.role === 'ort' ? { ...pin, ...digest(bytes) } : pin
+    return pin.role === 'ort'
+      ? { ...pin, ...digest(bytes) }
+      : { ...pin, sha256: null, bytes: null }
   })
   const path = join(pkg, 'runtime/engine-lock.json')
   put(path, JSON.stringify({ ...lock, targets: { ...lock.targets, [key]: { ...entry, files } } }))
@@ -140,8 +142,25 @@ it('skips absent optional payloads and enforces required engine and smoke switch
   await expect(stagePrivacyEngineRuntime(root, mac, { MORAN_PRIVACY_REQUIRE_ENGINE_BIN: '1' })).rejects.toThrow('required')
 })
 
+it('pins all 3 release targets with complete SHA-256 hashes and byte sizes in runtime/engine-lock.json', () => {
+  const lock = loadEngineLock()
+  expect(lock.schema).toBe('moran-privacy-engine-lock/1')
+  expect(lock.spec_bundle_sha256).toMatch(/^[0-9a-f]{64}$/u)
+  for (const key of ['darwin-arm64', 'darwin-x64', 'win32-x64'] as const) {
+    const entry = lock.targets[key]
+    expect(entry).toBeDefined()
+    expect(entry!.archive.sha256).toMatch(/^[0-9a-f]{64}$/u)
+    expect(entry!.archive.bytes).toBeGreaterThan(0)
+    for (const file of entry!.files) {
+      expect(file.sha256).toMatch(/^[0-9a-f]{64}$/u)
+      expect(file.bytes).toBeGreaterThan(0)
+    }
+  }
+})
+
 it('signs both macOS files with the same identity and no entitlements, then seals only the materialized lock', async () => {
   vi.stubEnv('MORAN_PRIVACY_ENGINE_BIN', '')
+  const repoEngineShaBefore = loadEngineLock().targets['darwin-arm64']!.files[0]!.sha256
   const { root, source, pkg, stage, bin } = fixture()
   const identity = { signingIdentity: 'Example (TEAMID1234)', teamId: 'TEAMID1234' }
   const staged = await stage()
@@ -159,7 +178,8 @@ it('signs both macOS files with the same identity and no entitlements, then seal
   const resolved = resolveEngineBinary({ ...mac, packageRoot: pkg, engineLock })
   await expect(verifyResolvedEngineBinary(resolved, undefined, { strictPins: true })).resolves.toBeUndefined()
   expect(readFileSync(join(source, engine))).toEqual(Buffer.from('cffaedfe00000000', 'hex'))
-  expect(loadEngineLock().targets['darwin-arm64']!.files[0]!.sha256).toBeNull()
+  expect(loadEngineLock().targets['darwin-arm64']!.files[0]!.sha256).toBe(repoEngineShaBefore)
+  expect(engineLock.targets['darwin-arm64']!.files[0]!.sha256).not.toBe(repoEngineShaBefore)
 })
 
 it('checks ORT before signing and preserves the Windows lock on vendor tampering', async () => {
@@ -309,7 +329,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
   await expect(run(spec, '[REDACTED_RRN] 990101-1234567')).rejects.toThrow('inspect')
 })
 
-const realEngine = '/Users/mulkib/Desktop/repo/alias/crates/target/release/moran-privacy-engine'
+const realEngine = process.env.MORAN_PRIVACY_ENGINE_BIN || '/Users/mulkib/Desktop/repo/alias/crates/target/release/moran-privacy-engine'
 it.skipIf(!existsSync(realEngine))('checks the real engine with an archived lock and unpacked executable', async () => {
   const { root, bin } = fixture()
   mkdirSync(bin, { recursive: true })

@@ -36,9 +36,9 @@ import { createSessionTestController } from '../../../api/session-controller/tes
 import type { FileUploadReceiptId, StagedAttachment } from '@deepseek-ai/dsh-client-file-upload/types'
 import { loadModelLock } from '../src/model/verification.ts'
 
-const REAL_BIN = '/Users/mulkib/Desktop/repo/alias/crates/target/release/moran-privacy-engine'
-const REAL_ORT = '/Users/mulkib/Desktop/repo/alias/apps/pii-worker/.venv/lib/python3.12/site-packages/onnxruntime/capi/libonnxruntime.1.31.1.dylib'
-const REAL_MODEL_DIR = '/Users/mulkib/Desktop/repo/alias/apps/pii-worker/models/kestrel-edu-ner-v1.2-int8'
+const REAL_BIN = process.env.MORAN_PRIVACY_ENGINE_BIN || '/Users/mulkib/Desktop/repo/alias/crates/target/release/moran-privacy-engine'
+const REAL_ORT = process.env.MORAN_PRIVACY_ORT_DYLIB || '/Users/mulkib/Desktop/repo/alias/apps/pii-worker/.venv/lib/python3.12/site-packages/onnxruntime/capi/libonnxruntime.1.31.1.dylib'
+const REAL_MODEL_DIR = process.env.MORAN_PRIVACY_MODEL_DIR || '/Users/mulkib/Desktop/repo/alias/apps/pii-worker/models/kestrel-edu-ner-v1.2-int8'
 
 const tempDirs: string[] = []
 const activeCleanups: (() => Promise<void>)[] = []
