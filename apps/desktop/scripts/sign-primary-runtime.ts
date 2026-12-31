@@ -11,6 +11,7 @@ import { failPackagingRun, recordPackagingEvent } from './packaging-run.mjs'
 import { resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
 import { smokePrimaryRuntime } from './prepare-primary-runtime.ts'
 import { verifyDesktopRuntime, writeDesktopRuntimeAsync, type DesktopRuntimeDescriptor } from '../src/runtime-tree.ts'
+import { sealPrivacyEngineRuntimeAfterSign } from './privacy-engine-packaging.ts'
 import { smokePreparedRuntime } from './smoke-prepared-runtime.ts'
 
 /**
@@ -38,6 +39,7 @@ export async function signWindowsDesktopRuntime(root: string, version: string,
   options: WindowsCodeSigningOptions & { smoke: (descriptor: DesktopRuntimeDescriptor) => Promise<void> }): Promise<void> {
   const descriptor = await verifyDesktopRuntime(root, version)
   await signWindowsCode(root, options)
+  await sealPrivacyEngineRuntimeAfterSign(root, { platform: 'win32', arch: 'x64' })
   await writeDesktopRuntimeAsync(root, descriptor.release, descriptor.sharedPackages.map(entry => entry.name))
   const signed = await verifyDesktopRuntime(root, version)
   await options.smoke(signed)

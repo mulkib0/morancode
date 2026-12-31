@@ -165,3 +165,14 @@ it.each([
     expect(omitted === undefined).toBe(candidate === engine)
   }
 })
+
+it('keeps only target Privacy Shield binaries without debug symbols', () => {
+  const exclusion = (entry: string) => desktopRuntimeFileExclusion(
+    `outer/node_modules/@morancode/privacy-shield/bin/${entry}`, windows, 'win32-x64')
+  expect(exclusion('darwin-arm64')).toBe('privacy-shield other platform')
+  expect(exclusion('darwin-x64/moran-privacy-engine')).toBe('privacy-shield other platform')
+  expect(exclusion('win32-x64/moran-privacy-engine.pdb')).toBe('privacy-shield debug symbols')
+  expect(exclusion('win32-x64/engine.dSYM/Contents/Info.plist')).toBe('privacy-shield debug symbols')
+  expect(exclusion('win32-x64/moran-privacy-engine.exe')).toBeUndefined()
+  expect(exclusion('win32-x64/onnxruntime.dll')).toBeUndefined()
+})

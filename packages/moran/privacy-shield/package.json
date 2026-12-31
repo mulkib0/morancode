@@ -101,6 +101,7 @@
     "react-dom": "^18.2.0"
   },
   "files": [
+    "bin",
     "icon.svg",
     "locale/*.json",
     "cordis.patch.yml",

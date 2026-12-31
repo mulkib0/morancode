@@ -23,17 +23,18 @@ let cachedEngineLock: PrivacyEngineLock | undefined
 
 /**
  * Load the app-bundled `runtime/engine-lock.json` lock file.
+ * @param packageRoot - Read this materialized package without using the process cache.
  * @returns parsed {@link PrivacyEngineLock}.
  */
-export function loadEngineLock(): PrivacyEngineLock {
-  if (cachedEngineLock !== undefined) return cachedEngineLock
-  const lockPath = join(packageRootDir(), 'runtime', 'engine-lock.json')
+export function loadEngineLock(packageRoot?: string): PrivacyEngineLock {
+  if (packageRoot === undefined && cachedEngineLock !== undefined) return cachedEngineLock
+  const lockPath = join(packageRoot ?? packageRootDir(), 'runtime', 'engine-lock.json')
   const parsed: unknown = JSON.parse(readFileSync(lockPath, 'utf8'))
   if (typeof parsed !== 'object' || parsed === null || !('schema' in parsed) || parsed.schema !== 'moran-privacy-engine-lock/1') {
     throw new PrivacyShieldError('ENGINE_SPEC_MISMATCH', 'Invalid engine-lock.json schema')
   }
   const raw = parsed as PrivacyEngineLock
-  cachedEngineLock = raw
+  if (packageRoot === undefined) cachedEngineLock = raw
   return raw
 }
 
@@ -50,6 +51,15 @@ export function currentPlatformTarget(
   const key = `${platform}-${arch}`
   if (key === 'darwin-arm64' || key === 'darwin-x64' || key === 'win32-x64') return key
   return undefined
+}
+
+/**
+ * Convert an Electron archive path to its physical executable path.
+ * @param path - Absolute path under the installed application.
+ * @returns The unpacked path, or the original path outside app.asar.
+ */
+export function toUnpackedAsarPath(path: string): string {
+  return path.replace(/([\\/])app\.asar(?=[\\/])/u, '$1app.asar.unpacked')
 }
 
 /** Resolved executable and ONNX Runtime library locations. */
@@ -166,9 +176,17 @@ export function resolveEngineBinary(options: ResolveEngineBinaryOptions = {}): R
 
   if (target !== undefined && expectedEngine !== undefined) {
     const root = options.packageRoot ?? packageRootDir()
-    const bundledBin = join(root, 'bin', target, expectedEngine.filename)
-    if (existsSync(bundledBin)) {
-      const ortPath = resolveOrt(bundledBin)
+    const local = join(root, 'bin', target, expectedEngine.filename)
+    const resources = 'resourcesPath' in process ? process.resourcesPath : undefined
+    const candidates = [toUnpackedAsarPath(local)]
+    if (typeof resources === 'string' && resources !== '') {
+      candidates.push(join(resources, 'app.asar.unpacked', 'dsh', 'node_modules', '@morancode',
+        'privacy-shield', 'bin', target, expectedEngine.filename))
+    }
+    candidates.push(local)
+    const bundledBin = candidates.find(candidate => existsSync(candidate))
+    if (bundledBin !== undefined) {
+      const ortPath = findOrtBeside(toUnpackedAsarPath(bundledBin), expectedOrt?.filename)
       return {
         available: true,
         source: 'bundled',
@@ -189,20 +207,21 @@ export function resolveEngineBinary(options: ResolveEngineBinaryOptions = {}): R
 async function verifyPinnedBinaryFile(
   filePath: string,
   pin: PrivacyEngineLockFile,
+  strictPins: boolean,
   signal?: AbortSignal,
 ): Promise<void> {
   const info = await lstat(filePath)
   if (info.isSymbolicLink() || !info.isFile()) {
     throw new PrivacyShieldError('ENGINE_SPEC_MISMATCH', `엔진 런타임 파일이 일반 파일이 아닙니다: ${pin.filename}`)
   }
+  if (strictPins && (pin.bytes === null || pin.sha256 === null)) {
+    throw new PrivacyShieldError('ENGINE_SPEC_MISMATCH', `엔진 런타임 검증값 누락: ${pin.filename}`)
+  }
   if (pin.bytes !== null && info.size !== pin.bytes) {
     throw new PrivacyShieldError('ENGINE_SPEC_MISMATCH', `엔진 런타임 크기 불일치: ${pin.filename}`)
   }
-  if (pin.sha256 !== null) {
-    const actual = await sha256File(filePath, signal)
-    if (actual !== pin.sha256) {
-      throw new PrivacyShieldError('ENGINE_SPEC_MISMATCH', `엔진 런타임 SHA-256 불일치: ${pin.filename}`)
-    }
+  if (pin.sha256 !== null && await sha256File(filePath, signal) !== pin.sha256) {
+    throw new PrivacyShieldError('ENGINE_SPEC_MISMATCH', `엔진 런타임 SHA-256 불일치: ${pin.filename}`)
   }
 }
 
@@ -211,15 +230,17 @@ async function verifyPinnedBinaryFile(
  * Manual and dev-env overrides skip lock-pin verification on the engine executable while still checking file presence.
  * @param resolved - resolved binary descriptor.
  * @param signal - optional cancellation signal.
+ * @param options - Reject unresolved development pins when strictPins is true.
  */
 export async function verifyResolvedEngineBinary(
   resolved: ResolvedEngineBinary,
   signal?: AbortSignal,
+  options: { strictPins?: boolean } = {},
 ): Promise<void> {
   if (!resolved.available || resolved.binaryPath === undefined) {
     throw new PrivacyShieldError('ENGINE_UNAVAILABLE', 'moran-privacy-engine 바이너리를 찾을 수 없습니다.')
   }
-  if (resolved.source !== 'bundled' || resolved.targetLock === undefined) {
+  if (resolved.source !== 'bundled') {
     const info = await lstat(resolved.binaryPath)
     if (!info.isFile()) {
       throw new PrivacyShieldError('ENGINE_UNAVAILABLE', '지정된 엔진 경로가 실행 파일이 아닙니다.')
@@ -228,12 +249,15 @@ export async function verifyResolvedEngineBinary(
   }
 
   const binDir = dirname(resolved.binaryPath)
+  if (!resolved.targetLock?.files.some(pin => pin.role === 'engine' && join(binDir, pin.filename) === resolved.binaryPath)) {
+    throw new PrivacyShieldError('ENGINE_SPEC_MISMATCH', '번들된 엔진의 검증 정보가 없습니다.')
+  }
   for (const pin of resolved.targetLock.files) {
     signal?.throwIfAborted()
     const filePath = join(binDir, pin.filename)
     if (!existsSync(filePath)) {
       throw new PrivacyShieldError('ENGINE_UNAVAILABLE', `번들된 런타임 파일이 누락되었습니다: ${pin.filename}`)
     }
-    await verifyPinnedBinaryFile(filePath, pin, signal)
+    await verifyPinnedBinaryFile(filePath, pin, options.strictPins === true, signal)
   }
 }

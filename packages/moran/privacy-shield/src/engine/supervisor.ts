@@ -490,7 +490,9 @@ export class EngineSupervisor {
       ...this.resolveBinaryOptions(),
       engineLock: this.engineLock,
     })
-    await verifyResolvedEngineBinary(resolved, signal)
+    const strictPins = resolved.source === 'bundled' && process.versions.electron !== undefined
+      && resolved.binaryPath?.includes('app.asar.unpacked') === true
+    await verifyResolvedEngineBinary(resolved, signal, { strictPins })
     const binaryPath = resolved.binaryPath
     if (binaryPath === undefined) {
       throw new PrivacyShieldError('ENGINE_UNAVAILABLE', 'moran-privacy-engine 바이너리를 찾을 수 없습니다.')

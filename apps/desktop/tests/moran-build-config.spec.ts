@@ -200,3 +200,19 @@ describe('MoRan 패키지 찾기', () => {
     }
   })
 })
+
+it.each(['darwin', 'win32'] as const)('unpacks the %s privacy sidecar without adding a model by default', (platform) => {
+  const config = unsignedConfig(platform)
+  const key = platform === 'darwin' ? 'darwin-arm64' : 'win32-x64'
+  expect(config.asarUnpack).toEqual(expect.arrayContaining([
+    '**/moran-privacy-engine', '**/moran-privacy-engine.exe', `**/node_modules/@morancode/privacy-shield/bin/${key}/**/*`,
+  ]))
+  expect(config.extraResources.some(entry => entry.to.startsWith('models/'))).toBe(false)
+  const env = {
+    DSH_DESKTOP_APP_ID: MORAN_APP_ID, DSH_DESKTOP_UNSIGNED: '1', MORAN_PRIVACY_BUNDLE_MODEL: '0',
+    MORAN_PRIVACY_BUNDLED_MODEL_DIR: join(tmpdir(), 'missing-privacy-model'),
+  }
+  const arch = platform === 'darwin' ? 'arm64' : 'x64'
+  expect(createElectronBuilderConfig(env, platform, arch).extraResources).toEqual(config.extraResources)
+  expect(() => createElectronBuilderConfig({ ...env, MORAN_PRIVACY_BUNDLE_MODEL: '1' }, platform, arch)).toThrow('missing-privacy-model')
+})

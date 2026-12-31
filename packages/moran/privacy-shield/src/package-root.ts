@@ -29,7 +29,7 @@ export function packageRootDir(): string {
         // Ignore unreadable package.json while walking upward.
       }
     }
-    if (existsSync(join(current, 'runtime', 'model-lock.json'))) {
+    if (existsSync(join(current, 'runtime', 'model-lock.json')) || existsSync(join(current, 'runtime', 'engine-lock.json'))) {
       cachedRoot = current
       return current
     }
