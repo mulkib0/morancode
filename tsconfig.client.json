@@ -184,6 +184,7 @@
     { "path": "./packages/moran/hwp/tsconfig.client.json" },
     { "path": "./packages/moran/interview/tsconfig.client.json" },
     { "path": "./packages/moran/literacy/tsconfig.client.json" },
+    { "path": "./packages/moran/privacy-shield/tsconfig.client.json" },
     { "path": "./packages/moran/world/tsconfig.client.json" },
     { "path": "./packages/moran/world-greenhouse" }
   ]

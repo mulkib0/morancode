@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Bouclier de confidentialité",
+    "description": "Analyse et masque localement les données personnelles des élèves et les secrets avec le moteur Rust et Kestrel Edu NER avant tout envoi vers une IA externe."
+  }
+}

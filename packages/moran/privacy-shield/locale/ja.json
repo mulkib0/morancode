@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "プライバシー保護 (Privacy Shield)",
+    "description": "ローカルの Rust エンジンと Kestrel 教育向け NER モデルで、外部 AI 送信前に生徒の個人情報やシークレットを検査・マスクします。"
+  }
+}

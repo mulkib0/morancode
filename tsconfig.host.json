@@ -614,6 +614,7 @@
     { "path": "./packages/moran/literacy/tsconfig.host.json" },
     { "path": "./packages/moran/literacy-local" },
     { "path": "./packages/moran/literacy-moran-school" },
+    { "path": "./packages/moran/privacy-shield/tsconfig.host.json" },
     { "path": "./packages/moran/world/tsconfig.host.json" }
   ]
 }

@@ -39,6 +39,7 @@ export const HIDDEN_BUNDLES: ReadonlySet<string> = new Set([
 export const EXTENSION_BUNDLES: readonly string[] = [
   '@morancode/hwp',
   '@morancode/interview',
+  '@morancode/privacy-shield',
   '@deepseek-ai/dsh-experimental-voice-input-bundle',
   '@deepseek-ai/dsh-experimental-plugin-market-bundle',
   '@deepseek-ai/dsh-experimental-auto-review',
@@ -79,4 +80,5 @@ export const EXPERIMENTAL_BUNDLES: ReadonlySet<string> = new Set([
   '@deepseek-ai/dsh-experimental-plugin-market-bundle',
   '@deepseek-ai/dsh-experimental-liveshare',
   '@deepseek-ai/dsh-deepseek-chat-import',
+  '@morancode/privacy-shield',
 ])

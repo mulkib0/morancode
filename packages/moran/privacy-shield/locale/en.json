@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Privacy Shield",
+    "description": "Inspect and mask student personal information and secrets locally with the Rust privacy engine and Kestrel Edu NER before external AI transmission."
+  }
+}

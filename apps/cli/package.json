@@ -107,6 +107,7 @@
     "@morancode/literacy": "workspace:*",
     "@morancode/literacy-local": "workspace:*",
     "@morancode/literacy-moran-school": "workspace:*",
+    "@morancode/privacy-shield": "workspace:*",
     "@morancode/world": "workspace:*",
     "@morancode/world-greenhouse": "workspace:*",
     "commander": "^15.0.0",

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Escudo de Privacidade",
+    "description": "Inspeciona e mascara localmente dados pessoais de estudantes e segredos com o motor Rust e Kestrel Edu NER antes do envio para IA externa."
+  }
+}

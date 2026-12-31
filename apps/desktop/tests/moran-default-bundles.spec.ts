@@ -21,6 +21,7 @@ const INSTALL_ANCHOR = fileURLToPath(new URL('../../cli/package.json', import.me
 const MORAN_PATCH = fileURLToPath(new URL('../../../packages/moran/desktop-models/moran.patch.yml', import.meta.url))
 const INTERVIEW = '@morancode/interview'
 const HWP = '@morancode/hwp'
+const PRIVACY_SHIELD = '@morancode/privacy-shield'
 const DEFAULT_BUNDLES = [INTERVIEW, HWP]
 
 interface ProfileJson {
@@ -205,5 +206,42 @@ describe('MoRanCode default optional bundles', () => {
 
     const missingRoot = temporaryRoot()
     expect(ensureMoranDefaultBundles(missingRoot)).toBe(false)
+  })
+
+  it('keeps @morancode/privacy-shield disabled by default until Gate 5 opt-in', async () => {
+    expect(MORAN_DEFAULT_OPTIONAL_BUNDLES).not.toContain(PRIVACY_SHIELD)
+
+    const { manager } = setupManager()
+    await manager.applyRelease()
+
+    const manifest = readManifest(manager.paths.profile)
+    expect(manifest.dsh?.profile?.bundles).not.toContain(PRIVACY_SHIELD)
+    expect(manifest.moran?.defaultBundlesApplied).not.toContain(PRIVACY_SHIELD)
+
+    // When a user explicitly enables @morancode/privacy-shield, the profile composes cleanly without warnings.
+    const optedIn = {
+      ...manifest,
+      dsh: {
+        ...manifest.dsh,
+        profile: {
+          ...manifest.dsh?.profile,
+          bundles: [...(manifest.dsh?.profile?.bundles ?? []), PRIVACY_SHIELD],
+        },
+      },
+    }
+    writeFileSync(join(manager.paths.profile, 'package.json'), `${JSON.stringify(optedIn, undefined, 2)}\n`)
+    const profile = loadProfileDirectory('morancode', manager.paths.profile, INSTALL_ANCHOR)
+    expect(profile.skippedBundles).toEqual([])
+    const moranPatches = loadOverlayPatches('morancode', MORAN_PATCH)
+    const warnings: string[] = []
+    const rows = composeEntries([
+      ...profile.layers.map(layer => layer.patches),
+      profile.patches,
+      moranPatches,
+    ], message => warnings.push(message))
+    expect(warnings).toEqual([])
+    expect(rows.filter(row => row.id === 'moran-privacy-shield')).toEqual([
+      { id: 'moran-privacy-shield', name: PRIVACY_SHIELD },
+    ])
   })
 })

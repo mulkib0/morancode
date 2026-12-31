@@ -70,6 +70,7 @@ export const OPTIONAL_BUNDLES: readonly string[] = [
   '@deepseek-ai/dsh-deepseek-chat-import',
   '@morancode/hwp',
   '@morancode/interview',
+  '@morancode/privacy-shield',
 ]
 
 /** Public MoRanCode release members available through the ordinary on-demand bundle installer. */
