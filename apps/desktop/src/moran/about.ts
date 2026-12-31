@@ -13,7 +13,7 @@ import { moranDisplayVersion } from './version.ts'
 export const MORAN_NOTICE_FILES = ['LICENSE', 'THIRD_PARTY_NOTICES.md'] as const
 
 /** About 패널에 쓰는 제품 이름. */
-export const MORAN_APPLICATION_NAME = 'MoRanCode Desktop'
+export const MORAN_APPLICATION_NAME = 'MoRanCode'
 
 /**
  * 고지 파일이 있는 곳. 패키징 앱은 `resourcesPath`, 개발 실행은 저장소 루트(`apps/desktop`의 두 단계 위)다.

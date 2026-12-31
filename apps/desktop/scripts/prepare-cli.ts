@@ -9,7 +9,7 @@ import { MORAN_COMMAND_NAME } from './moran-app.mjs'
  * @param destination - Physical runtime/cli directory prepared for the application.
  * @param platform - Target Desktop operating system.
  * @param launcher - MoRan: launcher name under `cli/` and in `bin/`; defaults to `morancode`,
- *   whose launcher starts the MoRanCode Desktop executable.
+ *   whose launcher starts the MoRanCode executable.
  */
 export function prepareDesktopCli(destination: string, platform: 'darwin' | 'win32', launcher: string = MORAN_COMMAND_NAME): void {
   // MoRan: the launcher name is a parameter so the packaged command directory holds only `morancode`.

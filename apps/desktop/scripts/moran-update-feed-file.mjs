@@ -1,5 +1,5 @@
 /**
- * MoRanCode Desktop Windows 판의 자동 업데이트 피드 파일을 만든다. 서명한 설치 파일로만 낸다:
+ * MoRanCode Windows 판의 자동 업데이트 피드 파일을 만든다. 서명한 설치 파일로만 낸다:
  * 피드를 싣는 설치본은 서명된 판뿐이고, 업데이터가 게시자 서명을 확인하므로 서명 없는 설치 파일은 받아도 설치되지 않는다.
  *
  * 설치본은 `https://dl.moran.school/releases/desktop/feeds/win-x64/<채널>.yml`을 읽어 새 버전을 알고(`moran-update-feed.mjs`),
@@ -8,12 +8,12 @@
  *
  * 출력 폴더는 R2 버킷(`morancode-dl` = `dl.moran.school`)의 키와 같은 모양이다:
  *
- * - `releases/desktop/v<버전>/morancode-desktop-<버전>-win-x64.exe.blockmap`: 차분 내려받기용 블록 지도. 설치 파일 옆에 둔다.
+ * - `releases/desktop/v<버전>/morancode-<버전>-win-x64.exe.blockmap`: 차분 내려받기용 블록 지도. 설치 파일 옆에 둔다.
  *   업데이터는 새 판과 지금 판의 블록 지도를 견줘 달라진 블록만 받고, 어느 한쪽이 없으면 설치 파일을 통째로 받는다.
  * - `releases/desktop/feeds/win-x64/stable.yml`, `nightly.yml`: 채널 파일. 판을 한 줄기로만 내므로 두 채널에 같은 내용을 낸다
  *   (설정의 "업데이트 채널"을 어느 쪽으로 두어도 같은 판을 받는다).
  *
- * 올리는 순서: 설치 파일(`v<버전>/morancode-desktop-<버전>-win-x64.exe`) → 블록 지도 → 채널 파일(맨 끝).
+ * 올리는 순서: 설치 파일(`v<버전>/morancode-<버전>-win-x64.exe`) → 블록 지도 → 채널 파일(맨 끝).
  * 채널 파일이 올라간 때부터 설치본이 새 버전을 알리므로, 설치 파일이 그 주소에서 받아지는 것을 확인한 뒤에 올린다.
  * 채널 파일은 짧은 Cache-Control(`public, max-age=60`)로, 블록 지도는 설치 파일과 같이 `immutable`로 올린다.
  *
@@ -46,7 +46,7 @@ function assertVersion(version) {
 
 /**
  * @param {string} version - 앱 버전.
- * @returns {string} 공개 설치 파일 이름(`morancode-desktop-<버전>-win-x64.exe`).
+ * @returns {string} 공개 설치 파일 이름(`morancode-<버전>-win-x64.exe`).
  */
 export function moranWindowsInstallerName(version) {
   assertVersion(version)

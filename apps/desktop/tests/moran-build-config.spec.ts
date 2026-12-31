@@ -25,7 +25,7 @@ function unsignedConfig(platform: 'darwin' | 'win32') {
   }, platform, platform === 'darwin' ? 'arm64' : 'x64')
 }
 
-describe('MoRanCode Desktop 빌더 설정', () => {
+describe('MoRanCode 빌더 설정', () => {
   it('dsh 버전은 그대로 두고 앱 버전만 extraMetadata로 넣는다', () => {
     expect(desktopManifest.version).toBe(rootManifest.version)
     expect(MORAN_APP_VERSION).not.toBe(desktopManifest.version)
@@ -40,10 +40,10 @@ describe('MoRanCode Desktop 빌더 설정', () => {
     expect(JSON.stringify(config)).not.toContain('deepseek.com')
   })
 
-  it('제품 이름·스킴·발행자·산출물 이름이 MoRanCode Desktop이다', () => {
+  it('제품 이름·스킴·발행자·산출물 이름이 MoRanCode다', () => {
     const config = unsignedConfig('darwin')
     expect(config.protocols).toEqual([{ name: MORAN_PRODUCT_NAME, schemes: ['morancode'] }])
-    expect(config.artifactName.startsWith('morancode-desktop-${version}-${os}-${arch}')).toBe(true)
+    expect(config.artifactName.startsWith('morancode-${version}-${os}-${arch}')).toBe(true)
     const packager = new Packager({ projectDir: tmpdir() })
     const metadata: unknown = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
     Object.defineProperties(packager, {
@@ -54,13 +54,13 @@ describe('MoRanCode Desktop 빌더 설정', () => {
     expect(appInfo.productName).toBe(MORAN_PRODUCT_NAME)
     expect(appInfo.companyName).toBe('MoRan')
     // 설치기·제거기 FileDescription과 바로가기 설명은 병합된 manifest의 description이다(apps/desktop/package.json 값이 아니다).
-    expect(MORAN_DESCRIPTION).toBe('MoRanCode Desktop')
+    expect(MORAN_DESCRIPTION).toBe('MoRanCode')
     expect(config.extraMetadata.description).toBe(MORAN_DESCRIPTION)
     expect(new AppInfo(Object.defineProperties(new Packager({ projectDir: tmpdir() }), {
       config: { value: config }, metadata: { value: { ...metadata as object, ...config.extraMetadata } },
     }), undefined).description).toBe(MORAN_DESCRIPTION)
     expect(appInfo.copyright).toBe(`Copyright © ${String(new Date().getFullYear())} MoRan`)
-    expect(moranArtifactName(MORAN_APP_VERSION, 'mac-arm64', '-unsigned', 'dmg')).toBe(`morancode-desktop-${MORAN_APP_VERSION}-mac-arm64-unsigned.dmg`)
+    expect(moranArtifactName(MORAN_APP_VERSION, 'mac-arm64', '-unsigned', 'dmg')).toBe(`morancode-${MORAN_APP_VERSION}-mac-arm64-unsigned.dmg`)
   })
 
   it('고지 두 파일을 resourcesPath 바로 아래에 싣고 macOS 번들 언어에 ko가 있다', () => {
@@ -145,9 +145,27 @@ describe('MoRanCode Desktop 빌더 설정', () => {
     expect(keepDataGuard).toBeGreaterThan(updatedGuard)
     expect(protocolCall).toBeGreaterThan(keepDataGuard)
   })
+
+  it('Windows 설치·제거 스크립트가 이전 <=1.0.150 설치본(MoRanCode Desktop) 업데이트·정리 호환을 지킨다', () => {
+    const pathScript = readFileSync(new URL('../installer/path.nsh', import.meta.url), 'utf8')
+    expect(pathScript).toContain('!if "${APP_EXECUTABLE_FILENAME}" == "MoRanCode.exe"')
+    expect(pathScript).toContain('$INSTDIR\\MoRanCode Desktop.exe')
+
+    const installerScript = readFileSync(new URL('../scripts/installer.nsh', import.meta.url), 'utf8')
+    expect(installerScript).toContain('!insertmacro InstallerCheckExecutableRunning "$INSTDIR\\MoRanCode Desktop.exe"')
+    expect(installerScript).toContain('WinShell::UninstShortcut "$oldStartMenuLink"')
+    expect(installerScript).toContain('WinShell::UninstShortcut "$oldDesktopLink"')
+
+    const uninstallScript = readFileSync(new URL('../installer/uninstall.nsh', import.meta.url), 'utf8')
+    expect(uninstallScript).toContain('!if "${PRODUCT_FILENAME}" == "MoRanCode"')
+    expect(uninstallScript).toContain('StrCpy $UnTarget "$APPDATA\\MoRanCode Desktop"')
+    expect(uninstallScript).toContain('StrCpy $UnTarget "$APPDATA\\morancode-desktop"')
+    expect(uninstallScript).toContain('StrCpy $UnTarget "$LOCALAPPDATA\\morancode-desktop-updater"')
+    expect(uninstallScript).toContain('!insertmacro un.DeleteProtocolIfMatches "MoRanCode Desktop.exe"')
+  })
 })
 
-describe('MoRanCode Desktop 패키징 환경', () => {
+describe('MoRanCode 패키징 환경', () => {
   it('로컬 unsigned macOS 환경이 MoRan 번들 id를 쓴다', () => {
     expect(localMacOSPackageEnvironment({}).DSH_DESKTOP_APP_ID).toBe(MORAN_APP_ID)
   })

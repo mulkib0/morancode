@@ -1,5 +1,5 @@
 /**
- * MoRanCode Desktop 포크의 식별 정보와 앱 버전.
+ * MoRanCode 포크의 식별 정보와 앱 버전.
  *
  * 패키징 스크립트와 빌더 설정은 제품 이름, appId, 스킴, 산출물 이름, 앱 버전을 모두 여기서 읽는다.
  * 앱 버전은 dsh 패키지 버전(`apps/desktop/package.json`, 루트 `package.json`)과 따로 간다: dsh 쪽 검사는
@@ -21,7 +21,7 @@ export { moranDisplayVersion }
 export const MORAN_DISPLAY_VERSION = moranDisplayVersion(MORAN_APP_VERSION)
 
 /** .app·.exe 이름, NSIS 표시 이름, 바로가기 이름의 바탕. */
-export const MORAN_PRODUCT_NAME = 'MoRanCode Desktop'
+export const MORAN_PRODUCT_NAME = 'MoRanCode'
 
 /**
  * 패키징된 `package.json`의 `description`. Windows 설치기·제거기의 FileDescription, 바로가기 설명, 제거 항목의 Comments에 실린다.
@@ -48,10 +48,10 @@ export const MORAN_PUBLISHER = 'MoRan'
  * 패키징된 `package.json`의 `name`. Electron은 이 값으로 userData·로그 폴더를 정하므로
  * 공식 앱의 `@deepseek-ai/dsh-desktop` 폴더와 겹치지 않는다.
  */
-export const MORAN_PACKAGE_NAME = 'morancode-desktop'
+export const MORAN_PACKAGE_NAME = 'morancode'
 
-/** 산출물 파일 이름의 앞부분: `morancode-desktop-<version>-<os>-<arch>`. */
-export const MORAN_ARTIFACT_PREFIX = 'morancode-desktop'
+/** 산출물 파일 이름의 앞부분: `morancode-<version>-<os>-<arch>`. */
+export const MORAN_ARTIFACT_PREFIX = 'morancode'
 
 /** macOS `NSMicrophoneUsageDescription`. */
 export const MORAN_MICROPHONE_USAGE = `${MORAN_PRODUCT_NAME} uses your microphone to transcribe speech into message drafts.`
@@ -71,7 +71,7 @@ export const MORAN_WINDOWS_EXECUTABLE = `${MORAN_PRODUCT_NAME}.exe`
  * @param {string} target - `mac-arm64`처럼 운영체제와 아키텍처를 이은 이름.
  * @param {string} suffix - unsigned 표시처럼 산출물 종류가 붙이는 꼬리(`-unsigned` 또는 빈 문자열).
  * @param {string} extension - 확장자(점 없이).
- * @returns {string} `morancode-desktop-<version>-<target><suffix>.<extension>`.
+ * @returns {string} `morancode-<version>-<target><suffix>.<extension>`.
  */
 export function moranArtifactName(version, target, suffix, extension) {
   return `${MORAN_ARTIFACT_PREFIX}-${version}-${target}${suffix}.${extension}`

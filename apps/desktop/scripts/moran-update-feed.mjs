@@ -1,5 +1,5 @@
 /**
- * MoRanCode Desktop의 자동 업데이트 피드 주소(패키징 때 한 번 정한다).
+ * MoRanCode의 자동 업데이트 피드 주소(패키징 때 한 번 정한다).
  *
  * 빌드에 피드가 정해지면 electron-builder가 그 주소를 `app-update.yml`에 적어 싣고, 설치본은 그 파일이 있을 때만
  * 스스로 업데이트를 내려받아 설치한다(`src/moran/auto-update.ts`). 피드가 없는 설치본은 새 버전 알림만 띄운다.

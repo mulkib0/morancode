@@ -1,6 +1,6 @@
 /**
  * One-command helper for configuring, inspecting, checking, and running
- * the MoRanCode Desktop Windows x64 SSL.com eSigner CodeSignTool workflow.
+ * the MoRanCode Windows x64 SSL.com eSigner CodeSignTool workflow.
  *
  * Intentionally has no shebang and no executable mode to satisfy repository
  * entrypoint checks; invoke via `pnpm run sign:win*` or `node scripts/...`.

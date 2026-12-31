@@ -13,7 +13,7 @@ import {
   MORAN_UPDATE_FEED_CHANNELS, moranWindowsFeedDocument, moranWindowsFeedKey, moranWindowsInstallerKey, writeMoranWindowsUpdateFeed,
 } from '../scripts/moran-update-feed-file.mjs'
 
-const INSTALLER = Buffer.from('MoRanCode Desktop installer fixture')
+const INSTALLER = Buffer.from('MoRanCode installer fixture')
 const SHA512 = createHash('sha512').update(INSTALLER).digest('base64')
 const blockmap = (sizes: number[]): Buffer => gzipSync(JSON.stringify({ version: '2', files: [{ name: 'file', offset: 0, checksums: sizes.map(() => 'x'), sizes }] }))
 
@@ -22,7 +22,7 @@ let installer: string
 let map: string
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'moran-feed-'))
-  installer = join(directory, 'morancode-desktop-1.0.200-win-x64.exe')
+  installer = join(directory, 'morancode-1.0.200-win-x64.exe')
   map = `${installer}.blockmap`
   await writeFile(installer, INSTALLER)
   await writeFile(map, blockmap([20, INSTALLER.length - 20]))
@@ -35,7 +35,7 @@ describe('피드 파일의 자리', () => {
     for (const channel of MORAN_UPDATE_FEED_CHANNELS) {
       expect(`https://dl.moran.school/${moranWindowsFeedKey(channel)}`).toBe(`${packaged!.publicUrl}${channel}.yml`)
     }
-    expect(moranWindowsInstallerKey('1.0.200')).toBe('releases/desktop/v1.0.200/morancode-desktop-1.0.200-win-x64.exe')
+    expect(moranWindowsInstallerKey('1.0.200')).toBe('releases/desktop/v1.0.200/morancode-1.0.200-win-x64.exe')
   })
 
   it('semver가 아닌 버전과 모르는 채널은 거절한다', () => {
@@ -50,13 +50,13 @@ describe('피드 만들기', () => {
     const out = join(directory, 'out')
     const feed = await writeMoranWindowsUpdateFeed({ installer, blockmap: map, out, version: '1.0.200', releaseDate: new Date('2026-12-15T00:00:00Z') })
     expect(feed).toMatchObject({ version: '1.0.200', size: INSTALLER.length, sha512: SHA512,
-      installerKey: 'releases/desktop/v1.0.200/morancode-desktop-1.0.200-win-x64.exe' })
+      installerKey: 'releases/desktop/v1.0.200/morancode-1.0.200-win-x64.exe' })
     expect(feed.files.map(file => file.key)).toEqual([
-      'releases/desktop/v1.0.200/morancode-desktop-1.0.200-win-x64.exe.blockmap',
+      'releases/desktop/v1.0.200/morancode-1.0.200-win-x64.exe.blockmap',
       'releases/desktop/feeds/win-x64/stable.yml',
       'releases/desktop/feeds/win-x64/nightly.yml',
     ])
-    expect(await readFile(join(out, 'releases/desktop/v1.0.200/morancode-desktop-1.0.200-win-x64.exe.blockmap'))).toEqual(await readFile(map))
+    expect(await readFile(join(out, 'releases/desktop/v1.0.200/morancode-1.0.200-win-x64.exe.blockmap'))).toEqual(await readFile(map))
     const stable = await readFile(join(out, 'releases/desktop/feeds/win-x64/stable.yml'), 'utf8')
     expect(await readFile(join(out, 'releases/desktop/feeds/win-x64/nightly.yml'), 'utf8')).toBe(stable)
     expect(stable).toBe(moranWindowsFeedDocument({ version: '1.0.200', sha512: SHA512, size: INSTALLER.length, releaseDate: new Date('2026-12-15T00:00:00Z') }))
@@ -93,12 +93,12 @@ describe('electron-updater가 읽는 채널 파일', () => {
     const provider = new GenericProvider({ provider: 'generic', url: packaged.publicUrl, channel: packaged.channel },
       { channel: 'stable', isAddNoCacheQuery: true } as never, { isUseMultipleRangeRequest: true, platform: 'win32', executor: undefined as never })
     const [file] = provider.resolveFiles(info)
-    expect(file!.url.href).toBe('https://dl.moran.school/releases/desktop/v1.0.200/morancode-desktop-1.0.200-win-x64.exe')
+    expect(file!.url.href).toBe('https://dl.moran.school/releases/desktop/v1.0.200/morancode-1.0.200-win-x64.exe')
     expect(file!.info).toMatchObject({ sha512: SHA512, size: INSTALLER.length })
     // 지금 판(1.0.199)과 새 판의 블록 지도: 주소 속 버전만 바꿔 읽으므로 판마다 설치 파일 옆에 블록 지도를 올려 둔다.
     expect((await provider.getBlockMapFiles(file!.url, '1.0.199', info.version)).map(url => url.href)).toEqual([
-      'https://dl.moran.school/releases/desktop/v1.0.199/morancode-desktop-1.0.199-win-x64.exe.blockmap',
-      'https://dl.moran.school/releases/desktop/v1.0.200/morancode-desktop-1.0.200-win-x64.exe.blockmap',
+      'https://dl.moran.school/releases/desktop/v1.0.199/morancode-1.0.199-win-x64.exe.blockmap',
+      'https://dl.moran.school/releases/desktop/v1.0.200/morancode-1.0.200-win-x64.exe.blockmap',
     ])
   })
 })
