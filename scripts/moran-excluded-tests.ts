@@ -1,5 +1,5 @@
 /**
- * MoRanCode Desktop 포크가 건너뛰는 upstream 테스트 목록(한곳).
+ * MoRanCode 포크가 건너뛰는 upstream 테스트 목록(한곳).
  *
  * 포크 수정이 의도한 변화 때문에 기댓값이 낡은 upstream 테스트만 둔다. upstream 테스트 본문은 고치지 않는다
  * (다음 upstream 태그로 rebase할 때 충돌을 줄이려는 것). 파일 전체가 아니라 테스트 이름으로 건너뛰어 같은 파일의
@@ -51,7 +51,7 @@ export const MORAN_EXCLUSION_REASONS = {
     coveredBy: ['apps/desktop/tests/moran-locale.spec.ts'],
   },
   productName: {
-    why: '셸 사전의 제품 이름 치환: DeepSeek Harness/DSH → MoRanCode(Desktop)',
+    why: '셸 사전의 제품 이름 치환: DeepSeek Harness/DSH → MoRanCode',
     coveredBy: ['apps/desktop/tests/moran-locale.spec.ts'],
   },
   moranWelcome: {

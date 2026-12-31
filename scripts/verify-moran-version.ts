@@ -1,5 +1,5 @@
 /**
- * Fail when a change set touches MoRanCode Desktop product code without raising the app version.
+ * Fail when a change set touches MoRanCode product code without raising the app version.
  * The version is `1.0.<entry count of apps/desktop/scripts/moran-changes.mjs>`, so a feature merged
  * without its line ships under the previous number and the app's update notice stays silent.
  * Runs on plain Node (no install): `node scripts/verify-moran-version.ts --base <ref>`.

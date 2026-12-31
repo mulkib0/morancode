@@ -1,7 +1,7 @@
 # 초안(2026-12-08, t2-smoke). 오케스트레이터가 브랜치 ci/moran-windows-package 의
 # .github/workflows/moran-windows-install-smoke.yml 로 올려 푸시로 돌린다.
 #
-# 이미 만든 MoRanCode Desktop Windows x64 설치 파일(같은 저장소의 다른 실행이 남긴 artifact)을
+# 이미 만든 MoRanCode Windows x64 설치 파일(같은 저장소의 다른 실행이 남긴 artifact)을
 # GitHub 호스팅 windows-2025 에서 실제로 깔고, 띄우고, 지워 본다. 다시 빌드하지 않는다.
 # unsigned 판(moran-windows-package.yml)과 서명 판(moran-windows-signed.yml)을 둘 다 받는다. 서명 판이면 이 러너
 # (서명에 쓴 러너와 다른, 아무것도 더 믿게 하지 않은 Windows)에서 설치 파일의 서명이 Valid 인지도 본다.
@@ -18,7 +18,7 @@
 # 앱은 로그인 없이 환영 창까지만 띄운다. MORAN_HOME 은 빈 임시 폴더, MORAN_PUBLIC_URL 은 닿지 않는 로컬 주소라
 # 로그인 단추를 누르지 않는 한 www.moran.school 로 나가지 않는다. 비밀값은 github.token 하나만 쓴다(artifact 받기).
 
-name: MoRan Desktop · Windows x64 · install smoke
+name: MoRanCode · Windows x64 · install smoke
 
 on:
   push:
@@ -51,12 +51,12 @@ jobs:
       # push 에는 inputs 가 없어 빈 문자열이 된다. 그때 기본 실행 번호로 푼다.
       SOURCE_RUN_ID: ${{ inputs.run_id || '47991950145' }}
       # apps/desktop/scripts/moran-app.mjs 의 MORAN_PRODUCT_NAME, MORAN_PUBLISHER.
-      EXPECTED_PRODUCT: MoRanCode Desktop
+      EXPECTED_PRODUCT: MoRanCode
       EXPECTED_PUBLISHER: MoRan
       # electron-builder 가 appId school.moran.morancode 로 만드는 GUID(UUID v5). 제거 항목 키 이름이다.
       EXPECTED_UNINSTALL_KEY: 2b6766ee-0be5-5ba6-adfc-11590754a2cb
-      # electron-builder appInfo.updaterCacheDirName(패키지 이름 morancode-desktop + -updater). 설치기 기록 폴더가 이 아래에 있다.
-      UPDATER_CACHE_NAME: morancode-desktop-updater
+      # electron-builder appInfo.updaterCacheDirName(패키지 이름 morancode + -updater). 설치기 기록 폴더가 이 아래에 있다.
+      UPDATER_CACHE_NAME: morancode-updater
       WATCH_SECONDS: '60'
       DSH_TELEMETRY_DISABLED: '1'
     steps:
@@ -236,13 +236,13 @@ jobs:
           . $env:SMOKE_LIB
           $files = @(Get-ChildItem -LiteralPath $env:INSTALLER_DIR -File)
           $files | Format-Table Name, Length -AutoSize | Out-String -Width 300 | Write-Output
-          $candidates = @($files | Where-Object { $_.Name -match '^morancode-desktop-\d+\.\d+\.\d+-win-x64(-unsigned)?\.exe$' })
+          $candidates = @($files | Where-Object { $_.Name -match '^morancode-\d+\.\d+\.\d+-win-x64(-unsigned)?\.exe$' })
           if ($candidates.Count -ne 1) {
             Write-Detail 'verify' "artifact 안의 설치 파일이 $($candidates.Count)개(하나여야 함)"
-            throw "Expected one morancode-desktop-<version>-win-x64[-unsigned].exe, found $($candidates.Count)"
+            throw "Expected one morancode-<version>-win-x64[-unsigned].exe, found $($candidates.Count)"
           }
           $installer = $candidates[0]
-          $version = [regex]::Match($installer.Name, '^morancode-desktop-(\d+\.\d+\.\d+)-').Groups[1].Value
+          $version = [regex]::Match($installer.Name, '^morancode-(\d+\.\d+\.\d+)-').Groups[1].Value
           "INSTALLER=$($installer.FullName)" >> $env:GITHUB_ENV
           "APP_VERSION=$version" >> $env:GITHUB_ENV
           $sumFile = Join-Path $env:INSTALLER_DIR "$($installer.Name).sha256"
@@ -560,7 +560,7 @@ jobs:
           # Electron userData 는 %APPDATA%\<제품 이름>(main.ts 의 app.setAppLogsPath() → <userData>\logs), 제거기는 패키지 이름 폴더도 지운다.
           $roots = [ordered]@{
             'userdata-product' = Join-Path $env:APPDATA $env:EXPECTED_PRODUCT
-            'userdata-package' = Join-Path $env:APPDATA 'morancode-desktop'
+            'userdata-package' = Join-Path $env:APPDATA 'morancode'
             'updater-cache' = Join-Path $env:LOCALAPPDATA $env:UPDATER_CACHE_NAME
             'moran-home' = $env:MORAN_HOME
           }
@@ -695,7 +695,7 @@ jobs:
           )
           $labels = @{ success = '✅ 통과'; failure = '❌ 실패'; skipped = '⏭️ 건너뜀'; cancelled = '⏹️ 취소' }
           $summary = [System.Text.StringBuilder]::new()
-          [void]$summary.AppendLine("## MoRan Desktop Windows 설치 검사 $env:APP_VERSION (원본 실행 $env:SOURCE_RUN_ID)")
+          [void]$summary.AppendLine("## MoRanCode Windows 설치 검사 $env:APP_VERSION (원본 실행 $env:SOURCE_RUN_ID)")
           [void]$summary.AppendLine()
           [void]$summary.AppendLine('| 검사 | 결과 | 내용 |')
           [void]$summary.AppendLine('|---|---|---|')
