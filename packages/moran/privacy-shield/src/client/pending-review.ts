@@ -77,6 +77,7 @@ interface ReviewProjection {
   readonly hasSpanMismatch: boolean
   readonly spans: readonly { finding: PrivacyWireFinding; index: number }[]
   readonly masked: string
+  readonly source: string
 }
 
 const SHA256_K = new Uint32Array([
@@ -179,45 +180,53 @@ export function sha256Hex(text: string): string {
 export function projectReview(draft: string, review: PrivacyPendingReviewSummary, excluded: ReadonlySet<number>): ReviewProjection {
   const spans = review.findings.map((finding, index) => ({ finding, index }))
     .sort((a, b) => a.finding.start - b.finding.start)
-  const fallback = { hasSpanMismatch: true, spans: [], masked: review.sanitizedPreview }
-  if (review.draftCheckNonce !== undefined && review.draftCheckHash !== undefined) {
-    if (sha256Hex(`${review.draftCheckNonce}\0${draft}`) !== review.draftCheckHash) {
-      return fallback
-    }
-  }
-  if (!spans.length || (hasHighRisk(review) && !spans.some(item => mandatory(item.finding)))) return fallback
+  const fallback: ReviewProjection = { hasSpanMismatch: true, spans: [], masked: review.sanitizedPreview, source: draft }
+  const tryProject = (candidate: string): ReviewProjection | undefined => {
+    if (!spans.length || (hasHighRisk(review) && !spans.some(item => mandatory(item.finding)))) return undefined
 
-  let cursor = 0
-  let safeCursor = 0
-  const pieces: string[] = []
-  const tokenPattern = /\[(?:(?:ALIAS|REDACTED)(?:_[\w-]+)?|[^\]]+(?:지역 주소|년생))\]/y
-  for (const { finding, index } of spans) {
-    const { start, end, segment_id, action } = finding
-    if (segment_id !== spans[0]?.finding.segment_id || !Number.isInteger(start) || !Number.isInteger(end)
-      || start < cursor || end <= start || end > draft.length || splitsPair(draft, start) || splitsPair(draft, end)) {
-      return fallback
+    let cursor = 0
+    let safeCursor = 0
+    const pieces: string[] = []
+    const tokenPattern = /\[(?:(?:ALIAS|REDACTED)(?:_[\w-]+)?|[^\]]+(?:지역 주소|년생))\]/y
+    for (const { finding, index } of spans) {
+      const { start, end, segment_id, action } = finding
+      if (segment_id !== spans[0]?.finding.segment_id || !Number.isInteger(start) || !Number.isInteger(end)
+        || start < cursor || end <= start || end > candidate.length || splitsPair(candidate, start) || splitsPair(candidate, end)) {
+        return undefined
+      }
+      const gap = candidate.slice(cursor, start)
+      if (!review.sanitizedPreview.startsWith(gap, safeCursor)) return undefined
+      pieces.push(gap)
+      safeCursor += gap.length
+      const original = candidate.slice(start, end)
+      const required = mandatory(finding)
+      if (action === 'allow' && !required) {
+        if (!review.sanitizedPreview.startsWith(original, safeCursor)) return undefined
+        safeCursor += original.length
+        pieces.push(original)
+      } else {
+        tokenPattern.lastIndex = safeCursor
+        if (!tokenPattern.test(review.sanitizedPreview)) return undefined
+        const matchedToken = review.sanitizedPreview.slice(safeCursor, tokenPattern.lastIndex)
+        safeCursor = tokenPattern.lastIndex
+        pieces.push(!required && excluded.has(index) ? original : matchedToken)
+      }
+      cursor = end
     }
-    const gap = draft.slice(cursor, start)
-    if (!review.sanitizedPreview.startsWith(gap, safeCursor)) return fallback
-    pieces.push(gap)
-    safeCursor += gap.length
-    const original = draft.slice(start, end)
-    const required = mandatory(finding)
-    if (action === 'allow' && !required) {
-      if (!review.sanitizedPreview.startsWith(original, safeCursor)) return fallback
-      safeCursor += original.length
-      pieces.push(original)
-    } else {
-      tokenPattern.lastIndex = safeCursor
-      if (!tokenPattern.test(review.sanitizedPreview)) return fallback
-      const matchedToken = review.sanitizedPreview.slice(safeCursor, tokenPattern.lastIndex)
-      safeCursor = tokenPattern.lastIndex
-      pieces.push(!required && excluded.has(index) ? original : matchedToken)
-    }
-    cursor = end
+    const tail = candidate.slice(cursor)
+    if (tail !== review.sanitizedPreview.slice(safeCursor)) return undefined
+    pieces.push(tail)
+    return { hasSpanMismatch: false, spans, masked: excluded.size ? pieces.join('') : review.sanitizedPreview, source: candidate }
   }
-  const tail = draft.slice(cursor)
-  if (tail !== review.sanitizedPreview.slice(safeCursor)) return fallback
-  pieces.push(tail)
-  return { hasSpanMismatch: false, spans, masked: excluded.size ? pieces.join('') : review.sanitizedPreview }
+
+  const trimmed = draft.trim()
+  if (review.draftCheckNonce !== undefined && review.draftCheckHash !== undefined) {
+    const exactMatch = sha256Hex(`${review.draftCheckNonce}\0${draft}`) === review.draftCheckHash
+    if (exactMatch) return tryProject(draft) ?? fallback
+    if (trimmed !== draft && sha256Hex(`${review.draftCheckNonce}\0${trimmed}`) === review.draftCheckHash) {
+      return tryProject(trimmed) ?? fallback
+    }
+    return fallback
+  }
+  return tryProject(draft) ?? (trimmed !== draft ? tryProject(trimmed) : undefined) ?? fallback
 }
