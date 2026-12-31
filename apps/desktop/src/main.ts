@@ -86,6 +86,7 @@ import { MORAN_APPLICATION_NAME, moranAboutCredits, moranAboutDetail, moranNotic
 import { MORANCODE_SCHEME } from './moran/config.ts'
 import { moranLabelRoles } from './moran/menu-labels.ts'
 import { moranDisplayVersion, resolveMoranAppVersion } from './moran/version.ts'
+import { migrateMoranLegacyUserData } from './moran/legacy-user-data.ts'
 
 let focusPrimaryWindow = (): void => {}
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
@@ -95,6 +96,7 @@ let shuttingDown = false
  * development restart command. The installer handoff has its own before-quit branch.
  */
 let skipQuitConfirmation = false
+migrateMoranLegacyUserData(app.getPath('userData'))
 let windowsLanguage: string | undefined = readDesktopLocaleCache(app.getPath('userData'))
 /**
  * Whether the backend has reached ready: false until the first ready, back to
