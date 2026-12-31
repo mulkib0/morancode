@@ -149,7 +149,7 @@ const homeAndGuide = pairedPages([
   {
     source: 'docs/user/guide/desktop-uninstall-cleanup.md',
     route: 'guide/desktop-uninstall-cleanup.md',
-    label: { root: '卸载 MoRanCode Desktop', en: 'Uninstall MoRanCode Desktop' },
+    label: { root: '卸载 MoRanCode', en: 'Uninstall MoRanCode' },
     sidebar: { root: 'zh-guide', en: 'en-guide' },
     section: { root: '入门', en: 'Guide' },
     order: 5,

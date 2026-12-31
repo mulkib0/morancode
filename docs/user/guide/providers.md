@@ -8,7 +8,7 @@ This guide assumes you started the Web UI through the [root README](../../../REA
 
 Open **Settings → Models**. A fresh install shows **Add model provider** alone; each provider you add appears above it as a card.
 
-![The Models page in MoRanCode Desktop: the Models heading, a one-line hint, and Add model provider](providers-models-page.png)
+![The Models page in MoRanCode: the Models heading, a one-line hint, and Add model provider](providers-models-page.png)
 
 Keys are write-only. The page receives a redacted descriptor after saving, never the literal secret. The key is stored in `$DSH_HOME/.credentials.yaml`, while settings retain only its credential reference.
 

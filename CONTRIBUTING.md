@@ -1,12 +1,12 @@
 # 기여 안내
 
-MoRanCode Desktop에 관심을 가져 주셔서 고맙습니다.
+MoRanCode에 관심을 가져 주셔서 고맙습니다.
 
-MoRanCode Desktop은 AI·융합교육 교사연구회 WOW!가 수업 도구로 만들고 쓰는 교육용 코딩 에이전트 하네스입니다. 연구회 교사들이 수업 일정에 맞춰 고치고 있어, 올려 주신 글에 바로 답하지 못할 때가 있습니다.
+MoRanCode는 AI·융합교육 교사연구회 WOW!가 수업 도구로 만들고 쓰는 교육용 코딩 에이전트 하네스입니다. 연구회 교사들이 수업 일정에 맞춰 고치고 있어, 올려 주신 글에 바로 답하지 못할 때가 있습니다.
 
 ## 문제 알리기와 제안
 
-[GitHub Issues](https://github.com/mulkib0/morancode-desktop/issues)에 올려 주세요. 아래를 적어 주시면 확인이 빨라집니다.
+[GitHub Issues](https://github.com/mulkib0/morancode/issues)에 올려 주세요. 아래를 적어 주시면 확인이 빨라집니다.
 
 - 무엇을 했는지, 무엇을 기대했는지, 실제로 어떻게 됐는지
 - 앱 버전과 운영체제(macOS · Windows)
@@ -24,7 +24,7 @@ MoRanCode Desktop은 AI·융합교육 교사연구회 WOW!가 수업 도구로 �
 
 ### 이름 규칙
 
-- 화면, 문서, 모델에 보이는 글에서 제품 이름은 **MoRanCode**(앱은 MoRanCode Desktop), 명령은 `morancode`입니다.
+- 화면, 문서, 모델에 보이는 글에서 제품 이름은 **MoRanCode**, 명령은 `morancode`입니다.
 - 코드로 동작하는 이름은 바꾸지 않습니다. `@deepseek-ai/dsh-*` 패키지 이름, `package.json`의 `"dsh"` 키, `DSH_*` 환경 변수, 저장 키 `dsh.*`가 그렇습니다. 바꾸면 플러그인 설치와 이미 저장된 데이터가 깨집니다.
 
 ## 플러그인 만들기
@@ -33,6 +33,6 @@ MoRanCode Desktop은 AI·융합교육 교사연구회 WOW!가 수업 도구로 �
 
 ## 원본과 라이선스
 
-MoRanCode Desktop은 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)를 포크했고, 2026-12-08부터 원본 변경을 따라 받지 않습니다. 원본 자체에 관한 제안은 원본 저장소에 올려 주세요.
+MoRanCode는 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)를 포크했고, 2026-12-08부터 원본 변경을 따라 받지 않습니다. 원본 자체에 관한 제안은 원본 저장소에 올려 주세요.
 
 보내 주신 기여는 이 저장소의 [MIT 라이선스](LICENSE)로 배포됩니다.

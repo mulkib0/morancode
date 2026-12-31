@@ -1,4 +1,4 @@
-# MoRanCode Desktop
+# MoRanCode
 
 Fork of DeepSeek Harness (Node >=24.9, pnpm workspaces, ESM TypeScript).
 MoRanCode packages live under `packages/moran/*` and `apps/desktop/`; upstream test expectation overrides live in `scripts/moran-excluded-tests.ts`.
