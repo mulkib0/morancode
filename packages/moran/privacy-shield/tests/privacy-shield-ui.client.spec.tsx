@@ -70,6 +70,9 @@ function fixture() {
     getStatus: vi.fn<PrivacyShieldClientApi['getStatus']>(),
     follow: vi.fn<PrivacyShieldClientApi['follow']>(),
     followInteractive: vi.fn<PrivacyShieldClientApi['followInteractive']>(),
+    scanHwpDocument: vi.fn<PrivacyShieldClientApi['scanHwpDocument']>(),
+    applyHwpCopyMask: vi.fn<PrivacyShieldClientApi['applyHwpCopyMask']>(),
+    cancelHwpReview: vi.fn<PrivacyShieldClientApi['cancelHwpReview']>(),
     previewDraft: vi.fn<PrivacyShieldClientApi['previewDraft']>().mockResolvedValue({ ok: true, value: preview() }),
     resolveReview: vi.fn<PrivacyShieldClientApi['resolveReview']>().mockImplementation(async ({ reviewId, decision }) =>
       ({ ok: true, value: { reviewId, decision: decision.kind, resolved: true } })),
@@ -578,7 +581,10 @@ describe('privacy shield plugin lifecycle', () => {
     })
     const plugin = mountPlugin(api)
     const { slots, registerPendingInteraction, publish, remove } = plugin
-    expect([...slots.keys()]).toEqual(['plugins.bundle.config', 'conversation.input.right', 'conversation.input.banner', 'conversation.composer'])
+    expect([...slots.keys()]).toEqual([
+      'sidebar.right.tab.document.actions', 'plugins.bundle.config', 'conversation.input.right',
+      'conversation.input.banner', 'conversation.composer',
+    ])
     expect(slots.get('conversation.input.right')?.order).toBe(220)
     expect(slots.get('conversation.input.banner')?.order).toBe(80)
     expect(slots.get('conversation.composer')?.priority).toBe(-2)

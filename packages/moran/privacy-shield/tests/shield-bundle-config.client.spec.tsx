@@ -85,6 +85,9 @@ describe('ShieldBundleConfig', () => {
         yield initial
       }),
       followInteractive: vi.fn<PrivacyShieldClientApi['followInteractive']>(),
+      scanHwpDocument: vi.fn<PrivacyShieldClientApi['scanHwpDocument']>(),
+      applyHwpCopyMask: vi.fn<PrivacyShieldClientApi['applyHwpCopyMask']>(),
+      cancelHwpReview: vi.fn<PrivacyShieldClientApi['cancelHwpReview']>(),
       previewDraft: vi.fn<PrivacyShieldClientApi['previewDraft']>(),
       resolveReview: vi.fn<PrivacyShieldClientApi['resolveReview']>(),
       updateSettings: vi.fn(async (patch: PrivacySettingsPatch) => ({

@@ -14,7 +14,7 @@ import type { RhwpBinaryManager } from './binary.ts'
 import { HwpKitError } from './errors.ts'
 import { parseTabularBytes, parseTabularFile, serializeBatchJsonl } from './excel.ts'
 import type { HwpExecutionQueue, HwpJobPriority } from './queue.ts'
-import { commitTempOutput, sha256File } from './security.ts'
+import { assertInsideWorkspace, assertNewCopyTarget, commitTempOutput, commitTempOutputCreateOnly, sha256File } from './security.ts'
 import type {
   HwpBatchFillResult,
   HwpBatchPreviewResult,
@@ -27,6 +27,10 @@ import type {
   HwpFieldEntry,
   HwpFormat,
   HwpLayoutAnomaly,
+  HwpProtectionCoverageArea,
+  HwpProtectionSource,
+  HwpProtectionUnit,
+  HwpStagedCopyResult,
   HwpSecuritySummary,
   HwpTableCellEntry,
   HwpTableEntry,
@@ -375,6 +379,7 @@ export class RhwpRunner {
     filePath: string,
     mode: HwpInspectMode,
     opts: HwpReadOptions & {
+      readonly privateInput?: boolean
       readonly query?: string | undefined
       readonly page?: number | undefined
       readonly maxChars?: number | undefined
@@ -383,6 +388,15 @@ export class RhwpRunner {
   ): Promise<Readonly<Record<string, unknown>>> {
     const bin = this.binary.requireBinary()
     const sha256 = sha256File(filePath)
+    if (opts.privateInput) {
+      return withTempDir('morancode-hwp-inspect-', async (dir) => {
+        const input = join(dir, `input.${detectFormat(filePath)}`)
+        copyFileSync(filePath, input)
+        const result = await this.inspect(input, mode, { ...opts, privateInput: false })
+        if (result.sha256 !== sha256) throw new HwpKitError('source-changed', '원본이 변경되었습니다.')
+        return { ...result, ...(result.source === input ? { source: filePath } : {}) }
+      })
+    }
     if (mode === 'security') {
       const security = await this.scanSecurity(filePath, opts)
       const armor = await this.queue.execRhwp(bin.path, ['armor', filePath, '--json'], opts)
@@ -425,9 +439,8 @@ export class RhwpRunner {
         if (!opts.query || opts.query.trim() === '') {
           throw new HwpKitError('plan-invalid', 'search 모드에는 query 인자가 필요합니다.')
         }
-        args.push('search', filePath, opts.query, '--json')
-        if (opts.limit !== undefined) args.push('--limit', String(opts.limit))
-        break
+        // rhwp search has no stdin query channel. Keep the query out of process listings.
+        return this.searchPages(filePath, opts.query, opts.limit, opts)
       case 'armor':
         args.push('armor', filePath, '--json')
         break
@@ -439,6 +452,496 @@ export class RhwpRunner {
       sha256,
       ...(mode === 'fields' ? { parsedFields: parseFields(data) } : {}),
     }
+  }
+
+  private collectLogicalParagraphs(structure: Readonly<Record<string, unknown>> | undefined): string[] {
+    const out: string[] = []
+    const structRoot = asRecord(structure?.structure) ?? structure
+    for (const item of asArray(structRoot?.preamble)) {
+      const s = asString(item)?.trim()
+      if (s) out.push(s)
+    }
+    const collect = (nodes: unknown): void => {
+      for (const node of asArray(nodes)) {
+        const rec = asRecord(node)
+        const heading = asString(rec?.heading)?.trim()
+        if (heading) out.push(heading)
+        for (const bodyLine of asArray(rec?.body)) {
+          const s = asString(bodyLine)?.trim()
+          if (s) out.push(s)
+        }
+        collect(rec?.children)
+      }
+    }
+    collect(structRoot?.roots)
+    return out
+  }
+
+  private buildPageSearchView(
+    pageText: string,
+    logicalCompacts: readonly string[],
+    cursorState: { index: number },
+  ): { readonly text: string; readonly offsets: readonly number[] } {
+    const rawLines: {
+      readonly start: number
+      readonly end: number
+      readonly raw: string
+      readonly exact: string
+      readonly bare: string
+    }[] = []
+    let pos = 0
+    while (pos <= pageText.length) {
+      const nl = pageText.indexOf('\n', pos)
+      const lineEnd = nl === -1 ? pageText.length : nl
+      const cleanEnd = lineEnd > pos && pageText[lineEnd - 1] === '\r' ? lineEnd - 1 : lineEnd
+      const raw = pageText.slice(pos, cleanEnd)
+      const trimmed = raw.trim()
+      rawLines.push({
+        start: pos,
+        end: cleanEnd,
+        raw,
+        exact: trimmed.replace(/\s+/gu, ''),
+        bare: trimmed.replace(/^(?:\d+\.)+\s*/u, '').replace(/\s+/gu, ''),
+      })
+      if (nl === -1) break
+      pos = nl + 1
+    }
+    const joinWithNext = new Set<number>()
+    let lineIdx = 0
+    while (lineIdx < rawLines.length) {
+      const first = rawLines[lineIdx]
+      if (!first || !first.exact) {
+        lineIdx++
+        continue
+      }
+      const expected = logicalCompacts[cursorState.index]
+      if (expected !== undefined) {
+        if (first.exact === expected || (first.bare !== '' && first.bare === expected)) {
+          cursorState.index++
+          lineIdx++
+          continue
+        }
+        const seed = expected.startsWith(first.exact) && expected.length > first.exact.length
+          ? first.exact
+          : first.bare !== '' && expected.startsWith(first.bare) && expected.length > first.bare.length
+            ? first.bare
+            : undefined
+        if (seed !== undefined) {
+          let acc = seed
+          let endIdx = lineIdx
+          while (endIdx + 1 < rawLines.length && acc.length < expected.length) {
+            const next = rawLines[endIdx + 1]
+            if (!next || !next.exact) break
+            acc += next.exact
+            endIdx++
+            if (!expected.startsWith(acc)) {
+              acc = ''
+              break
+            }
+          }
+          if (acc === expected && endIdx > lineIdx) {
+            for (let k = lineIdx; k < endIdx; k++) joinWithNext.add(k)
+            cursorState.index++
+            lineIdx = endIdx + 1
+            continue
+          }
+        }
+      }
+      // If a non-body line (header/table) intervened, do not join lines using a future paragraph.
+      lineIdx++
+    }
+    let text = ''
+    const offsets: number[] = []
+    for (let i = 0; i < rawLines.length; i++) {
+      const entry = rawLines[i]
+      if (!entry) continue
+      for (let c = 0; c < entry.raw.length; c++) {
+        text += entry.raw.charAt(c)
+        offsets.push(entry.start + c)
+      }
+      if (i + 1 < rawLines.length && !joinWithNext.has(i)) {
+        text += '\n'
+        offsets.push(entry.end)
+      }
+    }
+    return { text, offsets }
+  }
+
+  private async searchPages(filePath: string, query: string, limit: number | undefined, opts: HwpReadOptions) {
+    const result = await this.inspect(filePath, 'text', { password: opts.password, signal: opts.signal })
+    const structure = await this.inspect(filePath, 'structure', { password: opts.password, signal: opts.signal }).catch(() => undefined)
+    const logicalCompacts = this.collectLogicalParagraphs(structure)
+      .map(p => p.replace(/\s+/gu, ''))
+      .filter(Boolean)
+    const cursorState = { index: 0 }
+    const maxMatches = limit ?? Infinity
+    const matches: Record<string, unknown>[] = []
+    let count = 0
+    for (const [idx, raw] of asArray(result.pages).entries()) {
+      const record = asRecord(raw)
+      const page = asNumber(record?.page) ?? idx
+      const pageText = asString(record?.text) ?? ''
+      const view = this.buildPageSearchView(pageText, logicalCompacts, cursorState)
+      for (let at = view.text.indexOf(query); at !== -1; at = view.text.indexOf(query, at + query.length)) {
+        count++
+        if (matches.length < maxMatches) {
+          matches.push({
+            page,
+            offset: view.offsets[at] ?? at,
+            text: query,
+            context: view.text.slice(Math.max(0, at - 40), at + query.length + 40),
+          })
+        }
+      }
+    }
+    return { source: filePath, sha256: result.sha256, query, matches, matchCount: matches.length,
+      truncated: count > matches.length, omittedCount: count - matches.length, untrustedContent: true }
+  }
+
+  /**
+   * Extract all pages and structured editing addresses from a single private snapshot.
+   * @param filePath - authorized original or temporary output.
+   * @param opts - read credentials, cancellation, version and policy.
+   * @returns Host-only original text and partial coverage.
+   */
+  async extractProtectionSource(
+    filePath: string, opts: HwpReadOptions & { version?: string; readOnly?: boolean } = {},
+  ): Promise<HwpProtectionSource> {
+    const format = detectFormat(filePath)
+    const sourceSha256 = sha256File(filePath)
+    return withTempDir('morancode-hwp-source-', async (dir) => {
+      const input = join(dir, `input.${format}`)
+      copyFileSync(filePath, input)
+      if (sha256File(input) !== sourceSha256) throw new HwpKitError('source-changed', '원본이 변경되었습니다.')
+      const read = async (command: string) => {
+        const res = await this.queue.execRhwp(this.binary.requireBinary().path, [command, input, '--json'], opts)
+        if (res.exitCode !== 0 || !res.json || res.json.truncated === true) {
+          if (/암호|password|encrypt/iu.test(res.stderr + res.stdout)) {
+            throw new HwpKitError(opts.password ? 'invalid-password' : 'password-required', '문서 암호를 확인하세요.')
+          }
+          throw new HwpKitError('command-failed', '문서 전체를 읽을 수 없습니다.')
+        }
+        return res.json
+      }
+      const info = await read('info')
+      const fields = await read('fields')
+      const tables = await read('export-tables')
+      const text = await read('export-text')
+      const structure = await read('export-structure').catch(() => undefined)
+      const charts = await read('charts').catch(() => undefined)
+      opts.signal?.throwIfAborted()
+      if (!Array.isArray(fields.fields) || !Array.isArray(tables.tables) || !Array.isArray(text.pages)
+        || text.pages.length !== info.pageCount) throw new HwpKitError('verify-failed', '문서 추출이 불완전합니다.')
+
+      const exportedLines: { readonly page: number; readonly line: number; readonly text: string; claimed: boolean }[] = []
+      for (const [index, raw] of asArray(text.pages).entries()) {
+        const page = asNumber(asRecord(raw)?.page) ?? index
+        const body = asString(asRecord(raw)?.text)
+        if (body === undefined) throw new HwpKitError('verify-failed', '페이지 본문을 읽지 못했습니다.')
+        for (const [line, value] of body.split(/\r\n?|\n/u).entries()) {
+          const original = value.trim()
+          if (!original) continue
+          exportedLines.push({ page, line, text: original, claimed: false })
+        }
+      }
+
+      // Map logical body paragraphs from export-structure to their visual line span in export-text
+      // so wrapped paragraphs advance visual line hints accurately for table/field alignment.
+      const logicalParagraphs = this.collectLogicalParagraphs(structure)
+      const logicalVisualEnd = new Map<number, number>()
+      let logicalCursor = 0
+      for (const [pIdx, para] of logicalParagraphs.entries()) {
+        const targetCompact = para.replace(/\s+/gu, '')
+        if (!targetCompact) continue
+        for (let start = logicalCursor; start < exportedLines.length; start++) {
+          const first = exportedLines[start]
+          if (!first) continue
+          const firstExact = first.text.replace(/\s+/gu, '')
+          const firstBare = first.text.replace(/^(?:\d+\.)+\s*/u, '').replace(/\s+/gu, '')
+          const firstCompact = firstExact && targetCompact.startsWith(firstExact)
+            ? firstExact
+            : firstBare && targetCompact.startsWith(firstBare)
+              ? firstBare
+              : ''
+          if (!firstCompact) continue
+          let acc = firstCompact
+          let end = start
+          while (end + 1 < exportedLines.length && acc.length < targetCompact.length) {
+            const next = exportedLines[end + 1]
+            if (!next) break
+            acc += next.text.replace(/\s+/gu, '')
+            end++
+            if (!targetCompact.startsWith(acc)) {
+              acc = ''
+              break
+            }
+          }
+          if (acc === targetCompact) {
+            logicalVisualEnd.set(pIdx, end)
+            logicalCursor = end + 1
+            break
+          }
+        }
+      }
+      const visualHintForDocParagraph = (docPara: number | undefined, earlierTables: number): number | undefined => {
+        if (docPara === undefined) return undefined
+        const bodyBefore = docPara - earlierTables
+        if (bodyBefore <= 0) return docPara
+        const prevEnd = logicalVisualEnd.get(bodyBefore - 1)
+        return prevEnd !== undefined ? prevEnd + 1 : docPara
+      }
+
+      const units: HwpProtectionUnit[] = []
+      const position = new Map<string, number>()
+
+      const uninspectedAreas: HwpProtectionCoverageArea[] = ['headers_footers', 'footnotes_endnotes',
+        'comments', 'images', 'thumbnails', 'metadata', 'shapes_textboxes']
+      if (tables.tables.some(t => asArray(asRecord(t)?.cells).some(c => asRecord(c)?.nested !== undefined))) {
+        uninspectedAreas.push('nested_tables')
+      }
+      if (!charts || asArray(charts.charts).length || (asNumber(charts.count) ?? 0) > 0) uninspectedAreas.push('charts')
+
+      // 1. Align each table's contiguous cell-line sequence using visual-line-mapped paragraph proximity
+      // so an earlier body paragraph (even after wrapped lines) is never stolen by a later table cell.
+      const parsedTables = parseTables(tables)
+      const tableParagraphs: number[] = []
+      let tableCursor = 0
+      for (const [tIdx, parsedTable] of parsedTables.entries()) {
+        const rawTable = asRecord(tables.tables[tIdx])
+        const rawPara = asNumber(rawTable?.paragraph)
+        const earlierTables = rawPara !== undefined
+          ? tableParagraphs.filter(p => p < rawPara).length
+          : tIdx
+        if (rawPara !== undefined) tableParagraphs.push(rawPara)
+        const paraHint = visualHintForDocParagraph(rawPara, earlierTables)
+        const seq: { readonly line: string; readonly unitId: string }[] = []
+        for (const { row, col, rowSpan, colSpan, text: value } of parsedTable.cells) {
+          if (!value.trim()) continue
+          const id = `table:${parsedTable.index}/row:${row}/col:${col}`
+          units.push({ kind: 'cell', id, table: parsedTable.index, row, col, rowSpan,
+            colSpan, text: value, multiLine: /[\r\n\t]/u.test(value) })
+          for (const part of value.split(/\r\n?|\n/u).map(s => s.trim()).filter(Boolean)) {
+            seq.push({ line: part, unitId: id })
+          }
+        }
+        if (seq.length === 0) continue
+        const candidates: number[] = []
+        for (let start = tableCursor; start <= exportedLines.length - seq.length; start++) {
+          let ok = true
+          for (let k = 0; k < seq.length; k++) {
+            const target = exportedLines[start + k]
+            if (!target || target.claimed || target.text !== seq[k]?.line) {
+              ok = false
+              break
+            }
+          }
+          if (ok) candidates.push(start)
+        }
+        let chosen: number | undefined
+        if (candidates.length > 0) {
+          const first = candidates[0]
+          if (paraHint !== undefined && first !== undefined) {
+            const atOrAfter = candidates.filter(idx => idx >= paraHint)
+            const pool = atOrAfter.length > 0 ? atOrAfter : candidates
+            const seed = pool[0] ?? first
+            chosen = pool.reduce((best, cur) =>
+              Math.abs(cur - paraHint) < Math.abs(best - paraHint) ? cur : best, seed)
+          } else {
+            chosen = first
+          }
+        }
+        if (chosen !== undefined) {
+          for (let k = 0; k < seq.length; k++) {
+            const idx = chosen + k
+            const lineEntry = exportedLines[idx]
+            if (lineEntry) lineEntry.claimed = true
+            const unitId = seq[k]?.unitId
+            if (unitId && !position.has(unitId)) position.set(unitId, idx)
+          }
+          tableCursor = chosen + seq.length
+        } else {
+          // Fallback when cells were broken across wraps: match sequentially at/after visual paragraph hint.
+          let scan = Math.max(tableCursor, paraHint ?? 0)
+          for (const entry of seq) {
+            let found = -1
+            for (let idx = scan; idx < exportedLines.length; idx++) {
+              const lineEntry = exportedLines[idx]
+              if (lineEntry && !lineEntry.claimed && lineEntry.text === entry.line) {
+                found = idx
+                break
+              }
+            }
+            if (found === -1) {
+              for (let idx = tableCursor; idx < scan; idx++) {
+                const lineEntry = exportedLines[idx]
+                if (lineEntry && !lineEntry.claimed && lineEntry.text === entry.line) {
+                  found = idx
+                  break
+                }
+              }
+            }
+            if (found !== -1) {
+              const lineEntry = exportedLines[found]
+              if (lineEntry) lineEntry.claimed = true
+              if (!position.has(entry.unitId)) position.set(entry.unitId, found)
+              scan = found + 1
+            }
+          }
+          tableCursor = Math.max(tableCursor, scan)
+        }
+      }
+
+      // 2. Register form fields and claim only standalone lines matching a non-nested field near its visual paragraph index.
+      for (const [i, field] of parseFields(fields).entries()) {
+        if (!field.value.trim()) continue
+        const { name, occurrence, selector, value, paragraph: rawFieldPara } = field
+        const fieldPara = visualHintForDocParagraph(
+          rawFieldPara,
+          rawFieldPara !== undefined ? tableParagraphs.filter(p => p < rawFieldPara).length : 0,
+        )
+        const id = `field:${i}`
+        units.push({ kind: 'field', id, name, occurrence, selector, text: value })
+        const isNested = asArray(asRecord(asRecord(fields.fields[i])?.location)?.nested).length > 0
+        if (isNested) continue
+        const fieldLines = value.split(/\r\n?|\n/u).map(part => part.trim()).filter(Boolean)
+        if (fieldLines.length === 0) continue
+        const candidates: number[] = []
+        for (let start = 0; start <= exportedLines.length - fieldLines.length; start++) {
+          let ok = true
+          for (let k = 0; k < fieldLines.length; k++) {
+            const target = exportedLines[start + k]
+            if (!target || target.claimed || target.text !== fieldLines[k]) {
+              ok = false
+              break
+            }
+          }
+          if (ok) candidates.push(start)
+        }
+        const firstCandidate = candidates[0]
+        if (firstCandidate !== undefined) {
+          const chosen = fieldPara !== undefined
+            ? (() => {
+              const atOrAfter = candidates.filter(idx => idx >= fieldPara)
+              const pool = atOrAfter.length > 0 ? atOrAfter : candidates
+              const seed = pool[0] ?? firstCandidate
+              return pool.reduce((best, cur) =>
+                Math.abs(cur - fieldPara) < Math.abs(best - fieldPara) ? cur : best, seed)
+            })()
+            : firstCandidate
+          for (let k = 0; k < fieldLines.length; k++) {
+            const lineEntry = exportedLines[chosen + k]
+            if (lineEntry) lineEntry.claimed = true
+          }
+          position.set(id, chosen)
+        } else if (fieldPara !== undefined) {
+          position.set(id, fieldPara)
+        }
+      }
+
+      // 3. Every remaining unclaimed line in export-text is a true body paragraph at its real (page, line).
+      const headings = new Set<string>()
+      const collect = (nodes: unknown) => {
+        for (const node of asArray(nodes)) {
+          const record = asRecord(node)
+          const heading = asString(record?.heading)
+          if (heading) headings.add(heading.trim())
+          collect(record?.children)
+        }
+      }
+      collect(asRecord(structure?.structure)?.roots ?? structure?.roots)
+      for (const [idx, entry] of exportedLines.entries()) {
+        if (entry.claimed) continue
+        const bare = entry.text.replace(/^(?:\d+\.)+\s*/u, '')
+        const editableText = headings.has(bare) ? bare : entry.text
+        const id = `page:${entry.page}/line:${entry.line}`
+        position.set(id, idx)
+        units.push({ kind: 'paragraph', id, page: entry.page, line: entry.line, text: entry.text, editableText })
+      }
+
+      if (sha256File(filePath) !== sourceSha256) throw new HwpKitError('source-changed', '원본이 변경되었습니다.')
+      // Keep cell lines and paragraphs in true export order for occurrence-sensitive replacements.
+      units.sort((a, b) => (position.get(a.id) ?? -1) - (position.get(b.id) ?? -1))
+      return { sourcePath: filePath, sourceSha256, sourceVersion: opts.version ?? sourceSha256, format,
+        readOnly: opts.readOnly ?? false, pageCount: text.pages.length, units,
+        coverage: { level: 'partial', inspectedAreas: ['body_paragraphs', 'tables', 'fields'], uninspectedAreas } }
+    })
+  }
+
+  /**
+   * Run a private edit plan (single-phase or two-phase) and publish only the exact document
+   * approved by the residual check.
+   * @param inputPath - original authorized input.
+   * @param outputPath - new copy destination.
+   * @param opts - source fingerprint, Host steps, optional second-phase builder, verifier, roots and cancellation.
+   * @returns committed fingerprints and byte count.
+   */
+  async stagePlanEdit(inputPath: string, outputPath: string, opts: HwpReadOptions & {
+    readonly expectedSourceSha256: string
+    readonly steps: readonly Readonly<Record<string, unknown>>[]
+    readonly buildNextSteps?: (
+      intermediate: HwpProtectionSource,
+    ) => Promise<readonly Readonly<Record<string, unknown>>[]> | readonly Readonly<Record<string, unknown>>[]
+    readonly verifyStagedCopy: (staged: HwpProtectionSource) => Promise<void>
+    readonly workspaceRoot?: string
+    readonly additionalRoots?: readonly string[]
+  }): Promise<HwpStagedCopyResult> {
+    if (!opts.steps.length && opts.buildNextSteps === undefined) {
+      throw new HwpKitError('plan-invalid', '사본에 적용할 변경이 없습니다.')
+    }
+    assertNewCopyTarget(inputPath, outputPath, opts.expectedSourceSha256)
+    if (opts.workspaceRoot) assertInsideWorkspace(resolve(outputPath), opts.workspaceRoot, opts.additionalRoots)
+    if (!/\.(?:hwpx?|hml)$/iu.test(outputPath)) throw new HwpKitError('unsupported-format', '한글 문서 확장자를 지정하세요.')
+    return withTempDir('morancode-hwp-shield-', async (dir) => {
+      const ext = detectFormat(outputPath)
+      const binPath = this.binary.requireBinary().path
+      const runPhase = async (
+        src: string, dst: string, steps: readonly Readonly<Record<string, unknown>>[],
+        planName: string, checkInputSha: boolean,
+      ): Promise<void> => {
+        const planPath = join(dir, planName)
+        writeFileSync(planPath, JSON.stringify({
+          planVersion: '1.0',
+          input: src,
+          output: dst,
+          ...(checkInputSha ? { preconditions: { inputSha256: opts.expectedSourceSha256 } } : {}),
+          assertions: { verify: true, notFoundEmpty: true },
+          steps,
+        }), { encoding: 'utf8', mode: 0o600 })
+        const res = await this.queue.execRhwp(binPath, ['run', planPath, '--json'], {
+          password: opts.password, signal: opts.signal,
+        })
+        if (res.exitCode !== 0 || !existsSync(dst)) throw new HwpKitError('verify-failed', '사본 편집에 실패했습니다.')
+      }
+
+      let currentPath = inputPath
+      let checkedSourceSha = false
+      if (opts.steps.length > 0) {
+        const phase1Out = join(dir, opts.buildNextSteps === undefined ? `staged.${ext}` : `phase1.${ext}`)
+        await runPhase(inputPath, phase1Out, opts.steps, 'plan-phase1.json', true)
+        currentPath = phase1Out
+        checkedSourceSha = true
+      }
+      if (opts.buildNextSteps !== undefined) {
+        const intermediate = await this.extractProtectionSource(currentPath, {
+          password: opts.password, signal: opts.signal, readOnly: true,
+        })
+        const nextSteps = await opts.buildNextSteps(intermediate)
+        if (nextSteps.length > 0) {
+          const phase2Out = join(dir, `staged.${ext}`)
+          await runPhase(currentPath, phase2Out, nextSteps, 'plan-phase2.json', !checkedSourceSha)
+          currentPath = phase2Out
+          checkedSourceSha = true
+        } else if (!checkedSourceSha) {
+          throw new HwpKitError('plan-invalid', '사본에 적용할 변경이 없습니다.')
+        }
+      }
+      const staged = await this.extractProtectionSource(currentPath, { password: opts.password, signal: opts.signal, readOnly: true })
+      await opts.verifyStagedCopy(staged)
+      opts.signal?.throwIfAborted()
+      if (sha256File(currentPath) !== staged.sourceSha256) throw new HwpKitError('verify-failed', '검사 후 사본이 변경되었습니다.')
+      const result = commitTempOutputCreateOnly(currentPath, outputPath, inputPath, opts)
+      return { outputPath, outputSha256: result.sha256, sourceSha256: opts.expectedSourceSha256, bytes: result.bytes }
+    })
   }
 
   /**
@@ -624,7 +1127,7 @@ export class RhwpRunner {
         assertions: { verify, notFoundEmpty: true },
         steps: opts.steps,
       }
-      writeFileSync(planPath, JSON.stringify(plan, null, 2), 'utf8')
+      writeFileSync(planPath, JSON.stringify(plan, null, 2), { encoding: 'utf8', mode: 0o600 })
       const args = ['run', planPath, '--json', ...(dryRun ? ['--dry-run'] : [])]
       const res = await this.queue.execRhwp(bin.path, args, {
         password: opts.password,

@@ -441,3 +441,89 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     }
   }
 }
+
+/** Areas which require manual review before sharing a copy. */
+export type HwpCoverageArea =
+  | 'headers_footers' | 'footnotes_endnotes' | 'comments' | 'images' | 'thumbnails'
+  | 'metadata' | 'nested_tables' | 'charts' | 'shapes_textboxes'
+
+/** Partial coverage of the automatic HWP inspection. */
+export interface HwpProtectionCoverageSummary {
+  readonly level: 'partial'
+  readonly inspectedAreas: readonly ('body_paragraphs' | 'tables' | 'fields')[]
+  readonly uninspectedAreas: readonly HwpCoverageArea[]
+}
+
+/** Zero-based location, with a sanitized field label. */
+export type HwpReviewLocation =
+  | { readonly kind: 'field'; readonly name: string; readonly nameHidden?: boolean; readonly occurrence: number }
+  | { readonly kind: 'cell'; readonly table: number; readonly row: number; readonly col: number }
+  | { readonly kind: 'paragraph'; readonly page: number; readonly line: number }
+
+/** Browser-visible finding without raw text or editing instructions. */
+export interface HwpReviewFinding {
+  readonly id: string
+  readonly entityType: string
+  readonly action: string
+  readonly replacement: string
+  readonly location: HwpReviewLocation
+  readonly contextPreview: string
+  readonly previewHidden?: boolean
+  readonly mandatory: boolean
+  readonly editable: boolean
+  readonly uneditableReason?: 'multiline_cell' | 'paragraph'
+}
+
+/** Inspect the document in the active workspace. Passwords are never retained. */
+export interface HwpScanDocumentRequest {
+  readonly sessionId: string
+  readonly path: string
+  readonly password?: string
+}
+
+/** Safe review data bound to one document version and policy. */
+export interface HwpScanDocumentResult {
+  readonly reviewId: string
+  readonly sourceSha256: string
+  readonly pageCount: number
+  readonly readOnly: boolean
+  readonly preset: PrivacyProtectionPreset
+  readonly expiresAt: number
+  readonly suggestedOutputPath: string
+  readonly coverage: HwpProtectionCoverageSummary
+  readonly findings: readonly HwpReviewFinding[]
+  readonly warnTypes: readonly string[]
+}
+
+/** User choices for a single-use review. Edits are computed exclusively on the Host. */
+export interface HwpApplyCopyMaskRequest {
+  readonly sessionId: string
+  readonly reviewId: string
+  readonly expectedSourceSha256: string
+  readonly outputPath: string
+  readonly excludeFindingIds?: readonly string[]
+  readonly password?: string
+}
+
+/** Published copy and the number of approved findings. */
+export interface HwpApplyCopyMaskResult {
+  readonly outputPath: string
+  readonly outputSha256: string
+  readonly sourceSha256: string
+  readonly bytes: number
+  readonly maskedCount: number
+}
+
+/** Host-only inspection before tool output truncation. */
+export interface HwpProtectInspectionInput {
+  readonly mode: string
+  readonly sessionId?: string | undefined
+  readonly sourcePath: string
+  readonly data: Readonly<Record<string, unknown>>
+}
+
+/** Structured inspection result retaining the original envelope. */
+export interface HwpProtectInspectionResult {
+  readonly protected: boolean
+  readonly data: Readonly<Record<string, unknown>>
+}

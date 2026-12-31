@@ -438,3 +438,27 @@
 .folded {
   background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 16%, transparent);
 }
+
+.hwpFindings {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.hwpFindings .choice {
+  display: flex;
+  padding: 8px;
+  gap: 10px;
+}
+
+.hwpFindings .preview {
+  display: block;
+  margin-top: 2px;
+}
+
+.hwpFindings .chip {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

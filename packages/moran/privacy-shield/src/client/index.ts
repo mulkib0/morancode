@@ -10,6 +10,9 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ComposerChainProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right'
+import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -18,6 +21,7 @@ import remote from '@morancode/privacy-shield/remote'
 import { de, en, es, fr, ja, ko, NS, pt, ru, zh, type PrivacyShieldLocaleKey } from './locales/index.ts'
 import type { PrivacyShieldClientApi } from './remote-face.ts'
 import { DraftBanner } from './DraftBanner.tsx'
+import { HwpShieldAction } from './HwpShieldAction.tsx'
 import { PendingPrivacyReview } from './pending-review.ts'
 import { ReviewComposer } from './ReviewComposer.tsx'
 import { ShieldStatusPill } from './ShieldStatusPill.tsx'
@@ -32,6 +36,17 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 }
 
 const BUNDLE_ID = '@morancode/privacy-shield'
+
+// An older Host can still serve draft protection while document review is unavailable.
+function hwpMethods(raw: Partial<PrivacyShieldClientApi>): Pick<PrivacyShieldClientApi,
+  'scanHwpDocument' | 'applyHwpCopyMask' | 'cancelHwpReview'> {
+  const unavailable = { ok: false, error: { code: 'hwp-unavailable', message: '' } } as const
+  return {
+    scanHwpDocument: async (request, signal) => await raw.scanHwpDocument?.(request, signal) ?? unavailable,
+    applyHwpCopyMask: async (request, signal) => await raw.applyHwpCopyMask?.(request, signal) ?? unavailable,
+    cancelHwpReview: async reviewId => await raw.cancelHwpReview?.(reviewId) ?? unavailable,
+  }
+}
 
 /** Required browser services for `@morancode/privacy-shield/client`. */
 export const inject = ['slots', 'locale', 'remote', 'uiSession'] as const
@@ -76,6 +91,7 @@ export function apply(ctx: ClientContext): void {
       followInteractive: signal => typeof raw.followInteractive === 'function' ? raw.followInteractive(signal) : raw.follow(signal),
       previewDraft: async (request, signal) => await raw.previewDraft(request, signal),
       resolveReview: async request => await raw.resolveReview(request),
+      ...hwpMethods(raw),
       updateSettings: async patch => await raw.updateSettings(patch),
       startModelDownload: async () => await raw.startModelDownload(),
       cancelModelDownload: async () => await raw.cancelModelDownload(),
@@ -87,6 +103,16 @@ export function apply(ctx: ClientContext): void {
   })
 
   const bindings = { store }
+  const openDocumentFile = (sessionId: string, path: string): void => {
+    ctx.get('sidebarRight')?.openResource(sessionFileAddress(sessionId, path))
+  }
+  ctx.slots.inject('sidebar.right.tab.document.actions', () => ctx.slots.register({
+    name: 'sidebar.right.tab.document.actions',
+    id: 'moran-privacy-shield-hwp',
+    order: 40,
+    locale: NS,
+    inject: () => ({ store, openDocumentFile }),
+  }, HwpShieldAction))
   ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
     name: 'plugins.bundle.config',
     key: BUNDLE_ID,
