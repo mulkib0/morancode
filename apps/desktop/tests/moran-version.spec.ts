@@ -11,7 +11,7 @@ import { MORAN_APP_VERSION, MORAN_DISPLAY_VERSION, moranDisplayVersion as buildD
 import { moranDisplayVersion, resolveMoranAppVersion } from '../src/moran/version.ts'
 import { presentDesktopUpdate } from '../src/update-presentation.ts'
 
-describe('MoRanCode Desktop 앱 버전', () => {
+describe('MoRanCode 앱 버전', () => {
   it('마지막 자리는 달라진 기능·수정 목록의 개수이고 semver로 읽힌다', () => {
     expect(MORAN_APP_VERSION).toBe(`1.0.${String(MORAN_CHANGES.length)}`)
     expect(valid(MORAN_APP_VERSION)).toBe(MORAN_APP_VERSION)

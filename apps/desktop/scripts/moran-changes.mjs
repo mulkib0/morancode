@@ -1,5 +1,5 @@
 /**
- * MoRanCode Desktop이 upstream `dsh-v0.2.2-rc.5`와 달라진 기능·수정 목록.
+ * MoRanCode가 upstream `dsh-v0.2.2-rc.5`와 달라진 기능·수정 목록.
  *
  * 앱 버전은 `1.0.<이 목록의 개수>`다(`moran-app.mjs`). 기능이나 수정을 하나 넣으면 맨 끝에 한 줄을 더하고,
  * 그러면 버전이 1 오른다. 이미 있는 줄은 지우거나 순서를 바꾸지 않는다(버전이 거꾸로 가거나 같은 번호가 다른 내용을 가리키게 된다).
@@ -159,4 +159,5 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'feature', title: '앱 화면의 버전 표기를 변경 번호(R 네 자리) 형식으로 통일하고 클라이언트 번들에 자동 반영' },
   { kind: 'feature', title: '로컬 rhwp 기반 한글 문서(@morancode/hwp) 플러그인(편집·생성·변환·검증·서식 프리셋·미리보기·직접 편집·일괄 생성) 추가' },
   { kind: 'fix', title: 'Windows 설치기·제거기 영어·한국어 지원, 제거 시 morancode:// 프로토콜 정리 및 Windows 패키지의 다른 OS용 .node 제외' },
+  { kind: 'fix', title: '앱 제품 이름·실행 파일·설치 파일명·데이터 폴더를 MoRanCode로 통일하고 기존 Windows 설치본 업데이트 호환을 보완' },
 ])

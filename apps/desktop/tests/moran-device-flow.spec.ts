@@ -83,10 +83,10 @@ function fakeClock() {
 describe('requestDeviceCode', () => {
   it('posts the client name and returns the browser code and polling values', async () => {
     const { fetchImpl, calls } = scripted(fixtures.device_code_200)
-    const authorization = await requestDeviceCode({ publicUrl: ORIGIN, fetchImpl, clientName: 'Lab-Mac · MoRanCode Desktop' })
+    const authorization = await requestDeviceCode({ publicUrl: ORIGIN, fetchImpl, clientName: 'Lab-Mac · MoRanCode' })
     expect(calls[0]?.url).toBe(`${ORIGIN}/api/cli/device/code`)
     expect(calls[0]?.init?.method).toBe('POST')
-    expect(bodyOf(calls[0]?.init)).toEqual({ client_name: 'Lab-Mac · MoRanCode Desktop' })
+    expect(bodyOf(calls[0]?.init)).toEqual({ client_name: 'Lab-Mac · MoRanCode' })
     expect(authorization).toEqual({
       device_code: fixtures.device_code_200.body.device_code,
       user_code: 'SQ6T-8QGK',
@@ -120,8 +120,8 @@ describe('requestDeviceCode', () => {
   })
 
   it('names this computer after its host name, within 100 characters', () => {
-    expect(defaultClientName('Lab-Mac')).toBe('Lab-Mac · MoRanCode Desktop')
-    expect(defaultClientName('  ')).toBe('unknown-host · MoRanCode Desktop')
+    expect(defaultClientName('Lab-Mac')).toBe('Lab-Mac · MoRanCode')
+    expect(defaultClientName('  ')).toBe('unknown-host · MoRanCode')
     expect(defaultClientName('x'.repeat(200))).toHaveLength(100)
   })
 })

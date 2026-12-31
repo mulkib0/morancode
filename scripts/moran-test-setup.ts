@@ -1,5 +1,5 @@
 /**
- * MoRanCode Desktop 포크의 vitest 설정 파일(루트 `vitest.config.ts`의 setupFiles).
+ * MoRanCode 포크의 vitest 설정 파일(루트 `vitest.config.ts`의 setupFiles).
  *
  * 1. `MORAN_HOME`이 없으면 가짜 교사 `credentials.json`을 둔 임시 폴더로 정한다. 셸의 `ensureMoranAccount`가
  *    사용자의 실제 `~/.moran`을 읽거나, 자격 증명이 없어 환영 창을 기다리며 멈추지 않게 한다. 네트워크는 쓰지 않는다.

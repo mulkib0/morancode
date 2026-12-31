@@ -27,7 +27,7 @@ describe('MoRan Korean shell dictionary', () => {
   it('uses the Korean canonical copy', () => {
     const { messages } = resolveDesktopLocale('ko')
     expect(messages.quitApplication).toBe('MoRanCode 종료')
-    expect(messages.aboutMenu).toBe('MoRanCode Desktop 정보')
+    expect(messages.aboutMenu).toBe('MoRanCode 정보')
     expect(messages.startupFailed).toBe('MoRanCode를 시작할 수 없어요')
   })
 
@@ -35,17 +35,18 @@ describe('MoRan Korean shell dictionary', () => {
     for (const id of ['en', 'zh', 'ja', 'es', 'fr', 'de', 'ru', 'pt', 'ko']) {
       for (const [key, text] of Object.entries(resolveDesktopLocale(id).messages)) {
         expect(text, `${id}.${key}`).not.toMatch(/DeepSeek Harness|\bDSH\b|\bdsh\b|\bHarness\b/u)
+        expect(text, `${id}.${key}`).not.toContain('MoRanCode Desktop')
       }
     }
     const english = resolveDesktopLocale('en').messages
     expect(english.quitApplication).toBe('Quit MoRanCode')
-    expect(english.aboutMenu).toBe('About MoRanCode Desktop')
+    expect(english.aboutMenu).toBe('About MoRanCode')
     // 사전 본문이 곧 보이는 문구다(tests/moran-command.spec.ts).
     expect(en.cliCommandMenu).toBe('Manage morancode Command…')
     expect(english.cliCommandMenu).toBe('Manage morancode Command…')
     expect(resolveDesktopLocale('zh').messages.quitApplication).toBe(zh.quitApplication)
-    expect(resolveDesktopLocale('ja').messages.aboutProduct).toBe('MoRanCode Desktop')
-    expect(ja.aboutProduct).toBe('MoRanCode Desktop')
+    expect(resolveDesktopLocale('ja').messages.aboutProduct).toBe('MoRanCode')
+    expect(ja.aboutProduct).toBe('MoRanCode')
   })
 })
 

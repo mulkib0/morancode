@@ -67,7 +67,7 @@ const pluginMarketGeneratorDirectory = 'apps/plugin-market-generator'
  * Ordinary directories whose packages this repository publishes: one release member each. The reference plugin
  * market generator is a private repository tool, not a published application.
  */
-// MoRan: packages/moran/* are private MoRanCode Desktop plugins packed beside the Host, not dsh release members.
+// MoRan: packages/moran/* are private MoRanCode plugins packed beside the Host, not dsh release members.
 const standardReleaseMemberDirectory = new RegExp(
   `^(?:packages/(?!experimental/|moran/)[^/]+/[^/]+|apps/(?!desktop(?:-host)?$|${pluginMarketGeneratorDirectory.slice('apps/'.length)}$)[^/]+|vendor/[^/]+)$`,
   'u',

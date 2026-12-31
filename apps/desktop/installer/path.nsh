@@ -125,8 +125,21 @@ Function InstallerPreflight
     ${EndIf}
     StrCpy $INSTDIR $InstallerPath
     ReadRegStr $0 HKCU "${INSTALL_REGISTRY_KEY}" "InstallLocation"
-    ${If} $0 != $INSTDIR
-    ${OrIfNot} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+    StrCpy $1 0
+    ${If} $0 == $INSTDIR
+        ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+            StrCpy $1 1
+        ${EndIf}
+        !ifdef APP_EXECUTABLE_FILENAME
+            !if "${APP_EXECUTABLE_FILENAME}" == "MoRanCode.exe"
+                ; MoRan: accept legacy <=1.0.150 executable during in-place upgrade.
+                ${If} ${FileExists} "$INSTDIR\MoRanCode Desktop.exe"
+                    StrCpy $1 1
+                ${EndIf}
+            !endif
+        !endif
+    ${EndIf}
+    ${If} $1 == 0
         FindFirst $0 $1 "$INSTDIR\*.*"
         ${DoWhile} $1 != ""
             ${If} $1 != "."

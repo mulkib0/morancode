@@ -1,6 +1,6 @@
 # SSL.com eSigner 샌드박스 탐침(2026-12-14). 패키징 경로에 서명을 붙이기 전에, 호스팅 러너에서 되는지부터 본다.
 #
-# 이미 낸 MoRanCode Desktop Windows 설치 파일(dl.moran.school 의 공개 파일)을 받아
+# 이미 낸 MoRanCode Windows 설치 파일(dl.moran.school 의 공개 파일)을 받아
 # SSL.com 이 공개한 데모 계정·데모 인증서(샌드박스)로 서명해 본다. 다시 빌드하지 않는다.
 #
 # 도는 때:
@@ -26,7 +26,7 @@
 # 비밀값: ESIGNER_SANDBOX_USERNAME · ESIGNER_SANDBOX_PASSWORD · ESIGNER_SANDBOX_TOTP_SECRET.
 # 값은 SSL.com 문서(eSigner Demo Credentials and Certificates)에 공개된 데모 값이고, 운영 값과 이름을 따로 둔다.
 
-name: MoRan Desktop · Windows x64 · eSigner sandbox probe
+name: MoRanCode · Windows x64 · eSigner sandbox probe
 
 on:
   push:

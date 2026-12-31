@@ -301,7 +301,8 @@ describe('MoRan login controller failures and defaults', () => {
         await vi.advanceTimersByTimeAsync(1_000)
         expect(controller.view().status).toBe('signed-in')
       })
-      expect(fetchImpl.mock.calls[0]?.[1]?.body).toContain('MoRanCode Desktop')
+      expect(fetchImpl.mock.calls[0]?.[1]?.body).toContain('· MoRanCode')
+      expect(fetchImpl.mock.calls[0]?.[1]?.body).not.toContain('MoRanCode Desktop')
     } finally {
       vi.useRealTimers()
       vi.restoreAllMocks()

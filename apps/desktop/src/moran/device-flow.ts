@@ -136,12 +136,12 @@ function describeStatus(status: number, code: string | undefined): string {
 }
 
 /**
- * MoRan 기기 목록에 보이는 이 컴퓨터의 이름. 원본은 `MoRanCode`를 붙이고 데스크톱은 `MoRanCode Desktop`을 붙인다.
+ * MoRan 기기 목록에 보이는 이 컴퓨터의 이름. 원본과 같이 `MoRanCode`를 붙인다.
  * @param host - 컴퓨터 이름.
  * @returns 100자 안의 이름.
  */
 export function defaultClientName(host: string = hostname()): string {
-  return `${host.trim() || 'unknown-host'} · MoRanCode Desktop`.slice(0, 100)
+  return `${host.trim() || 'unknown-host'} · MoRanCode`.slice(0, 100)
 }
 
 /**

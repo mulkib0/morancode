@@ -114,7 +114,7 @@ static void InstallerStyleRestartBanner(HWND window, LPCWSTR text,
     const HWND title = GetDlgItem(window, restart_banner::titleId);
     SetWindowLongPtrW(title, GWL_STYLE, (GetWindowLongPtrW(title, GWL_STYLE) & ~SS_TYPEMASK) | SS_LEFT | SS_NOPREFIX);
     // MoRan: product name.
-    SetWindowTextW(title, L"MoRanCode Desktop");
+    SetWindowTextW(title, L"MoRanCode");
     SendMessageW(title, WM_SETFONT, reinterpret_cast<WPARAM>(state->titleFont), FALSE);
     SetWindowPos(title, nullptr, padding + iconSize + gap, (height - textHeight) / 2,
         width - 2 * padding - gap - iconSize, titleHeight, SWP_NOZORDER | SWP_SHOWWINDOW);

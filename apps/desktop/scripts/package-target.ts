@@ -495,7 +495,7 @@ export async function packageTarget(
     })
   }
   // MoRan: 서명 빌드도 local 프로필로 빌드한다. official 프로필은 사이드바에 DeepSeek 표식(ui-brand-official)을 싣고,
-  // 지금까지 낸 MoRanCode Desktop 은 모두 local 프로필이다. 서명 여부로 앱 내용이 달라지지 않게 한다.
+  // 지금까지 낸 MoRanCode는 모두 local 프로필이다. 서명 여부로 앱 내용이 달라지지 않게 한다.
   await execute(['run', 'build', '--profile', 'local'], buildEnv, REPOSITORY_ROOT)
   let preparationFailure: { error: unknown } | undefined
   const executePreparation = async (args: readonly string[], env: NodeJS.ProcessEnv, cwd?: string): Promise<void> => {

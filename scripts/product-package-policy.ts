@@ -16,18 +16,18 @@ export interface ProductPackagePolicy {
  * Optional integrations may be reached by an optional bundle without becoming default capabilities.
  */
 export const PRODUCT_PACKAGE_POLICY: Readonly<Record<string, ProductPackagePolicy>> = {
-  // MoRan: MoRanCode Desktop plugins; the desktop-models layer mounts them, no shipped bundle does.
-  'packages/moran/desktop-brand': { category: 'optional', reason: 'MoRanCode Desktop plugin mounted only by the app-owned moran.patch.yml layer.' },
-  'packages/moran/desktop-ko': { category: 'optional', reason: 'MoRanCode Desktop plugin mounted only by the app-owned moran.patch.yml layer.' },
-  'packages/moran/desktop-model-picker': { category: 'optional', reason: 'MoRanCode Desktop plugin mounted only by the app-owned moran.patch.yml layer.' },
-  'packages/moran/desktop-models': { category: 'optional', reason: 'MoRanCode Desktop plugin mounted only by the app-owned moran.patch.yml layer.' },
-  'packages/moran/desktop-shell': { category: 'optional', reason: 'MoRanCode Desktop plugin mounted only by the app-owned moran.patch.yml layer.' },
-  'packages/moran/desktop-theme': { category: 'optional', reason: 'MoRanCode Desktop plugin mounted only by the app-owned moran.patch.yml layer.' },
-  'packages/moran/literacy': { category: 'optional', reason: 'MoRanCode Desktop plugin mounted only by the app-owned moran.patch.yml layer.' },
+  // MoRan: MoRanCode plugins; the desktop-models layer mounts them, no shipped bundle does.
+  'packages/moran/desktop-brand': { category: 'optional', reason: 'MoRanCode plugin mounted only by the app-owned moran.patch.yml layer.' },
+  'packages/moran/desktop-ko': { category: 'optional', reason: 'MoRanCode plugin mounted only by the app-owned moran.patch.yml layer.' },
+  'packages/moran/desktop-model-picker': { category: 'optional', reason: 'MoRanCode plugin mounted only by the app-owned moran.patch.yml layer.' },
+  'packages/moran/desktop-models': { category: 'optional', reason: 'MoRanCode plugin mounted only by the app-owned moran.patch.yml layer.' },
+  'packages/moran/desktop-shell': { category: 'optional', reason: 'MoRanCode plugin mounted only by the app-owned moran.patch.yml layer.' },
+  'packages/moran/desktop-theme': { category: 'optional', reason: 'MoRanCode plugin mounted only by the app-owned moran.patch.yml layer.' },
+  'packages/moran/literacy': { category: 'optional', reason: 'MoRanCode plugin mounted only by the app-owned moran.patch.yml layer.' },
   'packages/moran/literacy-local': { category: 'optional', reason: 'File-backed AI literacy classroom provider selected only by its development overlay.' },
-  'packages/moran/literacy-moran-school': { category: 'optional', reason: 'MoRanCode Desktop classroom provider mounted only by the app-owned moran.patch.yml layer.' },
-  'packages/moran/world': { category: 'optional', reason: 'MoRanCode Desktop plugin mounted only by the app-owned moran.patch.yml layer.' },
-  'packages/moran/world-greenhouse': { category: 'optional', reason: 'MoRanCode Desktop village bundle a person switches on from the Plugins page; no shipped profile selects it.' },
+  'packages/moran/literacy-moran-school': { category: 'optional', reason: 'MoRanCode classroom provider mounted only by the app-owned moran.patch.yml layer.' },
+  'packages/moran/world': { category: 'optional', reason: 'MoRanCode plugin mounted only by the app-owned moran.patch.yml layer.' },
+  'packages/moran/world-greenhouse': { category: 'optional', reason: 'MoRanCode village bundle a person switches on from the Plugins page; no shipped profile selects it.' },
   'packages/core/agent-tool-presentation': { category: 'optional', reason: 'Deprecated selector retained for existing executor configurations.' },
   'packages/browser-use/browser-use': { category: 'optional', reason: 'Service definition used by explicitly selected browser providers.' },
   'packages/computer-use/computer-use': { category: 'optional', reason: 'Service definition used by explicitly selected computer providers.' },

@@ -6,7 +6,7 @@
 import { MORAN_COMMAND_NAME } from './command-name.ts'
 
 /** 앱 이름. */
-export const MORAN_PRODUCT_NAME = 'MoRanCode Desktop'
+export const MORAN_PRODUCT_NAME = 'MoRanCode'
 
 /** 진단 문장에 쓰는 짧은 이름. */
 export const MORAN_SHORT_NAME = 'MoRanCode'

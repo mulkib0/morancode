@@ -7,10 +7,10 @@ export { moranDisplayVersion } from '../src/moran/version.ts'
 export const MORAN_DISPLAY_VERSION: string
 
 /** .app·.exe 이름, NSIS 표시 이름, 바로가기 이름의 바탕. */
-export const MORAN_PRODUCT_NAME: 'MoRanCode Desktop'
+export const MORAN_PRODUCT_NAME: 'MoRanCode'
 
 /** 패키징된 `package.json`의 `description`(Windows 설치기·바로가기 설명). */
-export const MORAN_DESCRIPTION: 'MoRanCode Desktop'
+export const MORAN_DESCRIPTION: 'MoRanCode'
 
 /** 웹 클라이언트 창 제목(`DSH_CLIENT_TITLE`). */
 export const MORAN_CLIENT_TITLE: 'MoRanCode'
@@ -28,22 +28,22 @@ export const MORAN_COMMAND_NAME: 'morancode'
 export const MORAN_PUBLISHER: 'MoRan'
 
 /** 패키징된 `package.json`의 `name`(userData·로그 폴더 이름). */
-export const MORAN_PACKAGE_NAME: 'morancode-desktop'
+export const MORAN_PACKAGE_NAME: 'morancode'
 
 /** 산출물 파일 이름의 앞부분. */
-export const MORAN_ARTIFACT_PREFIX: 'morancode-desktop'
+export const MORAN_ARTIFACT_PREFIX: 'morancode'
 
 /** macOS `NSMicrophoneUsageDescription`. */
 export const MORAN_MICROPHONE_USAGE: string
 
 /** macOS 앱 번들 디렉터리 이름. */
-export const MORAN_MACOS_APP: 'MoRanCode Desktop.app'
+export const MORAN_MACOS_APP: 'MoRanCode.app'
 
 /** macOS 번들 안 실행 파일 이름. */
-export const MORAN_MACOS_EXECUTABLE: 'MoRanCode Desktop'
+export const MORAN_MACOS_EXECUTABLE: 'MoRanCode'
 
 /** Windows 실행 파일 이름. */
-export const MORAN_WINDOWS_EXECUTABLE: 'MoRanCode Desktop.exe'
+export const MORAN_WINDOWS_EXECUTABLE: 'MoRanCode.exe'
 
 /**
  * 산출물 파일 이름.
@@ -51,6 +51,6 @@ export const MORAN_WINDOWS_EXECUTABLE: 'MoRanCode Desktop.exe'
  * @param target - `mac-arm64`처럼 운영체제와 아키텍처를 이은 이름.
  * @param suffix - unsigned 표시처럼 산출물 종류가 붙이는 꼬리.
  * @param extension - 확장자(점 없이).
- * @returns `morancode-desktop-<version>-<target><suffix>.<extension>`.
+ * @returns `morancode-<version>-<target><suffix>.<extension>`.
  */
 export function moranArtifactName(version: string, target: string, suffix: string, extension: string): string

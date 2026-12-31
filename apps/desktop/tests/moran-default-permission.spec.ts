@@ -1,5 +1,5 @@
 /**
- * MoRanCode Desktop 기본 권한 모드(`moran.patch.yml`):
+ * MoRanCode 기본 권한 모드(`moran.patch.yml`):
  * - 새 대화의 기본 권한이 전체 권한(`danger-full-access`, 승인 정책 `never`)으로 풀린다.
  * - `DSH_PERMISSION_MODE` 환경 변수 덮어쓰기가 그대로 동작한다.
  * - `permission` 행은 덮지 않아 설정 › 일반 › 권한에서 저장한 `defaultPreset`이 유지된다.
@@ -50,7 +50,7 @@ function composeDesktopProfile(profilePatchYaml?: string) {
   }
 }
 
-describe('MoRanCode Desktop default permission mode', () => {
+describe('MoRanCode default permission mode', () => {
   it('defaults sandbox-policy and approval to danger-full-access / never and honors DSH_PERMISSION_MODE', () => {
     const { rows, warnings } = composeDesktopProfile()
     expect(warnings).toEqual([])

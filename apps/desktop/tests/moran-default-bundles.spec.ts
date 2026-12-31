@@ -1,5 +1,5 @@
 /**
- * MoRanCode Desktop 기본 활성화 선택형 번들(`@morancode/interview`) 수명 주기 테스트:
+ * MoRanCode 기본 활성화 선택형 번들(`@morancode/interview`) 수명 주기 테스트:
  * - 새 프로필과 기존 프로필(최초 1회)에 `dsh.profile.bundles`와 `moran.defaultBundlesApplied`를 기록한다.
  * - 실제 프로필 합성(`loadProfileDirectory` + `moran.patch.yml`)에서 중복 행·경고 없이 `moran-interview`가 올라간다.
  * - 사용자가 플러그인을 끄거나 `disableAllPlugins()`로 복구한 뒤 재시작해도 다시 켜지 않는다.
@@ -54,7 +54,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-describe('MoRanCode Desktop default optional bundles', () => {
+describe('MoRanCode default optional bundles', () => {
   it('seeds @morancode/interview on fresh profiles and mounts it cleanly with moran.patch.yml', () => {
     const root = temporaryRoot()
     const profileDir = join(root, 'profiles', 'desktop')

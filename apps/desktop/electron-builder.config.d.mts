@@ -6,7 +6,7 @@ export interface DesktopElectronBuilderConfig {
   readonly copyright: string
   readonly artifactName: string
   // MoRan: 제품 이름과 스킴.
-  readonly protocols: readonly [{ readonly name: 'MoRanCode Desktop'; readonly schemes: readonly ['morancode'] }]
+  readonly protocols: readonly [{ readonly name: 'MoRanCode'; readonly schemes: readonly ['morancode'] }]
   readonly directories: {
     readonly output: string
   }
