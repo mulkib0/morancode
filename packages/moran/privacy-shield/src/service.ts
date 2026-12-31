@@ -11,8 +11,17 @@ import { join } from 'node:path'
 import { Service, type Context } from '@deepseek-ai/cordis'
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import { loadEngineLock } from './engine/binary.ts'
 import { EngineSupervisor, type EngineSupervisorOptions } from './engine/supervisor.ts'
 import { PrivacyShieldError } from './errors.ts'
+import { attachProtectionHooks } from './guard/attach.ts'
+import {
+  DEFAULT_REVIEW_TTL_MS,
+  InspectionLedger,
+  ReviewLedger,
+  computePolicyDigest,
+  loadOrCreateLedgerKey,
+} from './guard/ledger.ts'
 import { ModelInstaller, type ModelInstallerOptions } from './model/installer.ts'
 import { loadPrivacySettings, mergePrivacySettings, savePrivacySettings } from './settings.ts'
 import type {
@@ -22,6 +31,8 @@ import type {
   PrivacyOfflineImportResult,
   PrivacyPhase1ScopeNotice,
   PrivacyRequestPriority,
+  PrivacyResolveReviewRequest,
+  PrivacyResolveReviewResult,
   PrivacyScanParams,
   PrivacyScanResponse,
   PrivacySettings,
@@ -44,6 +55,12 @@ export interface PrivacyShieldConfig {
   readonly modelOptions?: Partial<ModelInstallerOptions>
   /** Override sidecar supervisor options (tests / custom binaries). */
   readonly supervisorOptions?: EngineSupervisorOptions
+  /** Wait for interactive `resolveReview()` approval when PII is detected (default `false` in PR M2 before PR M3 UI). */
+  readonly interactiveReview?: boolean
+  /** Pending review TTL in milliseconds (default 2 minutes). */
+  readonly reviewTtlMs?: number
+  /** Require loaded Kestrel NER model for protection hooks (default `true`, fail-closed). */
+  readonly requireNer?: boolean
 }
 
 const PHASE1_SCOPE_NOTICE: PrivacyPhase1ScopeNotice = {
@@ -80,8 +97,15 @@ export class PrivacyShieldService extends TypertRemoteService {
   readonly modelInstaller: ModelInstaller
   /** Warm `moran-privacy-engine` sidecar supervisor. */
   readonly supervisor: EngineSupervisor
+  /** HMAC-SHA256 inspection approval digest ledger (never stores raw text). */
+  readonly ledger: InspectionLedger
+  /** Single-use in-memory `PendingReview` ledger enforcing 2-minute TTL and high-risk blocks. */
+  readonly reviews: ReviewLedger
 
   private readonly settingsPath: string
+  private readonly interactiveReview: boolean
+  private readonly requireNer: boolean
+  private readonly defaultSpecSha: string
   private settings: PrivacySettings
   private readonly listeners = new Set<() => void>()
   private readonly unsubscribers: (() => void)[] = []
@@ -95,6 +119,13 @@ export class PrivacyShieldService extends TypertRemoteService {
     const stateRoot = config.stateRoot ?? dshHomePath('privacy-shield')
     this.settingsPath = join(stateRoot, 'settings.json')
     this.settings = loadPrivacySettings(this.settingsPath)
+    this.interactiveReview = config.interactiveReview === true
+    this.requireNer = config.requireNer !== false
+    this.defaultSpecSha = config.supervisorOptions?.engineLock?.spec_bundle_sha256 ?? loadEngineLock().spec_bundle_sha256
+
+    const ledgerKey = loadOrCreateLedgerKey(stateRoot)
+    this.ledger = new InspectionLedger(ledgerKey, join(stateRoot, 'ledger.json'))
+    this.reviews = new ReviewLedger(ledgerKey, config.reviewTtlMs ?? DEFAULT_REVIEW_TTL_MS)
 
     this.modelInstaller = new ModelInstaller({
       managedRoot: join(stateRoot, 'models'),
@@ -114,18 +145,33 @@ export class PrivacyShieldService extends TypertRemoteService {
     this.unsubscribers.push(
       this.modelInstaller.subscribe(() => { this.emitChange() }),
       this.supervisor.subscribe(() => { this.emitChange() }),
+      this.reviews.subscribe(() => { this.emitChange() }),
     )
   }
 
   /**
-   * Cordis service startup: inspect existing verified models on disk without spawning the engine or downloading.
-   * @returns async disposer generator stopping the sidecar on unmount.
+   * Cordis service startup: inspect existing verified models on disk without spawning the engine
+   * or downloading, and attach PR M2 Host protection hooks onto mounted optional services.
+   * @returns async disposer generator stopping the sidecar and detaching hooks on unmount.
    */
   async * [Service.init](): AsyncGenerator<() => Promise<void>, void, unknown> {
     await this.modelInstaller.inspect().catch(() => {
       // Initial disk inspection failure leaves status in not_installed/failed without crashing Host boot.
     })
+    const detachHooks = attachProtectionHooks(this.ctx, {
+      ctx: this.ctx,
+      ledger: this.ledger,
+      reviews: this.reviews,
+      interactiveReview: this.interactiveReview,
+      requireNer: this.requireNer,
+      getSettings: () => this.settings,
+      getPolicyDigest: () => computePolicyDigest(this.settings, this.supervisor.snapshot().specBundleSha256 ?? this.defaultSpecSha),
+      getEngineGeneration: () => this.supervisor.currentGeneration,
+      inspectText: (params, options) => this.inspectText(params, options),
+    })
+    this.unsubscribers.push(detachHooks)
     yield async () => {
+      this.reviews.dispose()
       for (const off of this.unsubscribers.splice(0)) off()
       await this.supervisor.dispose()
     }
@@ -145,7 +191,27 @@ export class PrivacyShieldService extends TypertRemoteService {
       model: this.modelInstaller.snapshot(),
       engine: this.supervisor.snapshot(),
       phase1Notice: PHASE1_SCOPE_NOTICE,
+      pendingReviews: this.reviews.listSummaries(),
       updatedAt: Date.now(),
+    }
+  }
+
+  /**
+   * Resolve one pending interactive privacy review (`mask`, `send-raw`, or `edit`).
+   * @param request - review identifier and chosen decision.
+   * @returns resolution confirmation.
+   */
+  @Remote
+  resolveReview(request: PrivacyResolveReviewRequest): PrivacyResolveReviewResult {
+    try {
+      const decision = this.reviews.resolve(request.reviewId, request.decision)
+      return {
+        resolved: true,
+        reviewId: request.reviewId,
+        decision,
+      }
+    } catch (error) {
+      throw toRemoteError(error)
     }
   }
 

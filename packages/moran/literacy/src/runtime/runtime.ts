@@ -184,6 +184,41 @@ export class LessonRuntime extends TypertRemoteService {
   }
 
   /**
+   * 보류·거부된 학생 말("고치기", 전송 차단 등)에서 위험 신호(`risk`)만 보존해 기록·중계한다.
+   * 원문 이름이 알림 근거(`detail`)에 남지 않도록 `safeExcerptText`가 주어지면 그 본문에서 발췌를 뽑는다.
+   * @param session - 학생 세션.
+   * @param text - 위험 신호를 검사할 원래 학생 글.
+   * @param safeExcerptText - 가명처리된 안전 본문. 생략하면 `detail`은 빈 문자열로 남긴다.
+   * @returns 기록한 위험 신호 수.
+   */
+  inspectWithheld(session: Session, text: string, safeExcerptText?: string): number {
+    const state = this.stateOf(session)
+    if (state === null || text.trim() === '') return 0
+    let raised = 0
+    for (const detector of this.detectors.values()) {
+      try {
+        const riskSignals = detector.detect({ text, state }).filter(signal => signal.kind === 'risk')
+        if (riskSignals.length === 0) continue
+        const safeDetails = safeExcerptText === undefined
+          ? []
+          : detector.detect({ text: safeExcerptText, state })
+            .filter(signal => signal.kind === 'risk')
+            .map(signal => signal.detail)
+        for (let index = 0; index < riskSignals.length; index++) {
+          this.onSignal(session, detector.id, {
+            kind: 'risk',
+            detail: safeDetails[index] ?? '',
+          })
+          raised++
+        }
+      } catch (error: unknown) {
+        this.ctx.logger('literacy').warn(`withheld alert detection failed: ${String(error)}`)
+      }
+    }
+    return raised
+  }
+
+  /**
    * 세션의 수업 상태.
    * @param session - 세션.
    * @returns 수업 대화가 아니면 `null`.

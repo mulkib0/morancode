@@ -11,6 +11,9 @@ import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typer
 import { deepFreeze } from '@deepseek-ai/dsh-util-values'
 import type {
   GenerateOptions,
+  LlmDispatchGuard,
+  LlmDispatchGuardDecision,
+  LlmDispatchGuardInput,
   RequestMessage,
   LlmConfigurableProvider,
   LlmDiscoveredModel,
@@ -373,6 +376,7 @@ export class LlmRuntime extends TypertRemoteService {
     string,
     (request: LlmModelDiscoveryRequest, signal?: AbortSignal) => Promise<readonly LlmDiscoveredModel[]>
   >()
+  private readonly dispatchGuards = new Set<{ readonly guard: LlmDispatchGuard }>()
 
   constructor(ctx: Context) {
     super(ctx, 'llm')
@@ -601,6 +605,37 @@ export class LlmRuntime extends TypertRemoteService {
       }
     }.bind(this), 'llm.registerModelDiscovery()')
     return () => void dispose()
+  }
+
+  /**
+   * Register a last-mile asynchronous guard invoked after file, image, tool, and
+   * replay-state projections immediately before the resolved adapter streams a request.
+   * Returning `{ kind: 'deny', failure }` terminates the call with that failure without
+   * invoking the adapter; throwing fails closed the same way. Disposed with the fiber.
+   * @param guard - read-only dispatch guard.
+   * @returns disposer withdrawing this guard.
+   */
+  registerDispatchGuard(guard: LlmDispatchGuard): () => void {
+    const entry = { guard }
+    const dispose = this.ctx.effect(function* (this: LlmRuntime) {
+      this.dispatchGuards.add(entry)
+      yield () => {
+        this.dispatchGuards.delete(entry)
+      }
+    }.bind(this), 'llm.registerDispatchGuard()')
+    return () => void dispose()
+  }
+
+  private async assertDispatchAllowed(input: LlmDispatchGuardInput): Promise<void> {
+    if (this.dispatchGuards.size === 0) return
+    for (const { guard } of [...this.dispatchGuards]) {
+      input.signal?.throwIfAborted()
+      const decision: LlmDispatchGuardDecision = await guard(input)
+      input.signal?.throwIfAborted()
+      if (decision.kind === 'deny') {
+        throw LlmError.fromFailure(decision.failure)
+      }
+    }
   }
 
   /**
@@ -1134,7 +1169,13 @@ export class LlmRuntime extends TypertRemoteService {
         }
         if (Object.isFrozen(resolvedOptions)) deepFreeze(projectedOptions)
       }
-      const stream = dispatch(this.forAdapter(projectedOptions, adapter))
+      const outbound = this.forAdapter(projectedOptions, adapter)
+      await this.assertDispatchAllowed({
+        original: options,
+        projected: outbound,
+        ...(options.signal === undefined ? {} : { signal: options.signal }),
+      })
+      const stream = dispatch(outbound)
       iterator = stream[Symbol.asyncIterator]()
     } catch (error: unknown) {
       yield adapterFailureChunk(error, options.signal)

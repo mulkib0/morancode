@@ -170,6 +170,11 @@ export class EngineSupervisor {
     for (const listener of this.listeners) listener()
   }
 
+  /** Current monotonic process generation counter (used by review and stream-gate stamps). */
+  get currentGeneration(): number {
+    return this.generation
+  }
+
   /**
    * Probe binary availability and return the current immutable {@link PrivacyEngineStatus}.
    * Does not spawn the sidecar.

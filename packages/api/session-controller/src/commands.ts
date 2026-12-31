@@ -3,6 +3,7 @@
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import { continuationProjectionDefinition, type ContinuationState } from './continuation.ts'
 import { PromptAdmission } from './prompt-admission.ts'
+import { PromptTransforms } from './prompt-transform.ts'
 
 import { modelAvailable } from './catalog.ts'
 import { randomUUID } from 'node:crypto'
@@ -18,7 +19,7 @@ import type {} from '@deepseek-ai/dsh-client-file-upload'
 import {
   ReasoningEffortId, createUserMessage, freezeMessage,
 } from '@deepseek-ai/dsh-llm'
-import type { MessageId, MessageSource } from '@deepseek-ai/dsh-llm'
+import type { ContentBlock, MessageId, MessageSource, TextBlock } from '@deepseek-ai/dsh-llm'
 import { buildForkSeed } from '@deepseek-ai/dsh-session/fork'
 import { SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { Session, SessionEvent, SessionHeader, SessionId, UserMessage } from '@deepseek-ai/dsh-session'
@@ -98,6 +99,9 @@ export class SessionCommandController {
 
   /** Policies every prompt passes before it enters an Agent inbox. */
   readonly admission = new PromptAdmission()
+
+  /** Async transforms every prompt or queued text edit passes before entering an Agent inbox. */
+  readonly transforms = new PromptTransforms()
 
   /** Register complete-history empty-prompt eligibility. @returns when command admission is ready. */
   async initialize(): Promise<void> {
@@ -343,11 +347,12 @@ export class SessionCommandController {
    * has already validated the content and built the durable message source.
    * @param request - Session identity, prompt content, and delivery mode.
    * @param source - caller metadata recorded on the accepted ordinary or retry user message.
+   * @param signal - optional cancellation signal forwarded to prompt content transforms.
    * @returns acknowledgement that the Agent accepted the prompt.
    * @throws `RemoteError` `session/prompt-refused` when a registered admission policy refuses it,
    *   checked before attachment admission and again where the prompt enters the inbox.
    */
-  async prompt(request: SessionPromptRequest, source: MessageSource): Promise<SessionPromptValue> {
+  async prompt(request: SessionPromptRequest, source: MessageSource, signal?: AbortSignal): Promise<SessionPromptValue> {
     const agent = await this.resolveAgent(request.sessionId)
     if (this.hasPromptRequest(agent.session, request.requestId)) return { accepted: true }
     this.admission.check({ session: agent.session, source })
@@ -390,7 +395,16 @@ export class SessionCommandController {
             }
           }
         }
-        const content = await this.ctx.attachments.admitPromptContent(admission.content)
+        const admittedContent = await this.ctx.attachments.admitPromptContent(admission.content)
+        if (this.hasPromptRequest(agent.session, request.requestId)) return { accepted: true }
+        const content = await this.transforms.apply({
+          session: agent.session,
+          source,
+          mode: request.mode,
+          requestId: request.requestId,
+          content: admittedContent,
+          ...(signal === undefined ? {} : { signal }),
+        })
         if (this.hasPromptRequest(agent.session, request.requestId)) return { accepted: true }
         const message: UserMessage = createUserMessage({ content, source })
         if (this.ctx.agents.get(agent.id) !== agent) {
@@ -474,9 +488,10 @@ export class SessionCommandController {
   /**
    * Mutate one pending Inbox occurrence, restoring an ordinary cold Agent when needed.
    * @param request - Session, queue item, and requested mutation.
+   * @param signal - optional cancellation signal forwarded to prompt content transforms on edits.
    * @returns acknowledgement that the queue mutation was applied.
    */
-  async updateQueue(request: SessionUpdateQueueRequest): Promise<SessionUpdateQueueValue> {
+  async updateQueue(request: SessionUpdateQueueRequest, signal?: AbortSignal): Promise<SessionUpdateQueueValue> {
     if (request.action.kind === 'edit') {
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
       if (request.action.content.some(block => block.type !== 'text')) {
@@ -525,12 +540,39 @@ export class SessionCommandController {
       throw new RemoteError('session/steer-unavailable', 'current turn no longer accepts steering', { itemId: request.itemId })
     }
     switch (request.action.kind) {
-      case 'edit':
-        agent.inbox.replace(request.itemId, freezeMessage<UserMessage>({
+      case 'edit': {
+        const transformed = await this.transforms.apply({
+          session: agent.session,
+          source: message.source,
+          mode: 'edit',
+          messageId: message.id,
+          content: request.action.content,
+          ...(signal === undefined ? {} : { signal }),
+        })
+        if (transformed.some((block: ContentBlock) => block.type !== 'text')) {
+          throw new RemoteError(
+            'session/attachment-invalid',
+            'queue edits accept text content only',
+            { reason: 'QUEUE_EDIT_NON_TEXT' },
+          )
+        }
+        const textBlocks = transformed.filter((block): block is TextBlock => block.type === 'text')
+        if (!hasPromptContent(textBlocks)) {
+          throw new RemoteError(
+            'gateway/bad-request',
+            'queue edit content must include non-whitespace text',
+            {},
+          )
+        }
+        const replaced = agent.inbox.replace(request.itemId, freezeMessage<UserMessage>({
           ...message,
-          content: [...request.action.content],
+          content: textBlocks,
         }))
+        if (!replaced) {
+          throw new RemoteError('session/queue-item-not-found', 'queued item is no longer pending', { itemId: request.itemId })
+        }
         break
+      }
       case 'remove': {
         agent.inbox.remove(request.itemId)
         const source = message.source

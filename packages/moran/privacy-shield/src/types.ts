@@ -128,7 +128,51 @@ export interface PrivacyShieldSnapshot {
   readonly model: PrivacyModelStatus
   readonly engine: PrivacyEngineStatus
   readonly phase1Notice: PrivacyPhase1ScopeNotice
+  readonly pendingReviews?: readonly PrivacyPendingReviewSummary[]
   readonly updatedAt: number
+}
+
+/** User decision resolving one pending privacy review. */
+export type PrivacyReviewDecision =
+  | {
+    /** Send the sanitized text, optionally omitting low-risk finding indices. */
+    readonly kind: 'mask'
+    readonly excludeFindingIndices?: readonly number[]
+  }
+  | {
+    /** Allow raw transmission once (forbidden for high-risk 4 categories, `rawSendBlocked`, and strict mode). */
+    readonly kind: 'send-raw'
+  }
+  | {
+    /** Cancel sending and return the draft for editing (preserving staged attachments). */
+    readonly kind: 'edit'
+  }
+
+/** Public summary of one pending review item streamed to Client UI without raw student text. */
+export interface PrivacyPendingReviewSummary {
+  readonly reviewId: string
+  readonly sessionId: string
+  readonly findingsSummary: Readonly<Record<string, number>>
+  readonly warnTypes: readonly string[]
+  readonly rawSendBlocked: boolean
+  readonly allowRawSend: boolean
+  readonly sanitizedPreview: string
+  readonly findings: readonly PrivacyWireFinding[]
+  readonly createdAt: number
+  readonly expiresAt: number
+}
+
+/** Request payload for `privacyShield.resolveReview`. */
+export interface PrivacyResolveReviewRequest {
+  readonly reviewId: string
+  readonly decision: PrivacyReviewDecision
+}
+
+/** Result returned by `privacyShield.resolveReview`. */
+export interface PrivacyResolveReviewResult {
+  readonly resolved: boolean
+  readonly reviewId: string
+  readonly decision: PrivacyReviewDecision['kind']
 }
 
 /** Result of importing a verified model folder from offline media. */
