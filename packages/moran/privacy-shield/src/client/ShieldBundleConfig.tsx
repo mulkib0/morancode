@@ -49,6 +49,12 @@ export function ShieldBundleConfig({ bridge, t }: ShieldBundleConfigProps): Reac
   const [manualModel, setManualModel] = useState('')
 
   useEffect(() => {
+    setManualBin(snapshot?.settings.customBinaryPath ?? '')
+    setManualOrt(snapshot?.settings.customOrtPath ?? '')
+    setManualModel(snapshot?.settings.customModelDir ?? '')
+  }, [snapshot?.settings.customBinaryPath, snapshot?.settings.customOrtPath, snapshot?.settings.customModelDir])
+
+  useEffect(() => {
     const api = bridge.getApi()
     if (api === undefined) return
     const controller = new AbortController()
@@ -57,9 +63,6 @@ export function ShieldBundleConfig({ bridge, t }: ShieldBundleConfigProps): Reac
     const applySnapshot = (next: PrivacyShieldSnapshot): void => {
       if (!active) return
       setSnapshot(next)
-      setManualBin(next.settings.customBinaryPath ?? '')
-      setManualOrt(next.settings.customOrtPath ?? '')
-      setManualModel(next.settings.customModelDir ?? '')
     }
 
     void api.getStatus().then((res) => {
