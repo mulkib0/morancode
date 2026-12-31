@@ -118,6 +118,7 @@ export function containsHighRiskCategory(
 interface PersistedLedgerData {
   readonly sanitized: readonly string[]
   readonly approvedRaw: readonly string[]
+  readonly approvedRawRequests?: readonly string[]
   readonly approvedAttachments: readonly string[]
 }
 
@@ -142,6 +143,7 @@ export class InspectionLedger {
   private readonly filePath: string | undefined
   private readonly sanitized = new Set<string>()
   private readonly approvedRaw = new Set<string>()
+  private readonly approvedRawRequests = new Set<string>()
   private readonly approvedAttachments = new Set<string>()
 
   /**
@@ -187,14 +189,50 @@ export class InspectionLedger {
 
   /**
    * Record text explicitly approved for one-time low-risk raw transmission.
+   * When `scopeId` (`req:<requestId>` or `msg:<messageId>`) is provided, the approval
+   * is bound strictly to that scope so subsequent prompts or unrelated messages cannot reuse it.
    * @param sessionId - owning session identifier.
    * @param policyDigest - active policy digest.
    * @param text - approved low-risk raw text whose HMAC fingerprint is stored.
-   * @param _requestId - optional request identifier retained for caller symmetry.
+   * @param scopeId - prompt request or message identifier binding single-message reuse checks.
    */
-  recordApprovedRaw(sessionId: string, policyDigest: string, text: string, _requestId?: string): void {
-    addBounded(this.approvedRaw, this.entryDigest('raw', sessionId, policyDigest, text))
+  recordApprovedRaw(sessionId: string, policyDigest: string, text: string, scopeId?: string): void {
+    if (scopeId !== undefined) {
+      addBounded(this.approvedRawRequests, this.entryDigest('raw-req', sessionId, policyDigest, `${scopeId}\0${text}`))
+    } else {
+      addBounded(this.approvedRaw, this.entryDigest('raw', sessionId, policyDigest, text))
+    }
     this.persist()
+  }
+
+  /**
+   * Return whether `text` has an active low-risk raw transmission approval bound to one exact request or message.
+   * @param sessionId - owning session identifier.
+   * @param policyDigest - active policy digest.
+   * @param text - candidate raw text to look up.
+   * @param scopeId - exact prompt request or message identifier.
+   * @returns true only when raw approval was granted for this exact scope.
+   */
+  isApprovedRawForRequest(sessionId: string, policyDigest: string, text: string, scopeId: string): boolean {
+    return this.approvedRawRequests.has(this.entryDigest('raw-req', sessionId, policyDigest, `${scopeId}\0${text}`))
+  }
+
+  /**
+   * Return whether `text` has an active low-risk raw transmission approval matching any candidate scope identifier.
+   * @param sessionId - owning session identifier.
+   * @param policyDigest - active policy digest.
+   * @param text - candidate raw text to look up.
+   * @param scopeIds - candidate request/message identifiers attached to the outbound message.
+   * @returns true only when at least one scope matches a recorded approval.
+   */
+  isApprovedRawForAnyScope(
+    sessionId: string,
+    policyDigest: string,
+    text: string,
+    scopeIds?: readonly string[],
+  ): boolean {
+    if (scopeIds === undefined || scopeIds.length === 0) return false
+    return scopeIds.some(scopeId => this.isApprovedRawForRequest(sessionId, policyDigest, text, scopeId))
   }
 
   /**
@@ -257,6 +295,11 @@ export class InspectionLedger {
           if (typeof item === 'string') addBounded(this.approvedRaw, item)
         }
       }
+      if (Array.isArray(data.approvedRawRequests)) {
+        for (const item of data.approvedRawRequests) {
+          if (typeof item === 'string') addBounded(this.approvedRawRequests, item)
+        }
+      }
       if (Array.isArray(data.approvedAttachments)) {
         for (const item of data.approvedAttachments) {
           if (typeof item === 'string') addBounded(this.approvedAttachments, item)
@@ -274,6 +317,7 @@ export class InspectionLedger {
       const payload: PersistedLedgerData = {
         sanitized: [...this.sanitized],
         approvedRaw: [...this.approvedRaw],
+        approvedRawRequests: [...this.approvedRawRequests],
         approvedAttachments: [...this.approvedAttachments],
       }
       const tempPath = `${this.filePath}.tmp`

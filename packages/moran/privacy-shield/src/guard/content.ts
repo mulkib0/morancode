@@ -23,6 +23,8 @@ const MAX_SCHEMA_DEPTH = 32
 /** One outbound segment tagged with whether it originates from system/runtime-context slots. */
 export interface OutboundInspectSegment extends PrivacySegment {
   readonly isSystemOrContext: boolean
+  /** Candidate single-message approval scope ids (`source.rpcId`, `message.id`) when backed by one message. */
+  readonly approvalScopeIds?: readonly string[]
 }
 
 /** Complete outbound extraction report for `llm/stream` and `registerDispatchGuard`. */
@@ -128,6 +130,14 @@ export function extractOutboundSegments(options: Readonly<GenerateOptions>): Out
     const sourceKind: string | undefined = 'source' in message ? message.source.kind : undefined
     const isSystemOrContext = message.role === 'system' || sourceKind === 'runtime-context'
     const role = message.role
+    const scopeIds: string[] = []
+    if ('source' in message && 'rpcId' in message.source && typeof message.source.rpcId === 'string') {
+      scopeIds.push(`req:${message.source.rpcId}`)
+    }
+    if ('id' in message && typeof message.id === 'string') {
+      scopeIds.push(`msg:${message.id}`)
+    }
+    const approvalMeta = scopeIds.length > 0 ? { approvalScopeIds: scopeIds } : {}
     const joinedTextParts: string[] = []
     const joinedReasoningParts: string[] = []
 
@@ -146,6 +156,7 @@ export function extractOutboundSegments(options: Readonly<GenerateOptions>): Out
               role,
               text: block.text,
               isSystemOrContext,
+              ...approvalMeta,
             })
             joinedTextParts.push(block.text)
           }
@@ -157,6 +168,7 @@ export function extractOutboundSegments(options: Readonly<GenerateOptions>): Out
               role,
               text: block.text,
               isSystemOrContext,
+              ...approvalMeta,
             })
             joinedReasoningParts.push(block.text)
           }
@@ -168,6 +180,7 @@ export function extractOutboundSegments(options: Readonly<GenerateOptions>): Out
               role,
               text: block.arguments,
               isSystemOrContext: false,
+              ...approvalMeta,
             })
           }
           break
@@ -178,6 +191,7 @@ export function extractOutboundSegments(options: Readonly<GenerateOptions>): Out
               role,
               text: block.attachment.name,
               isSystemOrContext,
+              ...approvalMeta,
             })
           }
           break
@@ -197,6 +211,7 @@ export function extractOutboundSegments(options: Readonly<GenerateOptions>): Out
         role,
         text: joinedTextParts.join(''),
         isSystemOrContext,
+        ...approvalMeta,
       })
     }
     if (joinedReasoningParts.length > 1) {
@@ -205,6 +220,7 @@ export function extractOutboundSegments(options: Readonly<GenerateOptions>): Out
         role,
         text: joinedReasoningParts.join(''),
         isSystemOrContext,
+        ...approvalMeta,
       })
     }
   }

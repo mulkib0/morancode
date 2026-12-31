@@ -545,6 +545,7 @@ export class SessionCommandController {
           session: agent.session,
           source: message.source,
           mode: 'edit',
+          messageId: message.id,
           content: request.action.content,
           ...(signal === undefined ? {} : { signal }),
         })

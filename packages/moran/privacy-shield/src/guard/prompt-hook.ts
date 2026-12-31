@@ -29,6 +29,7 @@ export interface ProtectBlocksInput {
   readonly role: string
   readonly content: readonly ContentBlock[]
   readonly requestId?: string
+  readonly messageId?: string
   readonly signal?: AbortSignal
 }
 
@@ -114,7 +115,25 @@ export async function protectPromptContent(
     return { kind: 'allow', content: input.content }
   }
 
-  const allAlreadyVerified = segments.every(seg => runtime.ledger.isVerified(sessionId, policyDigest, seg.text))
+  const effectiveRequestId = input.requestId
+    ?? ('rpcId' in input.source && typeof input.source.rpcId === 'string' ? input.source.rpcId : undefined)
+  const approvalScopeIds = [
+    ...(effectiveRequestId === undefined ? [] : [`req:${effectiveRequestId}`]),
+    ...(input.messageId === undefined ? [] : [`msg:${input.messageId}`]),
+  ]
+  const recordRawScopes = (text: string): void => {
+    if (approvalScopeIds.length === 0) {
+      runtime.ledger.recordApprovedRaw(sessionId, postPolicyDigest, text)
+      return
+    }
+    for (const scopeId of approvalScopeIds) {
+      runtime.ledger.recordApprovedRaw(sessionId, postPolicyDigest, text, scopeId)
+    }
+  }
+  const allAlreadyVerified = segments.every(seg =>
+    runtime.ledger.isSanitized(sessionId, policyDigest, seg.text)
+    || runtime.ledger.isApprovedRawForAnyScope(sessionId, policyDigest, seg.text, approvalScopeIds),
+  )
   if (allAlreadyVerified) {
     recordImageApprovals(runtime, sessionId, policyDigest, input.content)
     return { kind: 'allow', content: input.content }
@@ -160,6 +179,16 @@ export async function protectPromptContent(
   }
 
   const sanitizedById = mapSegmentTexts(response.segments)
+  for (const seg of segments) {
+    if (!sanitizedById.has(seg.id)) {
+      notifyLiteracyWithheld(runtime.ctx, input.session, rawJoined, '')
+      return {
+        kind: 'refuse',
+        reason: 'privacy-shield/engine-unavailable',
+        message: '개인정보 보호 엔진 응답이 불완전하여 전송이 차단되었습니다(fail-closed).',
+      }
+    }
+  }
   const postPolicyDigest = runtime.getPolicyDigest()
   const perBlockText = new Map<number, string>()
   let perBlockChanged = false
@@ -197,7 +226,71 @@ export async function protectPromptContent(
   }
 
   const hasJoinedSegment = originalById.has('p.joined')
-  const useJoinedOverride = hasJoinedSegment && joinedChanged && !perBlockChanged
+  const mergedSummary: Record<string, number> = { ...response.findings_summary }
+  let mergedWarnTypes: readonly string[] = response.warn_types
+  let mergedRawBlocked = response.raw_send_blocked
+  let useJoinedOverride = hasJoinedSegment && joinedChanged && !perBlockChanged
+
+  if (hasJoinedSegment && perBlockChanged) {
+    const perBlockContent = rewriteContentBlocks(input.content, perBlockText)
+    const reconstructedJoined = rawJoinedText(perBlockContent)
+    let verifyPass
+    try {
+      verifyPass = await runtime.inspectText({
+        request_id: `prompt-joined-${randomUUID()}`,
+        profile: 'moran-desktop',
+        direction: 'input',
+        mode: 'server_only',
+        scope: {
+          tenant_id: 'local',
+          user_id: ownerIdOfSource(input.source),
+          session_id: sessionId,
+        },
+        segments: [{ id: 'p.joined', role: input.role, text: reconstructedJoined }],
+        offset_unit: 'utf16',
+        include_findings: true,
+        require_ner: runtime.requireNer,
+      }, {
+        priority: 'gate',
+        ...(input.signal === undefined ? {} : { signal: input.signal }),
+      })
+    } catch {
+      notifyLiteracyWithheld(runtime.ctx, input.session, rawJoined, '')
+      return {
+        kind: 'refuse',
+        reason: 'privacy-shield/engine-unavailable',
+        message: '다중 블록 개인정보 재검사에 실패해 전송이 차단되었습니다(fail-closed).',
+      }
+    }
+    const verifySeg = verifyPass.segments.find(seg => seg.id === 'p.joined')
+    if (verifySeg === undefined) {
+      notifyLiteracyWithheld(runtime.ctx, input.session, rawJoined, '')
+      return {
+        kind: 'refuse',
+        reason: 'privacy-shield/engine-unavailable',
+        message: '다중 블록 개인정보 재검사 응답이 불완전하여 전송이 차단되었습니다(fail-closed).',
+      }
+    }
+    if (verifyPass.decision === 'block') {
+      notifyLiteracyWithheld(runtime.ctx, input.session, rawJoined, '')
+      return {
+        kind: 'refuse',
+        reason: 'privacy-shield/blocked',
+        message: '민감 정보 차단 정책에 따라 이 입력을 보낼 수 없습니다.',
+      }
+    }
+    for (const [code, count] of Object.entries(verifyPass.findings_summary)) {
+      mergedSummary[code] = Math.max(mergedSummary[code] ?? 0, count)
+    }
+    mergedWarnTypes = [...new Set([...mergedWarnTypes, ...verifyPass.warn_types])]
+    mergedRawBlocked = mergedRawBlocked || verifyPass.raw_send_blocked
+    if (verifySeg.text !== reconstructedJoined) {
+      useJoinedOverride = true
+      sanitizedJoined = verifySeg.text
+      mergedRawBlocked = true
+    }
+  }
+
   const rewrittenContent = (perBlockChanged || useJoinedOverride)
     ? rewriteContentBlocks(input.content, perBlockText, useJoinedOverride ? sanitizedJoined : undefined)
     : [...input.content]
@@ -215,10 +308,10 @@ export async function protectPromptContent(
     return { kind: 'allow', content: input.content }
   }
 
-  const hasHighRisk = containsHighRiskCategory(response.findings_summary, response.findings)
+  const hasHighRisk = containsHighRiskCategory(mergedSummary, response.findings)
   const allowRawSend = settings.preset !== 'strict'
     && settings.allowRawSendLowRisk
-    && !response.raw_send_blocked
+    && !mergedRawBlocked
     && !hasHighRisk
 
   if (runtime.interactiveReview) {
@@ -226,15 +319,15 @@ export async function protectPromptContent(
     const { wait } = runtime.reviews.create({
       sessionId,
       ownerId: ownerIdOfSource(input.source),
-      ...(input.requestId === undefined ? {} : { requestId: input.requestId }),
+      ...(effectiveRequestId === undefined ? {} : { requestId: effectiveRequestId }),
       originalText: rawJoined,
       sanitizedText: sanitizedJoined,
       attachmentDigest,
       policyDigest: postPolicyDigest,
       engineGeneration: runtime.getEngineGeneration(),
-      findingsSummary: response.findings_summary,
-      warnTypes: response.warn_types,
-      rawSendBlocked: response.raw_send_blocked || hasHighRisk,
+      findingsSummary: mergedSummary,
+      warnTypes: mergedWarnTypes,
+      rawSendBlocked: mergedRawBlocked || hasHighRisk,
       allowRawSend,
       sanitizedSegments: response.segments,
       findings: response.findings ?? [],
@@ -259,10 +352,10 @@ export async function protectPromptContent(
         }
       }
       for (const seg of segments) {
-        runtime.ledger.recordApprovedRaw(sessionId, postPolicyDigest, seg.text, input.requestId)
+        recordRawScopes(seg.text)
       }
       if (hasJoinedSegment) {
-        runtime.ledger.recordApprovedRaw(sessionId, postPolicyDigest, rawJoined, input.requestId)
+        recordRawScopes(rawJoined)
       }
       recordImageApprovals(runtime, sessionId, postPolicyDigest, input.content)
       return { kind: 'allow', content: input.content }
@@ -342,9 +435,9 @@ export async function protectPromptContent(
         useJoinedOverride ? selectiveJoined : undefined,
       )
       for (const seg of extractInspectSegmentsFromBlocks(selectiveContent, 'p', input.role)) {
-        runtime.ledger.recordApprovedRaw(sessionId, postPolicyDigest, seg.text, input.requestId)
+        recordRawScopes(seg.text)
       }
-      runtime.ledger.recordApprovedRaw(sessionId, postPolicyDigest, rawJoinedText(selectiveContent), input.requestId)
+      recordRawScopes(rawJoinedText(selectiveContent))
       recordImageApprovals(runtime, sessionId, postPolicyDigest, selectiveContent)
       return { kind: 'allow', content: selectiveContent }
     }
@@ -374,6 +467,7 @@ export async function handlePromptTransform(
     role: 'user',
     content: request.content,
     ...(request.requestId === undefined ? {} : { requestId: request.requestId }),
+    ...(request.messageId === undefined ? {} : { messageId: request.messageId }),
     ...(request.signal === undefined ? {} : { signal: request.signal }),
   })
 }
@@ -412,6 +506,7 @@ export async function handlePreStep(
       source: message.source,
       role: 'user',
       content: message.content,
+      messageId: message.id,
       signal: payload.signal,
     })
     if (transformed.kind === 'refuse') {

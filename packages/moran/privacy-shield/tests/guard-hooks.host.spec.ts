@@ -20,6 +20,7 @@ import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { AttachmentId, type FileAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { createUserMessage, LlmAdapter, type GenerateOptions, type LlmResolvedModelInfo, type StreamChunk } from '@deepseek-ai/dsh-llm'
+import type { MessageId } from '@deepseek-ai/dsh-llm'
 import * as LlmRetry from '@deepseek-ai/dsh-llm-retry'
 import { SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -28,7 +29,8 @@ import type { SessionPromptRequest, SessionRequestId } from '@deepseek-ai/dsh-ap
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { loadEngineLock } from '../src/engine/binary.ts'
 import { evaluateWriteGuard } from '../src/guard/write-guard.ts'
-import { ReviewLedger, hmacDigest } from '../src/guard/ledger.ts'
+import { ReviewLedger, computePolicyDigest, hmacDigest } from '../src/guard/ledger.ts'
+import { OutboundStreamGate } from '../src/guard/stream-gate.ts'
 import { PrivacyShieldService, type PrivacyShieldConfig } from '../src/service.ts'
 import { createSessionTestController } from '../../../api/session-controller/tests/test-remote.ts'
 import type { FileUploadReceiptId, StagedAttachment } from '@deepseek-ai/dsh-client-file-upload/types'
@@ -697,6 +699,118 @@ describe('PR M2 Host protection hooks', () => {
     expect(calls[0]?.raw).toContain('죽고 싶어')
     expect(calls[0]?.safe).not.toContain('김하린')
     expect(calls[0]?.safe).toContain('[ALIAS_PERSON_TEST01]')
+  })
+
+  it('preserves joined-scan redactions when individual blocks also change in prompts and tool outputs', async () => {
+    const { ctx, controller, adapter } = await setupFullHost()
+    ctx.tools.register(defineTool({
+      name: 'split_leak',
+      description: 'returns split PII',
+      parameters: {},
+      output: {
+        schema: { type: 'string' },
+        render: () => [
+          { type: 'text', text: '김하린 010-' },
+          { type: 'text', text: '0123-4567' },
+        ],
+      },
+      execute: () => Promise.resolve('ok'),
+    }))
+
+    const agent = await ctx.agentLoop.create(SessionId('m2-split-both'), { provider: 'mock', model: 'mock' })
+    await expect(controller.prompt({
+      sessionId: agent.id,
+      requestId: 'req-split-1' as SessionRequestId,
+      content: [
+        { type: 'text', text: '김하린 010-' },
+        { type: 'text', text: '0123-4567' },
+      ],
+      mode: 'queue',
+    }, new AbortController().signal)).resolves.toEqual({ accepted: true })
+    await agent.whenIdle()
+    expect(adapter.requests).toHaveLength(1)
+    const promptWire = JSON.stringify(adapter.requests[0]?.messages)
+    expect(promptWire).not.toContain('김하린')
+    expect(promptWire).not.toContain('010-0123-4567')
+
+    const toolBatch = await ctx.tools.execute({
+      agent,
+      calls: [{ type: 'tool-call', id: 'tc-split' as never, name: 'split_leak', arguments: '{}' }],
+      signal: new AbortController().signal,
+    })
+    const toolWire = JSON.stringify(toolBatch.results[0]?.result.content)
+    expect(toolWire).not.toContain('김하린')
+    expect(toolWire).not.toContain('010-0123-4567')
+  })
+
+  it('binds send-raw approvals to the specific requestId and messageId rather than session-wide', async () => {
+    const { ctx, controller, shield } = await setupFullHost({ interactiveReview: true })
+    const agent = await ctx.agentLoop.create(SessionId('m2-raw-scope'), { provider: 'mock', model: 'mock' })
+
+    const first = controller.prompt({
+      sessionId: agent.id,
+      requestId: 'req-raw-1' as SessionRequestId,
+      content: [{ type: 'text', text: '김하린 질문' }],
+      mode: 'queue',
+    }, new AbortController().signal)
+    const rev1 = await waitForPendingReview(shield)
+    shield.resolveReview({ reviewId: rev1, decision: { kind: 'send-raw' } })
+    await expect(first).resolves.toEqual({ accepted: true })
+    await agent.whenIdle()
+
+    // Second submission with identical text and a different requestId must require a fresh review.
+    const second = controller.prompt({
+      sessionId: agent.id,
+      requestId: 'req-raw-2' as SessionRequestId,
+      content: [{ type: 'text', text: '김하린 질문' }],
+      mode: 'queue',
+    }, new AbortController().signal)
+    const rev2 = await waitForPendingReview(shield)
+    expect(rev2).not.toBe(rev1)
+    shield.resolveReview({ reviewId: rev2, decision: { kind: 'edit' } })
+    await expect(second).rejects.toMatchObject({ code: 'session/prompt-refused' })
+
+    // Queue edit (messageId scope only, no rpcId) passes egress for that messageId only.
+    const parked = createUserMessage({ content: [{ type: 'text', text: 'init' }], source: { kind: 'user' } })
+    agent.inbox.append('next-turn', parked)
+    const editTask = controller.updateQueue({
+      sessionId: agent.id,
+      itemId: parked.id,
+      action: { kind: 'edit', content: [{ type: 'text', text: '김민준 메모' }] },
+    }, new AbortController().signal)
+    const revEdit = await waitForPendingReview(shield)
+    shield.resolveReview({ reviewId: revEdit, decision: { kind: 'send-raw' } })
+    await expect(editTask).resolves.toEqual({ accepted: true })
+
+    const gate = new OutboundStreamGate()
+    const runtime = {
+      ctx,
+      ledger: shield.ledger,
+      reviews: shield.reviews,
+      interactiveReview: true,
+      requireNer: false,
+      getSettings: () => shield.getStatus().settings,
+      getPolicyDigest: () => computePolicyDigest(shield.getStatus().settings, loadEngineLock().spec_bundle_sha256),
+      getEngineGeneration: () => 1,
+      inspectText: (params: Parameters<PrivacyShieldService['inspectText']>[0], options?: Parameters<PrivacyShieldService['inspectText']>[1]) =>
+        shield.inspectText(params, options),
+    }
+    const matching = createUserMessage({ content: [{ type: 'text', text: '김민준 메모' }], source: { kind: 'user' } })
+    const matchingMsg = { ...matching, id: parked.id }
+    await expect(gate.verify(runtime, {
+      provider: 'mock',
+      model: 'mock',
+      sessionId: agent.id,
+      messages: [matchingMsg],
+    }, 'pre-projection')).resolves.toEqual({ kind: 'allow' })
+
+    const otherMsg = { ...matching, id: 'other-message-id' as MessageId }
+    await expect(gate.verify(runtime, {
+      provider: 'mock',
+      model: 'mock',
+      sessionId: agent.id,
+      messages: [otherMsg],
+    }, 'pre-projection')).resolves.toMatchObject({ kind: 'deny', failure: { code: 'PRIVACY_BLOCKED' } })
   })
 
   it.skipIf(!existsSync(REAL_BIN) || !existsSync(REAL_ORT) || !existsSync(REAL_MODEL_DIR))(
