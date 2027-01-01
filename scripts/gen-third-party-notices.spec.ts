@@ -36,6 +36,13 @@ describe('THIRD_PARTY_NOTICES.md', () => {
     expect(generated).toContain('| [`cross-spawn`](https://github.com/moxystudio/node-cross-spawn) | MIT |')
     expect(generated).not.toContain('https://github.com/git@')
     expect(generated).toContain(`| [\`numpy\`](https://github.com/numpy/numpy) | ${primaryRuntimeLock.pythonPackages.numpy} | BSD-3-Clause |`)
+    const privacy = generated.split('## Privacy Shield native sidecar and optional NER model')[1]?.split('## Development-only')[0]
+    for (const text of [
+      'mulkzz/kestrel-edu-ner-6l', 'kestrel-edu-ner-v1.2-int8', 'f5073a15ce6143e5e55705f036d4e171faa71d1a',
+      'DoRms Alias Contributors', 'skt/A.X-Encoder-base@9708f9c', 'SK Telecom', 'MORAN_PRIVACY_BUNDLE_MODEL=1',
+      '`LICENSE` and `NOTICE`', 'microsoft/onnxruntime) | MIT', '1.31.1 / 1.23.2',
+      'huggingface/tokenizers) | Apache-2.0', 'fancy-regex/fancy-regex) | MIT', 'Statically linked into `moran-privacy-engine`',
+    ]) expect(privacy).toContain(text)
     expect(generated).toContain('## LibreOffice conversion kit')
     expect(generated).toContain('Recipients must have access to those corresponding sources and notices.')
     expect(generated.split('## Development-only npm dependencies')[0]).toContain('| [`chrome-devtools-frontend`]')

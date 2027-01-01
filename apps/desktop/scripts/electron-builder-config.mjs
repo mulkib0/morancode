@@ -1,7 +1,7 @@
 import { readInstallerLocales, renderInstallerStrings } from './installer-locales.mjs'
 import { officePackageDirectories } from '../../../scripts/libreoffice-packages.mjs'
-import { X509Certificate } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { createHash, X509Certificate } from 'node:crypto'
+import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -41,6 +41,56 @@ import {
 } from './moran-app.mjs'
 // MoRan: 자동 업데이트 피드 주소.
 import { resolveMoranUpdateFeed } from './moran-update-feed.mjs'
+
+/**
+ * Verify the complete optional model directory before electron-builder copies it.
+ * @param {NodeJS.ProcessEnv} env - Packaging environment.
+ * @param {string} repoRoot - Checkout containing the trusted model lock.
+ * @returns {{from: string, to: string}[]} Verified model resources for this build.
+ */
+export function resolvePrivacyEngineExtraResources(env, repoRoot = resolve(import.meta.dirname, '../../..')) {
+  if (env.MORAN_PRIVACY_BUNDLE_MODEL !== '1') return []
+  const pkg = join(repoRoot, 'packages/moran/privacy-shield')
+  const lock = JSON.parse(readFileSync(join(pkg, 'runtime/model-lock.json'), 'utf8'))
+  const safeName = name => typeof name === 'string' && /^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/u.test(name)
+  if (lock.schema !== 'moran-privacy-model-lock/1' || !safeName(lock.modelName)
+    || lock.files.filter(file => file.requiredOffline === true).length !== 4) {
+    throw new Error('Privacy Shield: invalid model-lock.json')
+  }
+  const from = resolve(env.MORAN_PRIVACY_BUNDLED_MODEL_DIR || join(pkg, 'models', lock.modelName))
+  const pins = new Map()
+  const folders = new Set()
+  for (const pin of lock.files) {
+    const parts = pin.path.split('/')
+    if (!parts.every(safeName) || pins.has(pin.path)) throw new Error('Privacy Shield: unsafe model path')
+    pins.set(pin.path, pin)
+    for (let i = 1; i < parts.length; i++) folders.add(parts.slice(0, i).join('/'))
+  }
+  // The builder copies the whole tree. Reject unlisted files and check each directory before descending.
+  function verifyDirectory(path, prefix) {
+    if (!lstatSync(path).isDirectory()) throw new Error(`Privacy Shield: invalid model directory or symlink: ${path}`)
+    for (const name of readdirSync(path)) {
+      const key = prefix + name
+      const file = join(path, name)
+      if (folders.has(key)) {
+        verifyDirectory(file, `${key}/`)
+        continue
+      }
+      const pin = pins.get(key)
+      const stat = lstatSync(file)
+      if (!pin || !stat.isFile()) throw new Error(`Privacy Shield: unexpected model file or symlink: ${key}`)
+      if (stat.size !== pin.bytes || createHash('sha256').update(readFileSync(file)).digest('hex') !== pin.sha256) {
+        throw new Error(`Privacy Shield: model size or SHA-256 mismatch: ${key}`)
+      }
+      pins.delete(key)
+    }
+  }
+  verifyDirectory(from, '')
+  for (const pin of pins.values()) {
+    if (pin.requiredOffline) throw new Error(`Privacy Shield: missing model file: ${pin.path}`)
+  }
+  return [{ from, to: `models/${lock.modelName}` }]
+}
 
 /**
  * Create electron-builder configuration from one release environment.
@@ -85,6 +135,8 @@ export function createElectronBuilderConfig(
   let windowsCode = []
   const unpack = ['**/*.{node,dylib,dll,so,exe}', '**/*.so.*', '**/spawn-helper', '**/@vscode/ripgrep-*/bin/rg',
     '**/rhwp', '**/rhwp.exe',
+    '**/moran-privacy-engine', '**/moran-privacy-engine.exe',
+    `**/node_modules/@morancode/privacy-shield/bin/${resolvedPlatform}-${resolvedArch}/**/*`,
     `**/node_modules/@deepseek-ai/libreoffice-kit-${resolvedPlatform}-${resolvedArch}/**/*`,
     // LaunchServices opens the Computer Use helper as an application, so every file of its bundles stays on disk.
     // Both architectures ship: they form one notarized payload whose manifest staging verifies as a whole.
@@ -193,6 +245,7 @@ export function createElectronBuilderConfig(
       // MoRan: 저장소 루트의 MIT 고지와 제3자 고지를 resourcesPath 바로 아래에 싣는다.
       { from: fileURLToPath(new URL('../../../LICENSE', import.meta.url)), to: 'LICENSE' },
       { from: fileURLToPath(new URL('../../../THIRD_PARTY_NOTICES.md', import.meta.url)), to: 'THIRD_PARTY_NOTICES.md' },
+      ...resolvePrivacyEngineExtraResources(env),
     ],
     mac: {
       // MoRan: 16·32px 칸을 따로 그린 .icns(apps/desktop/scripts/moran-icons.ts). 1024 PNG에서 줄이면 작은 칸의 점이 메워진다.

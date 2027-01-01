@@ -2,7 +2,8 @@
 
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, lstatSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -132,7 +133,28 @@ function checkHtml() {
   assert.match(markdown, /\| x\s+\| 7\s+\|/u)
 }
 
+// Electron reads the signed lock in ASAR, but the operating system loads the physical files.
+function checkPrivacyEngine() {
+  const pkg = join(root, 'node_modules', '@morancode', 'privacy-shield')
+  const key = `${descriptor.platform}-${descriptor.arch}`
+  const bin = join(pkg.replace(/([\\/])app\.asar(?=[\\/])/u, '$1app.asar.unpacked'), 'bin', key)
+  if (!existsSync(bin)) return false
+  const lock = JSON.parse(readFileSync(join(pkg, 'runtime', 'engine-lock.json'), 'utf8'))
+  const files = lock.targets[key].files
+  assert.ok(files.some(pin => pin.role === 'engine'))
+  for (const pin of files) {
+    const path = join(bin, pin.filename)
+    const stat = lstatSync(path)
+    assert.ok(stat.isFile(), pin.filename)
+    if (pin.bytes !== null) assert.equal(stat.size, pin.bytes)
+    if (pin.sha256 !== null) assert.equal(createHash('sha256').update(readFileSync(path)).digest('hex'), pin.sha256)
+  }
+  return true
+}
+
+let privacyEngine
 try {
+  privacyEngine = checkPrivacyEngine()
   const builtin = requireRuntime('node-addon-require-builtin')
   assert.equal(typeof builtin.requireBuiltin('internal/modules/esm/loader').getOrInitializeCascadedLoader, 'function')
   console.error('runtime payload: pnpm')
@@ -156,5 +178,5 @@ try {
 // Natural event-loop drain includes node-pty's worker and console-list helper teardown.
 process.once('beforeExit', () => {
   console.log(JSON.stringify({ node: process.versions.node, platform: process.platform, arch: process.arch,
-    koffi: true, sharp: true, html: true, pty: true, pnpm: true, grep: true, glob: true }))
+    koffi: true, sharp: true, html: true, pty: true, pnpm: true, grep: true, glob: true, privacyEngine }))
 })

@@ -548,7 +548,9 @@ export class EngineSupervisor {
       ...this.resolveBinaryOptions(),
       engineLock: this.engineLock,
     })
-    await verifyResolvedEngineBinary(resolved, signal)
+    const strictPins = resolved.source === 'bundled' && process.versions.electron !== undefined
+      && resolved.binaryPath?.includes('app.asar.unpacked') === true
+    await verifyResolvedEngineBinary(resolved, signal, { strictPins })
     if (this.isStartCancelled(signal)) {
       throw new PrivacyShieldError('ENGINE_CANCELLED', '사이드카 시작이 취소되었습니다.')
     }

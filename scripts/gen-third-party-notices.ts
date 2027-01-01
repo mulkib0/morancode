@@ -13,6 +13,8 @@ import { dirname, resolve } from 'node:path'
 import * as yaml from 'js-yaml'
 import { parse as parseToml, type TomlTableWithoutBigInt, type TomlValueWithoutBigInt } from 'smol-toml'
 import parseSpdx from 'spdx-expression-parse'
+import engineLock from '../packages/moran/privacy-shield/runtime/engine-lock.json' with { type: 'json' }
+import modelLock from '../packages/moran/privacy-shield/runtime/model-lock.json' with { type: 'json' }
 import primaryRuntimeLock from './primary-runtime/lock.json' with { type: 'json' }
 import { browserBundledExternals } from './browser-bundled-externals.ts'
 import { DEVTOOLS_NPM_VERSION, DEVTOOLS_SOURCE_REVISION } from '../packages/experimental/inspector/scripts/devtools/source.ts'
@@ -756,6 +758,31 @@ ${rows.join('\n')}
 `
 }
 
+function renderPrivacyShield(): string {
+  const versions = [...new Set(Object.values(engineLock.targets).map(target => target.ort_version))]
+  const [encoder, revision] = modelLock.baseModel.split('@')
+  const components = [
+    { name: modelLock.repo, repo: `https://huggingface.co/${modelLock.repo}/tree/${modelLock.revision}`, license: modelLock.license,
+      role: `Kestrel Edu NER by DoRms Alias Contributors, \`${modelLock.modelName}\` at \`${modelLock.revision}\`` },
+    { name: modelLock.baseModel, repo: `https://huggingface.co/${encoder}/tree/${revision}`, license: 'Apache-2.0',
+      role: 'Base encoder for Kestrel by SK Telecom' },
+    { name: 'onnxruntime', repo: 'https://github.com/microsoft/onnxruntime', license: 'MIT',
+      role: `Native inference library, ${versions.join(' / ')} depending on platform` },
+    { name: 'tokenizers', repo: 'https://github.com/huggingface/tokenizers', license: 'Apache-2.0',
+      role: 'Statically linked into `moran-privacy-engine`' },
+    { name: 'fancy-regex', repo: 'https://github.com/fancy-regex/fancy-regex', license: 'MIT',
+      role: 'Statically linked into `moran-privacy-engine`' },
+  ]
+  assertRuntimeLicenses(components)
+  return `## Privacy Shield native sidecar and optional NER model
+
+Privacy Shield downloads the optional model on demand or bundles it when \`MORAN_PRIVACY_BUNDLE_MODEL=1\`. Preserve the model's \`LICENSE\` and \`NOTICE\` files when redistributing it.
+
+| Component | License | Use |
+| --- | --- | --- |
+${components.map(({ name, repo, license, role }) => `| [\`${name}\`](${repo}) | ${license} | ${role} |`).join('\n')}`
+}
+
 /**
  * Render the complete notices document.
  * @returns The exact bytes THIRD_PARTY_NOTICES.md must hold after resolving browser inputs.
@@ -827,6 +854,8 @@ ${[...LIBREOFFICE_PACKAGES].map(name => `\`${name}\``).join(', ')} declare MPL-2
 
 The [kit repository](https://github.com/deepseek-ai/dsh-libreoffice-kit) supplies the corresponding LibreOffice source pin, modifications, build instructions, Node API, and artifact validation. Its engine packages retain their license and third-party notices; the Node API retains its MPL-2.0 declaration and NOTICE. Recipients must have access to those corresponding sources and notices.
 ` : ''}
+
+${renderPrivacyShield()}
 
 ## Development-only npm dependencies
 

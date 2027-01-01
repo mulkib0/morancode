@@ -199,6 +199,18 @@ The installed SDK 0.3.263 declares the following optional platform packages. Eac
 The [kit repository](https://github.com/deepseek-ai/dsh-libreoffice-kit) supplies the corresponding LibreOffice source pin, modifications, build instructions, Node API, and artifact validation. Its engine packages retain their license and third-party notices; the Node API retains its MPL-2.0 declaration and NOTICE. Recipients must have access to those corresponding sources and notices.
 
 
+## Privacy Shield native sidecar and optional NER model
+
+Privacy Shield downloads the optional model on demand or bundles it when `MORAN_PRIVACY_BUNDLE_MODEL=1`. Preserve the model's `LICENSE` and `NOTICE` files when redistributing it.
+
+| Component | License | Use |
+| --- | --- | --- |
+| [`mulkzz/kestrel-edu-ner-6l`](https://huggingface.co/mulkzz/kestrel-edu-ner-6l/tree/f5073a15ce6143e5e55705f036d4e171faa71d1a) | Apache-2.0 | Kestrel Edu NER by DoRms Alias Contributors, `kestrel-edu-ner-v1.2-int8` at `f5073a15ce6143e5e55705f036d4e171faa71d1a` |
+| [`skt/A.X-Encoder-base@9708f9c`](https://huggingface.co/skt/A.X-Encoder-base/tree/9708f9c) | Apache-2.0 | Base encoder for Kestrel by SK Telecom |
+| [`onnxruntime`](https://github.com/microsoft/onnxruntime) | MIT | Native inference library, 1.31.1 / 1.23.2 depending on platform |
+| [`tokenizers`](https://github.com/huggingface/tokenizers) | Apache-2.0 | Statically linked into `moran-privacy-engine` |
+| [`fancy-regex`](https://github.com/fancy-regex/fancy-regex) | MIT | Statically linked into `moran-privacy-engine` |
+
 ## Development-only npm dependencies
 
 External packages **directly declared** for development, tests, types, or tooling, without a runtime installation or distribution inside a Host or browser bundle. A package here may still be pulled in transitively by a runtime dependency — `pnpm-lock.yaml` is the authority on that full closure.

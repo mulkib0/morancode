@@ -3,7 +3,7 @@
   "engine_version": "0.1.0",
   "protocol_version": "moran-privacy/1",
   "spec_version": "2026-12-30.1",
-  "spec_bundle_sha256": "52acf25a38d72e98438cde4a2b6ec022ac12b4d672790eba29a94265fd34257b",
+  "spec_bundle_sha256": "b4d09bff2a502fb1c21981666dddbcbe93f5830d499c960fd2d68804b9781b40",
   "unicode_version": "15.0.0",
   "targets": {
     "darwin-arm64": {
@@ -11,15 +11,16 @@
       "ort_version": "1.31.1",
       "archive": {
         "filename": "moran-privacy-engine-v0.1.0-darwin-arm64.tar.gz",
-        "sha256": null,
-        "bytes": null
+        "sha256": "077a52c2de1443cdfa15b86c4bc3b3586b112ef5a2aa297208f3c511051294aa",
+        "bytes": 14744602,
+        "url": "https://github.com/mulkib0/alias/releases/download/privacy-engine-v0.1.0/moran-privacy-engine-v0.1.0-darwin-arm64.tar.gz"
       },
       "files": [
         {
           "filename": "moran-privacy-engine",
           "role": "engine",
-          "sha256": null,
-          "bytes": null,
+          "sha256": "d68fc3ba81bbe1f5c6c26a3494b522c2a67c812037ab6849759be564459c3bc3",
+          "bytes": 5109120,
           "vendor_signed": false
         },
         {
@@ -37,15 +38,16 @@
       "ort_version": "1.23.2",
       "archive": {
         "filename": "moran-privacy-engine-v0.1.0-darwin-x64.tar.gz",
-        "sha256": null,
-        "bytes": null
+        "sha256": "915f2c9f730fb7572383ffe0221023560f6f19b826e708e29d29c6df79053c10",
+        "bytes": 13800115,
+        "url": "https://github.com/mulkib0/alias/releases/download/privacy-engine-v0.1.0/moran-privacy-engine-v0.1.0-darwin-x64.tar.gz"
       },
       "files": [
         {
           "filename": "moran-privacy-engine",
           "role": "engine",
-          "sha256": null,
-          "bytes": null,
+          "sha256": "3b1819bab2ecb1c22f748a1ca05ebc6c39d019f40f1546e96c675bca044fb9bc",
+          "bytes": 5508808,
           "vendor_signed": false
         },
         {
@@ -63,15 +65,16 @@
       "ort_version": "1.31.1",
       "archive": {
         "filename": "moran-privacy-engine-v0.1.0-win32-x64.zip",
-        "sha256": null,
-        "bytes": null
+        "sha256": "ec2268f5179d2a420b925f8083357c07c22776093487aad1494badadeab96a93",
+        "bytes": 9105588,
+        "url": "https://github.com/mulkib0/alias/releases/download/privacy-engine-v0.1.0/moran-privacy-engine-v0.1.0-win32-x64.zip"
       },
       "files": [
         {
           "filename": "moran-privacy-engine.exe",
           "role": "engine",
-          "sha256": null,
-          "bytes": null,
+          "sha256": "349a2ca3a3548e753ef922be335744d409c6972e065f982349d6a45fbde18914",
+          "bytes": 6569472,
           "vendor_signed": false
         },
         {
@@ -86,32 +89,32 @@
         {
           "filename": "msvcp140.dll",
           "role": "crt",
-          "sha256": null,
-          "bytes": null,
+          "sha256": "0f885b509a685d2bbfa652fed26b5fb31d88fbdab0a978c641d1c7b8aa460aa9",
+          "bytes": 557728,
           "vendor_signed": true,
           "signer": "CN=Microsoft Corporation"
         },
         {
           "filename": "msvcp140_1.dll",
           "role": "crt",
-          "sha256": null,
-          "bytes": null,
+          "sha256": "bfad5aef4c63a669e3c140655cdfdf395b6c979b400a447bd5dcb65ed8826c3d",
+          "bytes": 35952,
           "vendor_signed": true,
           "signer": "CN=Microsoft Corporation"
         },
         {
           "filename": "vcruntime140.dll",
           "role": "crt",
-          "sha256": null,
-          "bytes": null,
+          "sha256": "d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066",
+          "bytes": 124544,
           "vendor_signed": true,
           "signer": "CN=Microsoft Corporation"
         },
         {
           "filename": "vcruntime140_1.dll",
           "role": "crt",
-          "sha256": null,
-          "bytes": null,
+          "sha256": "1f2d41c4aa5db0bc33ebf7b66d72943a817d7ce6cbe880502a9403823633093f",
+          "bytes": 49792,
           "vendor_signed": true,
           "signer": "CN=Microsoft Corporation"
         }

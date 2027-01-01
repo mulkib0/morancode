@@ -34,6 +34,11 @@ export function desktopRuntimeFileExclusion(
       return 'LibreOffice frame-forwarding other platform'
     }
   }
+  if (name === '@morancode/privacy-shield' && entry.startsWith('bin/')) {
+    const platform = packageParts[nameParts + 1]
+    if (platform !== undefined && platform !== `${target.platform}-${target.arch}`) return 'privacy-shield other platform'
+    if (file.endsWith('.pdb') || parts.some(part => part.endsWith('.dSYM'))) return 'privacy-shield debug symbols'
+  }
   if (name === 'fs-ext' && /^build\/(?:Release|Debug)\/(?:obj(?:\/|$)|fs_ext\.(?:exp|lib|pdb|iobj|ipdb)$)/u.test(entry)) {
     return 'fs-ext compiler output'
   }
