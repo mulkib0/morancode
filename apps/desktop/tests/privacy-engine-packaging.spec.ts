@@ -202,35 +202,41 @@ it('checks ORT before signing and preserves the Windows lock on vendor tampering
 
 it('authenticates all four CRT files before pinning and all Microsoft DLLs again before sealing', async () => {
   const { root, stage, bin, path } = fixture(win)
-  const microsoft = 'CN=Microsoft Corporation'
+  const ortSigner = 'CN=Microsoft Corporation'
+  const crtSigner = 'O=Microsoft Corporation'
   const crt = ['msvcp140.dll', 'msvcp140_1.dll', 'vcruntime140.dll', 'vcruntime140_1.dll']
-  let signer = 'CN=Untrusted'
+  let allowedSigners = new Set<string>()
   const verifyVendorSigner = vi.fn(async (file: string, expected: string) => {
-    if (signer !== expected) throw new Error(`Unexpected publisher ${signer}: ${file}`)
+    if (!allowedSigners.has(expected)) throw new Error(`Unexpected publisher CN=Untrusted: ${file}`)
   })
   const original = readFileSync(path)
   await expect(stage({ verifyVendorSigner })).rejects.toThrow('CN=Untrusted')
   expect(readFileSync(path)).toEqual(original)
-  signer = microsoft
+  allowedSigners = new Set([crtSigner])
   verifyVendorSigner.mockClear()
   await stage({ verifyVendorSigner })
-  expect(verifyVendorSigner.mock.calls).toEqual(crt.map(name => [join(bin, name), microsoft]))
+  expect(verifyVendorSigner.mock.calls).toEqual(crt.map(name => [join(bin, name), crtSigner]))
   const staged = readFileSync(path)
-  signer = 'CN=Untrusted'
+  allowedSigners = new Set()
   await expect(sealPrivacyEngineRuntimeAfterSign(root, win, { verifyVendorSigner })).rejects.toThrow('CN=Untrusted')
   expect(readFileSync(path)).toEqual(staged)
-  signer = microsoft
+  allowedSigners = new Set([ortSigner, crtSigner])
   verifyVendorSigner.mockClear()
   expect(await sealPrivacyEngineRuntimeAfterSign(root, win, { verifyVendorSigner })).toEqual({ sealed: true })
-  expect(verifyVendorSigner.mock.calls).toEqual(['onnxruntime.dll', ...crt].map(name => [join(bin, name), microsoft]))
+  expect(verifyVendorSigner.mock.calls).toEqual([
+    [join(bin, 'onnxruntime.dll'), ortSigner],
+    ...crt.map(name => [join(bin, name), crtSigner]),
+  ])
 })
 
 it.each([
-  ['NotTrusted', 'CN=Microsoft Corporation', false],
+  ['NotTrusted', 'CN=Microsoft Windows Software Compatibility Publisher, O=Microsoft Corporation, C=US', false],
   ['Valid', 'CN=Untrusted', false],
-  ['Valid', 'CN=Microsoft Corporation Ltd, O=Other', false],
-  ['Valid', 'CN=Untrusted, O="Other, CN=Microsoft Corporation, Inc."', false],
+  ['Valid', 'CN=Microsoft Corporation, O=Microsoft Corporation Ltd, C=US', false],
+  ['Valid', 'CN=Untrusted, O="Other, O=Microsoft Corporation, Inc."', false],
   ['Valid', 'CN=Microsoft Corporation, O=Microsoft Corporation, C=US', true],
+  ['Valid', 'CN=Microsoft Windows Software Compatibility Publisher, O=Microsoft Corporation, L=Redmond, S=Washington, C=US', true],
+  ['Valid', 'CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington, C=US', true],
 ] as const)('checks Authenticode status %s and full subject attributes in %s', async (status, subject, accepted) => {
   const { stage, bin } = fixture(win)
   vi.stubGlobal('process', { ...process, platform: 'win32', env: { SystemRoot: 'C:\\Windows' } })

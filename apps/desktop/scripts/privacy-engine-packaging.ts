@@ -74,7 +74,10 @@ function verifyWindowsVendorSigner(filePath: string, expectedSigner: string) {
   // Match a complete distinguished-name attribute, excluding commas inside quoted values.
   const attributes = signature.subject?.match(/(?:[^,"]|"[^"]*")+/gu)
   if (signature.status !== 'Valid' || !attributes?.some(value => value.trim() === expectedSigner)) {
-    throw new Error(`Privacy Shield: expected a valid signature from ${expectedSigner}: ${filePath}`)
+    throw new Error(
+      `Privacy Shield: expected a valid signature from ${expectedSigner} `
+      + `(got ${signature.status ?? 'unknown'}: ${signature.subject || 'none'}): ${filePath}`,
+    )
   }
 }
 
