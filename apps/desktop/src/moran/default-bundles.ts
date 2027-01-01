@@ -4,7 +4,11 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** Optional bundles shipped switched on for MoRanCode profiles while remaining toggleable in Plugins. */
-export const MORAN_DEFAULT_OPTIONAL_BUNDLES: readonly string[] = ['@morancode/interview', '@morancode/hwp']
+export const MORAN_DEFAULT_OPTIONAL_BUNDLES: readonly string[] = [
+  '@morancode/interview',
+  '@morancode/hwp',
+  '@morancode/privacy-shield',
+]
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)

@@ -161,4 +161,5 @@ export const MORAN_CHANGES = Object.freeze([
   { kind: 'fix', title: 'Windows 설치기·제거기 영어·한국어 지원, 제거 시 morancode:// 프로토콜 정리 및 Windows 패키지의 다른 OS용 .node 제외' },
   { kind: 'fix', title: '앱 제품 이름·실행 파일·설치 파일명·데이터 폴더를 MoRanCode로 통일하고 기존 Windows 설치본 업데이트 호환을 보완' },
   { kind: 'feature', title: '로컬 개인정보·비밀값 보호(@morancode/privacy-shield) 선택형 플러그인(전송 전 검토·한글 문서 사본 마스킹·오프라인 Kestrel NER) 추가' },
+  { kind: 'feature', title: '로컬 개인정보·비밀값 보호(@morancode/privacy-shield) 기본 활성화 및 Windows 서명 설치 파일 엔진 번들링 적용' },
 ])
