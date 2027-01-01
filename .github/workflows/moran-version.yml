@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 5
     steps:
       # 병합한 결과(refs/pull/N/merge)를 base와 견준다. 병합 기준을 찾으려면 이력이 모두 필요하다.
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false

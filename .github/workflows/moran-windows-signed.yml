@@ -127,7 +127,7 @@ jobs:
 
       - name: 3. Check out source
         if: inputs.check_only != true
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@v7
         id: checkout
         with:
           persist-credentials: false
@@ -559,7 +559,7 @@ jobs:
         shell: pwsh
     steps:
       - name: 1. Check out the restore script
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
           sparse-checkout: apps/desktop/scripts
