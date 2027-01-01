@@ -25,9 +25,13 @@ import {
   containsHighRiskCategory,
   loadOrCreateLedgerKey,
 } from './guard/ledger.ts'
+import { resolveHwpKitBridge } from './integrations/hwp-bridge.ts'
+import { applyHwpCopyMask, HwpCopyReviewLedger, protectHwpInspectionData, scanHwpDocumentForMask } from './integrations/hwp.ts'
 import { ModelInstaller, type ModelInstallerOptions } from './model/installer.ts'
 import { loadPrivacySettings, mergePrivacySettings, savePrivacySettings } from './settings.ts'
 import type {
+  HwpApplyCopyMaskRequest, HwpApplyCopyMaskResult, HwpProtectInspectionInput, HwpProtectInspectionResult,
+  HwpScanDocumentRequest, HwpScanDocumentResult,
   PrivacyDiagnosticResult,
   PrivacyDraftPreviewRequest,
   PrivacyDraftPreviewResult,
@@ -64,6 +68,8 @@ export interface PrivacyShieldConfig {
   readonly interactiveReview?: boolean
   /** Pending review TTL in milliseconds (default 2 minutes). */
   readonly reviewTtlMs?: number
+  /** Pending HWP copy approval lifetime in milliseconds. */
+  readonly hwpReviewTtlMs?: number
   /** Require loaded Kestrel NER model for protection hooks (default `true`, fail-closed). */
   readonly requireNer?: boolean
 }
@@ -107,6 +113,7 @@ export class PrivacyShieldService extends TypertRemoteService {
   /** Single-use in-memory `PendingReview` ledger enforcing 2-minute TTL and high-risk blocks. */
   readonly reviews: ReviewLedger
 
+  private readonly hwpReviews: HwpCopyReviewLedger
   private readonly settingsPath: string
   private readonly interactiveReviewOverride: boolean | undefined
   private interactiveSubscribers = 0
@@ -130,6 +137,7 @@ export class PrivacyShieldService extends TypertRemoteService {
     this.defaultSpecSha = config.supervisorOptions?.engineLock?.spec_bundle_sha256 ?? loadEngineLock().spec_bundle_sha256
 
     const ledgerKey = loadOrCreateLedgerKey(stateRoot)
+    this.hwpReviews = new HwpCopyReviewLedger(ledgerKey, config.hwpReviewTtlMs)
     this.ledger = new InspectionLedger(ledgerKey, join(stateRoot, 'ledger.json'))
     this.reviews = new ReviewLedger(ledgerKey, config.reviewTtlMs ?? DEFAULT_REVIEW_TTL_MS)
 
@@ -177,12 +185,78 @@ export class PrivacyShieldService extends TypertRemoteService {
       getEngineGeneration: () => this.supervisor.currentGeneration,
       inspectText: (params, options) => this.inspectText(params, options),
     })
-    this.unsubscribers.push(detachHooks)
+    this.unsubscribers.push(detachHooks, this.ctx.on('session/disposed', (session) => {
+      this.hwpReviews.cancelSession(session.id)
+    }))
     yield async () => {
+      this.hwpReviews.dispose()
       this.reviews.dispose()
       for (const off of this.unsubscribers.splice(0)) off()
       await this.supervisor.dispose()
     }
+  }
+
+  private hwpRuntime() {
+    return {
+      reviews: this.hwpReviews,
+      requireNer: this.requireNer,
+      getSettings: () => this.settings,
+      getPolicyDigest: () => computePolicyDigest(this.settings, this.supervisor.snapshot().specBundleSha256 ?? this.defaultSpecSha),
+      getEngineGeneration: () => this.supervisor.currentGeneration,
+      inspectText: this.inspectText.bind(this),
+    }
+  }
+
+  /**
+   * Protect an inspection envelope on the Host before tool output truncation.
+   * @param input - document-derived data.
+   * @param signal - cancellation.
+   * @returns sanitized structured result.
+   */
+  async protectHwpInspection(input: HwpProtectInspectionInput, signal: AbortSignal): Promise<HwpProtectInspectionResult> {
+    return protectHwpInspectionData(this.hwpRuntime(), input, signal)
+  }
+
+  /**
+   * Inspect a document for interactive review.
+   * @param request - session, path and optional transient password.
+   * @param signal - cancellation.
+   * @returns review choices without original locked text.
+   */
+  @Remote
+  async scanHwpDocument(request: HwpScanDocumentRequest, signal: AbortSignal): Promise<HwpScanDocumentResult> {
+    try {
+      return await scanHwpDocumentForMask({ ...this.hwpRuntime(), hwpKit: resolveHwpKitBridge(this.ctx) }, request, signal)
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && (error.code === 'password-required' || error.code === 'invalid-password')) {
+        throw new RemoteError('privacyShield/failed', '문서 암호를 확인하세요.', { code: error.code })
+      }
+      throw toRemoteError(new PrivacyShieldError('PRIVACY_BLOCKED', '한글 문서를 검사할 수 없습니다.'))
+    }
+  }
+
+  /**
+   * Apply a reviewed selection to a new copy only.
+   * @param request - user approval and destination.
+   * @param signal - cancellation.
+   * @returns verified file metadata.
+   */
+  @Remote
+  async applyHwpCopyMask(request: HwpApplyCopyMaskRequest, signal: AbortSignal): Promise<HwpApplyCopyMaskResult> {
+    try {
+      return await applyHwpCopyMask({ ...this.hwpRuntime(), hwpKit: resolveHwpKitBridge(this.ctx) }, request, signal)
+    } catch {
+      throw toRemoteError(new PrivacyShieldError('PRIVACY_BLOCKED', '새 사본을 저장할 수 없습니다. 경로와 검사 결과를 확인하세요.'))
+    }
+  }
+
+  /**
+   * Cancel a pending document review.
+   * @param reviewId - single-use approval ID.
+   */
+  @Remote
+  cancelHwpReview(reviewId: string): void {
+    this.hwpReviews.cancel(reviewId)
   }
 
   private emitChange(): void {

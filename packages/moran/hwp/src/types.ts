@@ -609,3 +609,64 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'hwp/failed': { readonly code: HwpErrorCode }
   }
 }
+
+/** Document areas outside the automatic inspection and editing guarantee. */
+export type HwpProtectionCoverageArea =
+  | 'headers_footers' | 'footnotes_endnotes' | 'comments' | 'images' | 'thumbnails'
+  | 'metadata' | 'nested_tables' | 'charts' | 'shapes_textboxes'
+
+/** Coverage reported alongside every protection scan. */
+export interface HwpProtectionCoverage {
+  readonly level: 'partial'
+  readonly inspectedAreas: readonly ('body_paragraphs' | 'tables' | 'fields')[]
+  readonly uninspectedAreas: readonly HwpProtectionCoverageArea[]
+}
+
+/** Host-only original text and its stable editing address. */
+export type HwpProtectionUnit = { readonly id: string; readonly text: string } & (
+  | { readonly kind: 'field'; readonly name: string; readonly occurrence: number; readonly selector: string }
+  | {
+    readonly kind: 'cell'
+    readonly table: number
+    readonly row: number
+    readonly col: number
+    readonly rowSpan: number
+    readonly colSpan: number
+    readonly multiLine: boolean
+  }
+  | { readonly kind: 'paragraph'; readonly page: number; readonly line: number; readonly editableText: string }
+)
+
+/** Full, version-bound Host extraction, never sent over Remote. */
+export interface HwpProtectionSource {
+  readonly sourcePath: string
+  readonly sourceSha256: string
+  readonly sourceVersion: string
+  readonly format: HwpFormat
+  readonly readOnly: boolean
+  readonly pageCount: number
+  readonly units: readonly HwpProtectionUnit[]
+  readonly coverage: HwpProtectionCoverage
+}
+
+/** Host-assembled copy plan following user review. */
+export interface HwpStagedCopyRequest {
+  readonly sessionId: string
+  readonly sourcePath: string
+  readonly outputPath: string
+  readonly expectedSourceSha256: string
+  readonly steps: readonly Readonly<Record<string, unknown>>[]
+  /** Optional second-phase step builder evaluated on the live Phase-1 staged output. */
+  readonly buildNextSteps?: (
+    intermediate: HwpProtectionSource,
+  ) => Promise<readonly Readonly<Record<string, unknown>>[]> | readonly Readonly<Record<string, unknown>>[]
+  readonly password?: string
+}
+
+/** Verified source and copy fingerprints after exclusive creation. */
+export interface HwpStagedCopyResult {
+  readonly outputPath: string
+  readonly outputSha256: string
+  readonly sourceSha256: string
+  readonly bytes: number
+}

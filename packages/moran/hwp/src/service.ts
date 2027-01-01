@@ -7,7 +7,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { Service, type Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
@@ -30,7 +30,7 @@ import { buildHwpAgentPreset } from './presets/agent-preset.ts'
 import { HwpPresetStore, type HwpPresetStoreOptions } from './presets/store.ts'
 import { HwpExecutionQueue, type HwpQueueLimits } from './queue.ts'
 import { RhwpRunner } from './runner.ts'
-import { assertReadableHostPath, assertWritableHostPath, isSessionReadOnly, sha256File } from './security.ts'
+import { assertNewCopyTarget, assertReadableHostPath, assertWritableHostPath, isSessionReadOnly, sha256File } from './security.ts'
 import { HwpToolActivation } from './tools/activation.ts'
 import { registerHwpTools } from './tools/index.ts'
 import type {
@@ -49,6 +49,7 @@ import type {
   HwpPageSvgResult,
   HwpPolicySettings,
   HwpPolicySettingsPatch,
+  HwpProtectionSource, HwpStagedCopyRequest, HwpStagedCopyResult,
   HwpPresetAnalysis,
   HwpPresetDetail,
   HwpPresetRegisterRequest,
@@ -682,6 +683,50 @@ export class HwpKitService extends TypertRemoteService {
     } catch (error) {
       throw toRemoteError(error, [password])
     }
+  }
+
+  /**
+   * Authorize and extract the complete document for Host privacy inspection.
+   * @param sessionId - owning session.
+   * @param path - document path.
+   * @param options - transient password and cancellation.
+   * @returns Host-only source snapshot.
+   */
+  async extractProtectionSourceForHost(
+    sessionId: string, path: string, options: { readonly password?: string; readonly signal: AbortSignal },
+  ): Promise<HwpProtectionSource> {
+    const cwd = sessionCwdOf(this.ctx, sessionId) ?? process.cwd()
+    const target = await assertReadableHostPath(this.ctx, path, { cwd, signal: options.signal })
+    const source = await this.runner.extractProtectionSource(target.hostPath, {
+      ...options, version: target.info.version, readOnly: isSessionReadOnly(this.ctx, sessionOf(this.ctx, sessionId)),
+    })
+    if (source.sourceSha256 !== target.sha256) throw new HwpKitError('source-changed', '원본이 변경되었습니다.')
+    return source
+  }
+
+  /**
+   * Authorize a new document and require Host verification before publication.
+   * @param request - reviewed source and Host-generated plan.
+   * @param verifyStagedCopy - residual inspection callback.
+   * @param signal - cancellation.
+   * @returns new file metadata.
+   */
+  async createProtectedCopyForHost(
+    request: HwpStagedCopyRequest, verifyStagedCopy: (staged: HwpProtectionSource) => Promise<void>, signal: AbortSignal,
+  ): Promise<HwpStagedCopyResult> {
+    const cwd = sessionCwdOf(this.ctx, request.sessionId) ?? process.cwd()
+    const target = await assertReadableHostPath(this.ctx, request.sourcePath, { cwd, signal })
+    const session = sessionOf(this.ctx, request.sessionId)
+    const policy = this.ctx.get('sandboxPolicy')?.resolve(session ? { session } : {})
+    const workspaceRoot = policy?.workspaceRoot ?? cwd
+    const output = assertWritableHostPath(this.ctx, session, cwd, request.outputPath)
+    assertNewCopyTarget(target.hostPath, resolve(workspaceRoot, request.outputPath), request.expectedSourceSha256)
+    return this.runner.stagePlanEdit(target.hostPath, output, {
+      expectedSourceSha256: request.expectedSourceSha256, steps: request.steps,
+      ...(request.buildNextSteps === undefined ? {} : { buildNextSteps: request.buildNextSteps }),
+      verifyStagedCopy, workspaceRoot, additionalRoots: policy?.additionalWritableRoots ?? [],
+      password: request.password, signal,
+    })
   }
 
   /**

@@ -4,6 +4,10 @@
  */
 
 import type {
+  HwpApplyCopyMaskRequest,
+  HwpApplyCopyMaskResult,
+  HwpScanDocumentRequest,
+  HwpScanDocumentResult,
   PrivacyDiagnosticResult,
   PrivacyDraftPreviewRequest,
   PrivacyDraftPreviewResult,
@@ -29,6 +33,15 @@ export interface PrivacyShieldClientApi {
     signal?: AbortSignal,
   ) => Promise<PrivacyRemoteResult<PrivacyDraftPreviewResult>>
   readonly resolveReview: (request: PrivacyResolveReviewRequest) => Promise<PrivacyRemoteResult<PrivacyResolveReviewResult>>
+  readonly scanHwpDocument: (
+    request: HwpScanDocumentRequest,
+    signal?: AbortSignal,
+  ) => Promise<PrivacyRemoteResult<HwpScanDocumentResult>>
+  readonly applyHwpCopyMask: (
+    request: HwpApplyCopyMaskRequest,
+    signal?: AbortSignal,
+  ) => Promise<PrivacyRemoteResult<HwpApplyCopyMaskResult>>
+  readonly cancelHwpReview: (reviewId: string) => Promise<PrivacyRemoteResult<void>>
   readonly updateSettings: (patch: PrivacySettingsPatch) => Promise<PrivacyRemoteResult<PrivacyShieldSnapshot>>
   readonly startModelDownload: () => Promise<PrivacyRemoteResult<PrivacyShieldSnapshot>>
   readonly cancelModelDownload: () => Promise<PrivacyRemoteResult<PrivacyShieldSnapshot>>
