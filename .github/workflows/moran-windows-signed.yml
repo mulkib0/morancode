@@ -308,6 +308,38 @@ jobs:
           node --input-type=module -e "const m = await import('./apps/desktop/scripts/moran-app.mjs'); const fs = await import('node:fs'); const v = m.MORAN_APP_VERSION; const file = m.moranArtifactName(v, 'win-x64', '', 'exe'); fs.appendFileSync(process.env.GITHUB_OUTPUT, 'version=' + v + '\nfile=' + file + '\n'); console.log(v, file)"
           exit $LASTEXITCODE
 
+      - name: 12b. Download and verify pinned win32-x64 privacy engine
+        if: inputs.check_only != true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $lockPath = Join-Path $env:GITHUB_WORKSPACE 'packages/moran/privacy-shield/runtime/engine-lock.json'
+          $lock = Get-Content -LiteralPath $lockPath -Raw | ConvertFrom-Json
+          $tag = "privacy-engine-v$($lock.engine_version)"
+          $archive = $lock.targets.'win32-x64'.archive
+          if (-not $archive -or -not $archive.filename -or -not $archive.sha256 -or -not $archive.bytes) {
+            throw 'engine-lock.json win32-x64 archive pin is incomplete'
+          }
+          $dlDir = Join-Path $env:RUNNER_TEMP 'privacy-engine-download'
+          $binDir = Join-Path $env:RUNNER_TEMP 'privacy-engine-win32-x64'
+          New-Item -ItemType Directory -Force -Path $dlDir, $binDir | Out-Null
+          gh release download $tag --repo $env:GITHUB_REPOSITORY --pattern $archive.filename --dir $dlDir --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Failed to download $($archive.filename) from release $tag ($LASTEXITCODE)" }
+          $zip = Join-Path $dlDir $archive.filename
+          $actualBytes = (Get-Item -LiteralPath $zip).Length
+          if ($actualBytes -ne [int64]$archive.bytes) {
+            throw "Privacy engine archive size mismatch: expected $($archive.bytes), got $actualBytes"
+          }
+          $actualHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
+          if ($actualHash -ne $archive.sha256.ToLowerInvariant()) {
+            throw "Privacy engine archive SHA-256 mismatch: expected $($archive.sha256), got $actualHash"
+          }
+          Expand-Archive -Force -LiteralPath $zip -DestinationPath $binDir
+          "MORAN_PRIVACY_ENGINE_BIN_DIR=$binDir" >> $env:GITHUB_ENV
+          "MORAN_PRIVACY_REQUIRE_ENGINE_BIN=1" >> $env:GITHUB_ENV
+          "MORAN_PRIVACY_REQUIRE_ENGINE_SMOKE=1" >> $env:GITHUB_ENV
+          Write-Output "Verified and extracted $($archive.filename) ($actualBytes bytes, sha256=$($actualHash.Substring(0,12))...) -> $binDir"
+
       - name: 13. Check packaging configuration and toolchain (--check)
         if: inputs.check_only != true
         run: |
